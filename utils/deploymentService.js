@@ -10,6 +10,7 @@ const SSH_PORT = parseInt(process.env.DEPLOY_SSH_PORT || '22');
 const SSH_USER = process.env.DEPLOY_SSH_USER || 'deployer';
 const DOMAIN = process.env.DEPLOY_DOMAIN || 'buildrshq.dev';
 const DEPLOY_SUBDIR = (process.env.DEPLOY_ROOT || 'deployments').replace(/^\/+/, '').replace(/^~\/?/, '');
+const DEPLOY_BASE = process.env.DEPLOY_BASE || '';
 const DEPLOY_TIMEOUT_MS = parseInt(process.env.DEPLOY_TIMEOUT_MS) || 900000;
 
 function getRawKey() {
@@ -38,12 +39,15 @@ async function getHomeDir() {
 async function findWritableBase() {
   if (!SSH_HOST) throw new Error('DEPLOY_SSH_HOST env not set');
   const homeDir = await getHomeDir();
-  const candidates = [
+  const candidates = [];
+  if (DEPLOY_BASE) candidates.push(DEPLOY_BASE);
+  candidates.push(
     `${homeDir}/deployments`,
     `${homeDir}/${DEPLOY_SUBDIR}`,
     '/var/tmp/deployments',
     '/tmp/deployments',
-  ];
+    '/mnt/HC_Volume_107473764/deployments',
+  );
   for (const dir of candidates) {
     try {
       await sshExec(`mkdir -p ${dir} && touch ${dir}/.writetest && rm -f ${dir}/.writetest`);
@@ -361,7 +365,7 @@ EXPOSE 80
       : `FROM nginx:alpine
 RUN rm -f /usr/share/nginx/html/index.html /usr/share/nginx/html/50x.html
 COPY . /usr/share/nginx/html
-RUN echo 'server { listen 80; root /usr/share/nginx/html; index index.html index.htm; location ~* \\.[^/]+\$ { try_files \$uri =404; } location / { try_files \$uri \$uri/ /index.html; } }' > /etc/nginx/conf.d/default.conf
+RUN echo 'server { listen 80; root /usr/share/nginx/html; index index.html index.htm; location / { try_files \$uri \$uri/ /index.html; } }' > /etc/nginx/conf.d/default.conf
 EXPOSE 80
 `,
   });
@@ -993,7 +997,8 @@ CMD ["app"]
   const rootNginx = inRoot('nginx.conf');
   if (rootNginx) return staticResult(ctxRelOf(rootNginx, ''));
   if (entries.some(e => e.dirKey === '' && e.name.endsWith('.php'))) return phpResult('');
-  if (entries.some(e => e.dirKey === '' && e.name.endsWith('.html'))) return staticResult();
+  const hasServerSource = entries.some(e => ['.ts', '.py', '.go', '.rb', '.java', '.rs', '.cs', '.fs', '.vb', '.ex', '.exs', '.dart', '.swift'].includes(path.extname(e.name).toLowerCase()));
+  if (entries.some(e => e.dirKey === '' && (e.name.endsWith('.html') || e.name.endsWith('.htm'))) && !hasServerSource) return staticResult();
 
   // Nested markers: build ONLY from the app dir (`docker build -f <dir>/Dockerfile <dir>`).
   const nestedDockerfiles = entries.filter(e => e.dirKey !== '' && e.name === 'dockerfile');
@@ -1034,8 +1039,7 @@ CMD ["app"]
   // with these files but no recognized runtime manifest should fail clearly
   // rather than silently serving source files as static downloads (which is
   // what the old catch-all staticResult did).
-  const SERVER_SOURCE_EXTENSIONS = ['.ts', '.py', '.go', '.rb', '.java', '.rs', '.cs', '.fs', '.vb', '.ex', '.exs', '.dart', '.swift'];
-  const hasServerSource = entries.some(e => SERVER_SOURCE_EXTENSIONS.includes(path.extname(e.name).toLowerCase()));
+  const isHtmlName = name => name.toLowerCase().endsWith('.html') || name.toLowerCase().endsWith('.htm');
 
   const anyNginx = entries.filter(e => e.name === 'nginx.conf');
   if (anyNginx.length) return staticResult(shallowest(anyNginx).rel);
@@ -1044,7 +1048,7 @@ CMD ["app"]
   // Pure static sites (only HTML/CSS/JS/assets) → serve via nginx.
   // Projects with unrecognized server-side source code → fail with a clear
   // message instead of serving source files as static downloads.
-  if (entries.some(e => e.name.endsWith('.html')) && !hasServerSource) return staticResult();
+  if (entries.some(e => isHtmlName(e.name)) && !hasServerSource) return staticResult();
   if (!hasServerSource) return staticResult();
   return {
     runtime: 'unsupported',
@@ -1075,12 +1079,13 @@ function buildFileRelPath(f) {
 // `entries` use archive-relative paths (see buildFileRelPath output).
 function ensureStaticEntry(entries) {
   const rel = e => String(e.path || '').replace(/^\//, '');
+  const isHtml = name => name.toLowerCase().endsWith('.html') || name.toLowerCase().endsWith('.htm');
   if (entries.some(e => rel(e) === 'index.html')) return entries;
 
-  // Any root .html file can serve as the site entry point; pick the first
+  // Any root .html/.htm file can serve as the site entry point; pick the first
   // alphabetically so the result is deterministic.
   const rootHtml = entries
-    .filter(e => !rel(e).includes('/') && rel(e).toLowerCase().endsWith('.html'))
+    .filter(e => !rel(e).includes('/') && isHtml(rel(e)))
     .sort((a, b) => (rel(a) < rel(b) ? -1 : rel(a) > rel(b) ? 1 : 0));
   if (rootHtml.length >= 1) {
     return [...entries, {
@@ -1091,9 +1096,9 @@ function ensureStaticEntry(entries) {
     }];
   }
 
-  // No root .html, but a nested .html exists: serve that as the entry point.
+  // No root .html/.htm, but a nested .html/.htm exists: serve that as the entry point.
   const nestedHtml = entries
-    .filter(e => rel(e).includes('/') && rel(e).toLowerCase().endsWith('.html'))
+    .filter(e => rel(e).includes('/') && isHtml(rel(e)))
     .sort((a, b) => (rel(a) < rel(b) ? -1 : rel(a) > rel(b) ? 1 : 0));
   if (nestedHtml.length >= 1) {
     return [...entries, {
@@ -1185,6 +1190,28 @@ async function deployProject(subdomain, files, hooks = {}) {
   } catch (fsErr) {
     throw new DeployError(`Deployment storage is unavailable: ${fsErr.message}`, { stage: 'platform', fault: 'platform' });
   }
+
+  // Pre-flight disk check: ensure the VPS has enough free space for the
+  // project tarball + extracted files + Docker image + build working space.
+  // Require at least 1GB free; large projects need more.
+  try {
+    const dfOut = await sshExec(`df -B1 '${deployBase}' 2>/dev/null || true`).catch(() => '');
+    const lines = dfOut.trim().split('\n');
+    const last = lines[lines.length - 1];
+    const cols = last.split(/\s+/);
+    const availBytes = Number(cols[3]);
+    if (Number.isFinite(availBytes) && availBytes < 1024 * 1024 * 1024) {
+      throw new DeployError(
+        `Not enough disk space on the deployment server (${Math.round(availBytes / 1024 / 1024)} MB free). ` +
+          'Free up space or increase the VPS disk size before deploying large projects.',
+        { stage: 'platform', fault: 'platform' }
+      );
+    }
+  } catch (diskErr) {
+    if (diskErr instanceof DeployError) throw diskErr;
+    // Non-fatal: if we can't read disk stats, proceed and let the deploy fail naturally.
+  }
+
   const deploymentDir = `${deployBase}/${sanitizedSubdomain}`;
   const containerName = `deploy-${sanitizedSubdomain}`;
   const nextContainerName = `${containerName}-next-${Date.now()}`;
@@ -1342,6 +1369,7 @@ ${envArgs ? `${envArgs}\n` : ''}  --label 'traefik.enable=true' \\
   --label 'traefik.http.routers.${sanitizedSubdomain}.rule=Host(\`${sanitizedSubdomain}.${DOMAIN}\`) || Host(\`www.${sanitizedSubdomain}.${DOMAIN}\`)' \\
   --label 'traefik.http.routers.${sanitizedSubdomain}.entrypoints=websecure' \\
   --label 'traefik.http.routers.${sanitizedSubdomain}.tls.certresolver=letsencrypt' \\
+  --label 'traefik.http.routers.${sanitizedSubdomain}.service=${sanitizedSubdomain}' \\
   --label 'traefik.http.services.${sanitizedSubdomain}.loadbalancer.server.port=${exposePort}' \\
   ${imageTag}
 `;
@@ -1491,6 +1519,44 @@ async function isSubdomainTaken(subdomain) {
   } catch (_) { return false; }
 }
 
+// After a successful blue-green swap, remove old Docker images for this
+// subdomain so redeploys don't fill the VPS disk with unused tagged images.
+// Keeps the image currently running in the container.
+async function cleanupOldImages(subdomain) {
+  const sanitized = subdomain.toLowerCase().replace(/[^a-z0-9-]/g, '-');
+  const containerName = `deploy-${sanitized}`;
+
+  try {
+    // Get the image ID currently in use by the running container.
+    const currentImg = (await sshExec(
+      `docker inspect ${containerName} --format '{{.Image}}' 2>/dev/null || true`
+    ).catch(() => '')).trim();
+
+    // List all images whose repository name matches deploy-<subdomain>.
+    const imgList = (await sshExec(
+      `docker images --filter "reference=deploy-${sanitized}" --format "{{.ID}} {{.Tag}}" 2>/dev/null || true`
+    ).catch(() => '')).trim();
+
+    if (!imgList) return;
+
+    for (const line of imgList.split('\n')) {
+      const parts = line.trim().split(/\s+/);
+      const imgId = parts[0];
+      const tag = parts.slice(1).join(' ');
+      if (!imgId || imgId === currentImg) continue;
+      // Remove by ID (tagged images can't be removed by tag alone if other
+      // tags reference them, but each deploy-<sub>:<ts> tag is unique).
+      await sshExec(`docker rmi -f ${imgId} 2>/dev/null || true`).catch(() => {});
+    }
+    // Prune the Docker build cache — large projects (node_modules, target/,
+    // dist/, etc.) leave gigabytes of cached layers that never get cleaned
+    // automatically and fill the VPS disk across redeploys.
+    await sshExec(`docker builder prune -f 2>/dev/null || true`).catch(() => {});
+  } catch (_) {
+    // Best-effort cleanup; never fail a deploy because image/cache cleanup failed.
+  }
+}
+
 module.exports = {
   sshExec,
   sshUploadFile,
@@ -1498,6 +1564,7 @@ module.exports = {
   detectRuntime,
   deployProject,
   stopDeployment,
+  cleanupOldImages,
   isSubdomainTaken,
   createTarballSync,
   assertSafeRelPath,

@@ -5,9 +5,7 @@ import {
   LayoutDashboard,
   CheckSquare,
   Users,
-  FileCode2,
   Sparkles,
-  GitPullRequest,
   Plug2,
   Settings,
   ShieldCheck,
@@ -21,23 +19,38 @@ import {
   LifeBuoy,
   Figma,
   Bell,
+  GitPullRequest,
 } from 'lucide-react';
 import { getAvatarUrl } from '../lib/utils';
 import WorkspaceGlobalHeader from './WorkspaceGlobalHeader';
 
-// Four groups, in the order a session actually moves: build it, ship it, work
-// on it with others, then administer it. Every destination stays one click away.
+// Grouped by the order a session actually moves: pick the work, build it, ship
+// it, work on it with others, then administer it.
 const NAV_SECTIONS = [
   {
-    label: 'BUILD',
+    label: 'WORK',
     items: [
       { href: '/dashboard', label: 'Overview', icon: LayoutDashboard },
       { href: '/projects', label: 'Projects', icon: FolderKanban },
       { href: '/tasks', label: 'Tasks', icon: CheckSquare },
+    ],
+  },
+  {
+    label: 'BUILD',
+    items: [
       { href: '/editor', label: 'Editor', icon: Edit3 },
-      { href: '/specs', label: 'Specs', icon: FileText },
-      { href: '/ai-agents', label: 'AI Agent', icon: Sparkles },
       { href: '/figma', label: 'Figma', icon: Figma },
+      { href: '/ai-agents', label: 'AI Agent', icon: Sparkles },
+      { href: '/specs', label: 'Specs', icon: FileText },
+      { href: '/mcp', label: 'MCP Server', icon: Server },
+    ],
+  },
+  {
+    label: 'COLLABORATE',
+    items: [
+      { href: '/teams', label: 'Team', icon: Users, disabled: true },
+      { href: '/debug-room', label: 'Debug Room', icon: Radio, disabled: true },
+      { href: '/integrations', label: 'Integrations', icon: Brain },
     ],
   },
   {
@@ -48,16 +61,7 @@ const NAV_SECTIONS = [
     ],
   },
   {
-    label: 'COLLABORATE',
-    items: [
-      { href: '/teams', label: 'Team', icon: Users },
-      { href: '/debug-room', label: 'Debug Room', icon: Radio },
-      { href: '/integrations', label: 'Integrations', icon: Brain },
-      { href: '/mcp', label: 'MCP Server', icon: Server },
-    ],
-  },
-  {
-    label: 'SETTINGS',
+    label: 'MANAGE',
     items: [
       { href: '/billing', label: 'Billing & Plans', icon: Plug2 },
       { href: '/audit', label: 'Audit Report', icon: ShieldCheck },
@@ -118,15 +122,29 @@ export default function Sidebar({
                   const isActive = pathname === item.href
                     || (item.href !== '/dashboard' && pathname.startsWith(item.href + '/'))
                     || (item.href === '/deploy' && pathname === '/ci-cd');
+                  const isDisabled = item.disabled;
+                  const LinkComponent = Link;
                   return (
-                    <Link
-                      key={item.href + item.label}
-                      href={item.href}
-                      className={`sidebar-nav-item ${isActive ? 'active' : ''}`}
-                    >
-                      <Icon className="sidebar-nav-icon" />
-                      <span>{item.label}</span>
-                    </Link>
+                    isDisabled ? (
+                      <div
+                        key={item.href + item.label}
+                        className={`sidebar-nav-item ${isDisabled ? 'disabled' : ''} ${isActive ? 'active' : ''}`}
+                        style={{ cursor: 'not-allowed' }}
+                        onClick={(e) => e.preventDefault()}
+                      >
+                        <Icon className="sidebar-nav-icon" />
+                        <span>{item.label}</span>
+                      </div>
+                    ) : (
+                      <Link
+                        key={item.href + item.label}
+                        href={item.href}
+                        className={`sidebar-nav-item ${isActive ? 'active' : ''}`}
+                      >
+                        <Icon className="sidebar-nav-icon" />
+                        <span>{item.label}</span>
+                      </Link>
+                    )
                   );
                 })}
               </div>

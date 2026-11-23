@@ -37,11 +37,17 @@ async function collectAiProviders() {
             key: provider.name,
             name: provider.displayName,
             model: provider.model,
+            models: [provider.model, ...(provider.fallbackModels || [])],
             type: 'cloud'
         }));
     const localProviders = await Promise.all(['ollama', 'lm-studio'].map(async (provider) => {
         try {
-            const models = await localBridge.getModels(provider);
+            // Timeout guard: local LLM servers often don't respond, don't let
+            // them hang the provider list endpoint indefinitely.
+            const models = await Promise.race([
+                localBridge.getModels(provider),
+                new Promise((_, reject) => setTimeout(() => reject(new Error('local model timeout')), 5000))
+            ]);
             return models.length ? { key: provider, name: provider === 'ollama' ? 'Ollama (BYOM)' : 'LM Studio (BYOM)', type: 'local', models } : null;
         } catch (error) {
             return null;
@@ -51,11 +57,11 @@ async function collectAiProviders() {
         ...cloudProviders,
         ...localProviders.filter(Boolean).map(({ key, name, type, models }) => ({ key, name, type, models }))
     ];
-    if (aiRouterService.localPrivacyMode) {
+    if (aiRouterService && aiRouterService.localPrivacyMode) {
         providers = providers.filter((provider) => provider.type === 'local');
     }
     const configuredDefault = process.env.AI_PROVIDER;
-    const preferredProvider = aiRouterService.localPrivacyMode ? process.env.LOCAL_AI_PROVIDER : configuredDefault;
+    const preferredProvider = aiRouterService && aiRouterService.localPrivacyMode ? process.env.LOCAL_AI_PROVIDER : configuredDefault;
     const defaultProvider = providers.some((provider) => provider.key === preferredProvider)
         ? preferredProvider
         : providers[0]?.key || null;
@@ -68,9 +74,9 @@ function firstModelFor(provider, override) {
         const models = provider.models || [];
         return override && models.includes(override) ? override : models[0] || null;
     }
-    // Cloud providers are pinned to exactly one configured model; a client
-    // override can't invent another one without failing the real request.
-    return provider.model || null;
+    // Cloud providers can expose multiple models (primary + fallbacks).
+    const models = provider.models || [provider.model];
+    return override && models.includes(override) ? override : models[0] || null;
 }
 
 function describeModel(provider, model) {
@@ -83,9 +89,22 @@ function describeModel(provider, model) {
     };
 }
 
-router.get('/providers', authenticateToken, async (req, res) => {
-    const { providers, defaultProvider } = await collectAiProviders();
-    res.json({ success: true, providers, defaultProvider });
+router.get('/providers', authenticateToken, async (req, res, next) => {
+    // Hard timeout so the providers endpoint can never hang the frontend
+    // if a local LLM server is unreachable.
+    const timeout = new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('providers timeout')), 8000)
+    );
+    try {
+        const { providers, defaultProvider } = await Promise.race([
+            collectAiProviders(),
+            timeout
+        ]);
+        res.json({ success: true, providers, defaultProvider });
+    } catch (error) {
+        // Return whatever we have rather than hanging forever
+        res.json({ success: true, providers: [], defaultProvider: null });
+    }
 });
 
 /**

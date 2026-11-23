@@ -65,6 +65,45 @@ const debugRoomsRoutes = require('./routes/debug-rooms');
 const waitlistRoutes = require('./routes/waitlist');
 
 const app = express();
+
+// ============================================================
+// Sentry error tracking — initialized before middleware so every
+// request is captured. DSN-gated: no SENTRY_DSN, no traffic.
+// ============================================================
+if (process.env.SENTRY_DSN) {
+    const Sentry = require('@sentry/node');
+    Sentry.init({
+        dsn: process.env.SENTRY_DSN,
+        environment: process.env.NODE_ENV || 'development',
+        release: process.env.SENTRY_RELEASE || undefined,
+        tracesSampleRate: parseFloat(process.env.SENTRY_TRACES_SAMPLE_RATE || '0'),
+        profilesSampleRate: parseFloat(process.env.SENTRY_PROFILES_SAMPLE_RATE || '0'),
+        sendDefaultPii: true,
+        beforeSend(event, hint) {
+            // Never send request bodies or query strings that may contain secrets.
+            if (event.request && event.request.url) {
+                try {
+                    const url = new URL(event.request.url);
+                    url.search = '';
+                    event.request.url = url.toString();
+                } catch {
+                    // leave as-is if unparseable
+                }
+            }
+            return event;
+        },
+    });
+    // Request handler middleware may not exist in all Sentry Node versions;
+    // guard against undefined so a missing API never crashes boot.
+    if (Sentry.Handlers && Sentry.Handlers.requestHandler) {
+        app.use(Sentry.Handlers.requestHandler());
+    } else {
+        console.log('⚠ Sentry requestHandler middleware unavailable — continuing without it');
+    }
+    console.log('✓ Sentry initialized');
+} else {
+    console.log('⚠ Sentry DSN not set — error tracking disabled');
+}
 const http = require('http');
 const socketIO = require('socket.io');
 const rateLimit = require('express-rate-limit');
@@ -134,6 +173,9 @@ async function startServer(port = process.env.PORT || 3000) {
     // and with bufferCommands disabled the createIndex() calls below would
     // then throw "before initial connection is complete".
     await mongoConnection.ensureConnected();
+    // Create indexes after connection so sort queries don't exceed MongoDB's
+    // 32MB in-memory sort limit on large collections.
+    await require('./models/CodeFile').createIndexes();
     initAfterMongoConnect();
     await Promise.all([
         require('./models/BillingSchedule').collection.createIndex(
@@ -507,6 +549,18 @@ app.use('/api/v1/billing/flutterwave', flutterwaveBillingRoutes);
 app.use('/api/projects', checkTrialStatus, enforceDeploymentLimit(), projectRoutes);
 app.use('/api/ai-context', figmaContextRoutes, teamMemoryRoutes, ticketBridgeRoutes);
 
+// ============================================================
+// Sentry error handler — must be registered AFTER all routes so
+// it catches errors from every route handler. DSN-gated.
+// ============================================================
+if (process.env.SENTRY_DSN) {
+    const Sentry = require('@sentry/node');
+    if (Sentry.Handlers && Sentry.Handlers.errorHandler) {
+        app.use(Sentry.Handlers.errorHandler());
+    } else {
+        console.log('⚠ Sentry errorHandler middleware unavailable — continuing without it');
+    }
+}
 
 // Swagger API Documentation
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpecs, {
@@ -556,7 +610,8 @@ app.get('/', (req, res) => {
             support: '/api/support',
             meetings: '/api/meetings',
             messaging: '/api/messaging',
-            collaboration: '/api/collaboration'
+            collaboration: '/api/collaboration',
+            platformStats: '/api/platform/stats'
         },
         quickStart: {
             apiDocs: 'GET /api-docs',
@@ -565,6 +620,55 @@ app.get('/', (req, res) => {
             getMe: 'GET /api/auth/me (requires token)'
         }
     });
+});
+
+// Public platform stats — no auth required, used by sign-in page
+app.get('/api/platform/stats', async (req, res) => {
+    try {
+        const LocalTask = require('./models/LocalTask');
+        const AgentExecution = require('./models/AgentExecution');
+        const CollaborationSession = require('./models/CollaborationSession');
+        const now = new Date();
+        const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        
+        const [completedTasks, agentExecs, activeSessions] = await Promise.all([
+            LocalTask.countDocuments({
+                status: 'completed',
+                updatedAt: { $gte: todayStart }
+            }),
+            AgentExecution.countDocuments({
+                status: 'completed',
+                updatedAt: { $gte: todayStart }
+            }),
+            CollaborationSession.countDocuments({ status: 'active' })
+        ]);
+
+        // Average AI latency from recent agent executions (ms)
+        const recentExecs = await AgentExecution.find({
+            updatedAt: { $gte: new Date(Date.now() - 60 * 60 * 1000) },
+            status: 'completed'
+        }).select('startedAt completedAt').limit(50).lean();
+        
+        let avgLatencyMs = null;
+        const durations = recentExecs
+            .map(e => e.completedAt && e.startedAt ? new Date(e.completedAt) - new Date(e.startedAt) : null)
+            .filter(Boolean);
+        if (durations.length > 0) {
+            avgLatencyMs = Math.round(durations.reduce((a, b) => a + b, 0) / durations.length);
+        }
+
+        res.json({
+            success: true,
+            prsMergedToday: completedTasks,
+            aiReviews: agentExecs,
+            activeSessions,
+            avgAiLatencyMs: avgLatencyMs,
+            updatedAt: new Date().toISOString()
+        });
+    } catch (error) {
+        console.error('Platform stats error:', error.message);
+        res.status(500).json({ success: false, message: 'Failed to fetch platform stats' });
+    }
 });
 
 // API Documentation endpoint

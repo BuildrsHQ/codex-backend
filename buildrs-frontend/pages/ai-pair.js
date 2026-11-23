@@ -706,7 +706,10 @@ export default function AiPair() {
   async function fetchAiProviders(force = false) {
     setLoadingAiProviders(true);
     try {
-      const data = await apiFetch('/api/ai-pair/providers', force ? { forceRefresh: true } : undefined);
+      const data = await Promise.race([
+        apiFetch('/api/ai-pair/providers', force ? { forceRefresh: true } : undefined),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Provider request timed out')), 8000))
+      ]);
       if (!data.success) throw new Error(data.message || 'Could not load AI models');
       setAiProviders(data.providers || []);
       const saved = selectedAiModel || (() => {
@@ -719,7 +722,9 @@ export default function AiPair() {
       const savedIsValid = Boolean(saved?.provider && saved?.model && saved.model !== saved.provider);
       const available = savedIsValid && (data.providers || []).some((provider) =>
         provider.key === saved?.provider &&
-        (provider.type === 'cloud' ? provider.model === saved?.model : provider.models?.includes(saved?.model))
+        (provider.type === 'cloud'
+          ? (provider.models || [provider.model]).includes(saved?.model)
+          : provider.models?.includes(saved?.model))
       );
       const defaultProvider = (data.providers || []).find((provider) => provider.key === data.defaultProvider);
       const defaultModel = defaultProvider?.type === 'cloud'
@@ -1015,7 +1020,10 @@ export default function AiPair() {
                       onChange={(event) => setDraftAiModel(event.target.value ? JSON.parse(event.target.value) : null)}
                     >
                       {aiProviders.flatMap((provider) => {
-                        const models = provider.type === 'cloud' ? [provider.model] : provider.models || [];
+                        const models =
+                          provider.type === 'cloud'
+                            ? provider.models || [provider.model]
+                            : provider.models || [];
                         return models.map((model) => (
                           <option key={`${provider.key}:${model}`} value={JSON.stringify({ provider: provider.key, model })}>
                             {provider.name} · {model}
