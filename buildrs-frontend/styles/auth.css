@@ -30,13 +30,15 @@
   justify-content: space-between;
   position: relative;
   overflow: hidden;
-  background: #121821;
+  background: #0a0d15;
   border-right: 1px solid rgba(255, 255, 255, 0.08);
 }
 @media (min-width: 1024px) {
   .left-panel { display: flex; }
 }
 
+/* The photo carries the large BuildrsHQ wordmark, so it stays a faint
+   texture; copy sits on the near-black surface the homepage uses. */
 .left-bg {
   position: absolute;
   inset: 0;
@@ -44,16 +46,21 @@
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
+  opacity: 0.2;
+  filter: saturate(0.55);
   z-index: 0;
 }
 .left-overlay {
   position: absolute;
   inset: 0;
-  background: linear-gradient(
-    180deg,
-    rgba(15,19,28,0.42) 0%,
-    rgba(15,19,28,0.82) 100%
-  );
+  background:
+    radial-gradient(700px 340px at 24% -10%, rgba(18,220,229,0.10), transparent 60%),
+    radial-gradient(560px 300px at 82% 0%, rgba(18,220,229,0.06), transparent 60%),
+    linear-gradient(
+      180deg,
+      rgba(10,13,21,0.78) 0%,
+      rgba(10,13,21,0.95) 100%
+    );
   z-index: 1;
 }
 .left-panel::after {

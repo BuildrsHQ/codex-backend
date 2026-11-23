@@ -164,7 +164,7 @@ export default function About() {
                   <div>
                     <h3 className="mkt-h3">Ejoymene David</h3>
                     <p className="mkt-mono mt-1 text-[11px] uppercase tracking-widest text-[#748194]">
-                      CEO & founder · codex inc
+                      CEO &amp; Founder · Codex Inc
                     </p>
                   </div>
                 </div>
