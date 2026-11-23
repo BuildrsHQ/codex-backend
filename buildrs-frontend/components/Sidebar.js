@@ -80,7 +80,9 @@ export default function Sidebar({
   onBranchSelect,
   branchError,
 }) {
-  const pathname = usePathname();
+  // usePathname() can be null on the first render of a dynamic route; the
+  // nav highlighting below calls string methods on it, so default it.
+  const pathname = usePathname() || '';
 
   return (
     <>

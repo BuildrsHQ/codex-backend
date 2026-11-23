@@ -329,6 +329,7 @@ const serializeTask = (t) => ({
     agentExecution: t.agentExecution,
     dueDate: t.dueDate,
     labels: t.labels,
+    checkedCriteria: t.checkedCriteria || [],
     assignee: t.assignee,
     assigneeName: t.assigneeName,
     githubIssueUrl: t.githubIssueUrl,
@@ -613,6 +614,58 @@ router.put('/tasks/:taskId', authenticateToken, async (req, res) => {
     } catch (error) {
         console.error('Update task error:', error);
         res.status(500).json({ success: false, message: 'Error updating task' });
+    }
+});
+
+// Tick or untick one acceptance criterion on a task. The criterion text and
+// its spec verification status are never copied onto the task; this records
+// only the caller's manual confirmation for this task.
+router.put('/tasks/:taskId/criteria', authenticateToken, async (req, res) => {
+    try {
+        const userId = req.userId || req.user.userId || req.user.id;
+        const { specId, requirementId, checked } = req.body || {};
+
+        if (!specId || !requirementId || typeof checked !== 'boolean') {
+            return res.status(400).json({ success: false, message: 'specId, requirementId and a boolean checked are required' });
+        }
+        if (!mongoose.Types.ObjectId.isValid(req.params.taskId)) {
+            return res.status(404).json({ success: false, message: 'Task not found' });
+        }
+
+        const task = await LocalTask.findOne({ _id: req.params.taskId, userId });
+        if (!task) {
+            return res.status(404).json({ success: false, message: 'Task not found' });
+        }
+
+        const linked = (task.specIds || []).some((id) => String(id?._id || id) === String(specId));
+        if (!linked) {
+            return res.status(400).json({ success: false, message: 'Specification is not linked to this task' });
+        }
+
+        const resolved = await resolveAccessibleSpecs([specId], { projectId: task.projectId || null, userId });
+        if (!resolved.ok) {
+            return res.status(403).json({ success: false, message: resolved.message });
+        }
+        const spec = resolved.specs[0];
+        const requirement = (spec.requirements || []).find((item) => String(item.id) === String(requirementId));
+        if (!requirement) {
+            return res.status(400).json({ success: false, message: 'Acceptance criterion not found on this specification' });
+        }
+
+        const key = `${specId}:${requirementId}`;
+        const next = new Set((task.checkedCriteria || []).map(String));
+        if (checked) next.add(key);
+        else next.delete(key);
+        task.checkedCriteria = [...next];
+        await task.save();
+
+        res.json({
+            success: true,
+            task: serializeTask(task)
+        });
+    } catch (error) {
+        console.error('Update task criteria error:', error);
+        res.status(500).json({ success: false, message: 'Error updating acceptance criteria' });
     }
 });
 

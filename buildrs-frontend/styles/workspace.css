@@ -2806,6 +2806,315 @@
   background: rgba(12, 17, 25, 0.8);
 }
 
+.tsk-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 26rem;
+  padding: 3rem 1.5rem;
+  text-align: center;
+}
+
+.tsk-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 5.7rem;
+  height: 5.7rem;
+  border-radius: 50%;
+  color: var(--ws-accent);
+  background: rgba(18, 220, 229, 0.08);
+  border: 1px solid rgba(18, 220, 229, 0.14);
+}
+
+.tsk-empty-state h2 {
+  margin: 1.6rem 0 0.6rem;
+  font-size: 1.55rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ws-text);
+}
+
+.tsk-empty-state p {
+  max-width: 26rem;
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.6;
+  color: var(--ws-text-muted);
+}
+
+.tsk-empty-cta {
+  margin-top: 1.9rem;
+  padding-inline: 1.6rem;
+}
+
+.tsk-stop-agent {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.55rem 0.9rem;
+  border-radius: 7px;
+  border: 1px solid rgba(236, 20, 20, 0.25);
+  background: rgba(236, 20, 20, 0.08);
+  color: #ff8a8a;
+  font-size: 0.68rem;
+  font-weight: 600;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.tsk-stop-agent:hover:not(:disabled) {
+  background: rgba(236, 20, 20, 0.16);
+  border-color: rgba(236, 20, 20, 0.4);
+}
+
+.tsk-stop-agent:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.tsk-delegate-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 3.2rem 1.25rem;
+  overflow-y: auto;
+  background: rgba(4, 8, 12, 0.72);
+  backdrop-filter: blur(3px);
+}
+
+.tsk-delegate-modal {
+  width: min(47rem, 100%);
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #0d141d;
+  box-shadow: 0 32px 80px rgba(0, 0, 0, 0.55);
+  padding: 1.6rem 1.7rem 1.4rem;
+}
+
+.tsk-delegate-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.tsk-delegate-header h2 {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: #f2f6fa;
+}
+
+.tsk-delegate-header p {
+  margin: 0.4rem 0 0;
+  font-size: 0.78rem;
+  color: var(--ws-text-muted);
+}
+
+.tsk-delegate-close {
+  display: grid;
+  place-items: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  border-radius: 6px;
+  color: var(--ws-text-muted);
+  border: 1px solid transparent;
+}
+
+.tsk-delegate-close:hover {
+  color: var(--ws-text);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.tsk-delegate-task {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-top: 1.35rem;
+  padding: 0.9rem 1rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.015);
+}
+
+.tsk-delegate-task-project {
+  font-size: 0.66rem;
+  letter-spacing: 0.02em;
+  color: var(--ws-text-muted);
+}
+
+.tsk-delegate-task-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.tsk-delegate-task-title strong {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #eef3f8;
+}
+
+.tsk-delegate-task small {
+  font-size: 0.7rem;
+  color: var(--ws-text-faint);
+}
+
+.tsk-delegate-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 1.25rem;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: #dfe8f0;
+}
+
+.tsk-delegate-field textarea {
+  width: 100%;
+  resize: vertical;
+  padding: 0.75rem 0.85rem;
+  border-radius: 8px;
+  border: 1px solid rgba(18, 220, 229, 0.35);
+  background: rgba(9, 14, 20, 0.9);
+  color: #e8eff5;
+  font-size: 0.78rem;
+  line-height: 1.55;
+}
+
+.tsk-delegate-field textarea:focus {
+  outline: none;
+  border-color: var(--ws-accent);
+  box-shadow: 0 0 0 3px rgba(18, 220, 229, 0.12);
+}
+
+.tsk-model-select {
+  margin-top: 1.25rem;
+}
+
+.tsk-model-select .tsk-delegate-field {
+  margin-top: 0;
+}
+
+.tsk-delegate-field select {
+  width: 100%;
+  padding: 0.62rem 0.85rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(9, 14, 20, 0.9);
+  color: #e8eff5;
+  font-size: 0.78rem;
+}
+
+.tsk-delegate-field select:focus {
+  outline: none;
+  border-color: var(--ws-accent);
+  box-shadow: 0 0 0 3px rgba(18, 220, 229, 0.12);
+}
+
+.tsk-delegate-field select:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.tsk-model-select-error {
+  margin: 0.5rem 0 0;
+  font-size: 0.68rem;
+  color: #ff8a8a;
+}
+
+.tsk-delegate-hint {
+  margin: 0.5rem 0 0;
+  font-size: 0.68rem;
+  color: var(--ws-text-faint);
+}
+
+.tsk-delegate-context {
+  margin-top: 1.2rem;
+}
+
+.tsk-delegate-eyebrow {
+  margin: 0 0 0.55rem;
+  font-size: 0.62rem;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--ws-text-faint);
+}
+
+.tsk-delegate-context-row {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.4rem 0;
+  font-size: 0.78rem;
+  color: #d3dde6;
+}
+
+.tsk-delegate-context-row svg {
+  color: var(--ws-accent);
+  flex-shrink: 0;
+}
+
+.tsk-delegate-context-row small {
+  margin-left: auto;
+  font-size: 0.68rem;
+  color: var(--ws-text-faint);
+}
+
+.tsk-delegate-empty {
+  margin: 0;
+  font-size: 0.74rem;
+  color: var(--ws-text-faint);
+}
+
+.tsk-delegate-alert {
+  margin-top: 1rem;
+}
+
+.tsk-delegate-note {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 1.1rem 0 0;
+  font-size: 0.7rem;
+  color: var(--ws-text-muted);
+}
+
+.tsk-delegate-note svg {
+  color: var(--ws-accent);
+  flex-shrink: 0;
+}
+
+.tsk-delegate-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  margin-top: 1.3rem;
+}
+
+.tsk-delegate-cancel {
+  padding: 0.6rem 1.1rem;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #dfe8f0;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.tsk-delegate-cancel:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.tsk-delegate-cancel:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 @media (max-width: 900px) {
   .tsk-kpi-bottom {
     flex-wrap: wrap;
@@ -3457,6 +3766,51 @@
 
 .tsk-requirement-list .is-fail .tsk-requirement-status {
   color: #ec1414;
+}
+
+/* The icon box doubles as the checkbox; the native input stays in the a11y
+   tree and focusable, but is visually replaced by that box. */
+.tsk-requirement-list li {
+  position: relative;
+}
+
+.tsk-requirement-toggle {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 0.45rem;
+  cursor: pointer;
+}
+
+.tsk-requirement-toggle input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  border: 0;
+}
+
+.tsk-requirement-toggle input:focus-visible + .tsk-requirement-icon {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+.tsk-requirement-toggle input:disabled + .tsk-requirement-icon {
+  opacity: 0.55;
+}
+
+.tsk-requirement-list li.is-checked .tsk-requirement-icon {
+  border-color: transparent;
+  background: #22d3ee;
+  color: #04121a;
+}
+
+.tsk-requirement-list li.is-checked .tsk-requirement-copy strong {
+  color: #e6edf4;
 }
 
 .tsk-panel-empty {

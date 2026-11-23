@@ -641,6 +641,11 @@ export const projectApi = {
       method: 'POST',
       body: JSON.stringify(data),
     }),
+  setCriterion: (taskId, data) =>
+    apiFetch(`/api/projects/tasks/${taskId}/criteria`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
   listProjectTasks: (projectId) => apiFetch(`/api/projects/${projectId}/tasks`),
   createProjectTask: (projectId, data) =>
     apiFetch(`/api/projects/${projectId}/tasks`, {

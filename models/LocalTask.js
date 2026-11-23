@@ -87,6 +87,10 @@ const localTaskSchema = new mongoose.Schema({
     },
     assigneeName: String,
     labels: [String],
+    // Acceptance criteria the user confirmed on this task, keyed
+    // `<specId>:<requirementId>`. The requirement text and its verification
+    // status stay on the spec; this only records the manual tick.
+    checkedCriteria: [{ type: String }],
     dueDate: Date,
     completedAt: Date,
     // For local tasks with Git
