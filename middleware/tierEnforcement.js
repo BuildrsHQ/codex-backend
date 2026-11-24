@@ -223,6 +223,8 @@ function enforceDeploymentLimit() {
 
 function enforceCloudComputeLimit() {
     return async (req, res, next) => {
+        // Read-only access is always allowed regardless of tier.
+        if (req.method === 'GET') return next();
         if (['ollama', 'lm-studio'].includes(req.body?.provider)) return next();
         const subscription = req.subscription;
         const monthlyLimit = subscription.getCloudComputeHours();
@@ -295,6 +297,9 @@ function enforceCloudComputeLimit() {
 
 function enforceCreditPool() {
     return async (req, res, next) => {
+        // Read-only access to sessions/history is always allowed regardless of tier.
+        // Only credit-consuming actions (starting new work) are gated.
+        if (req.method === 'GET') return next();
         if (['ollama', 'lm-studio'].includes(req.body?.provider)) return next();
         const subscription = req.subscription;
         const monthlyLimit = subscription.getMonthlyCreditLimit();
