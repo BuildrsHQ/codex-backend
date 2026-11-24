@@ -1073,17 +1073,25 @@ function buildFileRelPath(f) {
   return path.join(dir, f.name);
 }
 
-// Guarantee a static deployment has a root index.html, computed on the client
-// side so filenames with spaces/unicode/quotes get properly URL-encoded and
-// HTML-escaped.
+// Guarantee a static deployment ALWAYS has a root index.html entry point so
+// nginx never returns 403 Forbidden. Like Vercel, we detect any project type
+// and serve it properly:
+//   1. index.html exists → use it
+//   2. Any .html/.htm → copy first as index.html (nested included)
+//   3. No HTML at all → generate an index.html that redirects to the first
+//      file, or shows a clean landing page. Never return entries unchanged.
 // `entries` use archive-relative paths (see buildFileRelPath output).
 function ensureStaticEntry(entries) {
   const rel = e => String(e.path || '').replace(/^\//, '');
   const isHtml = name => name.toLowerCase().endsWith('.html') || name.toLowerCase().endsWith('.htm');
+  const isImage = name => /\.(png|jpg|jpeg|gif|svg|ico|webp|avif)$/i.test(name);
+  const isCss = name => name.toLowerCase().endsWith('.css');
+  const isJs = name => name.toLowerCase().endsWith('.js');
+
+  // 1. index.html already exists → use it
   if (entries.some(e => rel(e) === 'index.html')) return entries;
 
-  // Any root .html/.htm file can serve as the site entry point; pick the first
-  // alphabetically so the result is deterministic.
+  // 2. Any root .html/.htm → copy first alphabetically as root index.html
   const rootHtml = entries
     .filter(e => !rel(e).includes('/') && isHtml(rel(e)))
     .sort((a, b) => (rel(a) < rel(b) ? -1 : rel(a) > rel(b) ? 1 : 0));
@@ -1096,7 +1104,7 @@ function ensureStaticEntry(entries) {
     }];
   }
 
-  // No root .html/.htm, but a nested .html/.htm exists: serve that as the entry point.
+  // 3. No root .html/.htm, but a nested .html/.htm exists → serve that as entry
   const nestedHtml = entries
     .filter(e => rel(e).includes('/') && isHtml(rel(e)))
     .sort((a, b) => (rel(a) < rel(b) ? -1 : rel(a) > rel(b) ? 1 : 0));
@@ -1109,10 +1117,36 @@ function ensureStaticEntry(entries) {
     }];
   }
 
-  // No HTML files found - return entries unchanged. The nginx config uses
-  // try_files $uri $uri/ /index.html; so direct file links will work, and
-  // users get a clear 404 at root rather than a confusing file listing.
-  return entries;
+  // 4. NO HTML at all → generate a proper index.html entry point.
+  //    Find the first meaningful file (not dotfiles, not lock files) and
+  //    redirect to it, or render a clean landing page if nothing exists.
+  const allFiles = entries.filter(e => !rel(e).startsWith('.') && rel(e) !== 'dockerfile' && rel(e) !== '.dockerignore');
+  const firstFile = allFiles[0];
+
+  if (firstFile) {
+    const href = '/' + rel(firstFile).split('/').map(encodeURIComponent).join('/');
+    const label = rel(firstFile).split('/').pop() || 'index';
+    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Buildrs Deployment</title><style>body{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;max-width:640px;margin:48px auto;padding:0 16px;color:#111}@media(prefers-color-scheme:dark){body{color:#e5e7eb;background:#0f172a}}a{color:#2563eb;text-decoration:none}a:hover{text-decoration:underline}.card{border:1px solid #e5e7eb;border-radius:12px;padding:24px;background:#fff}@media(prefers-color-scheme:dark){.card{background:#1e293b;border-color:#334155}}.btn{display:inline-block;margin-top:16px;padding:10px 20px;border:1px solid #2563eb;color:#2563eb;border-radius:8px;text-decoration:none;font-weight:500}.btn:hover{background:#2563eb;color:#fff}</style></head><body><div class="card"><h2>Deployed on BuildrsHQ</h2><p>Your project is live. No <code>index.html</code> was found, so we&rsquo;re redirecting you to the first file in your deployment:</p><p><a href="${href}">${escapeHtml(label)}</a></p><p class="btn" onclick="location.href='${href}'">Open ${escapeHtml(label)}</a></p><p style="font-size:12px;color:#64748b">Files deployed: ${entries.length}</p></div></body></html>`;
+    return [...entries, {
+      name: 'index.html',
+      path: 'index.html',
+      content: html,
+      encoding: 'utf8',
+    }];
+  }
+
+  // 5. Truly empty project → generate a minimal index.html so nginx never 403s
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BuildrsHQ</title><style>body{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;max-width:640px;margin:48px auto;padding:0 16px;color:#111}@media(prefers-color-scheme:dark){body{color:#e5e7eb;background:#0f172a}}</style></head><body><h2>BuildrsHQ</h2><p>Your project is deployed but contains no files yet.</p><p>Add files to your project and redeploy to see them here.</p></body></html>`;
+  return [...entries, { name: 'index.html', path: 'index.html', content: html, encoding: 'utf8' }];
+}
+
+function escapeHtml(s) {
+  return String(s || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
 }
 
 // .dockerignore for the build context. dist/ and build/ are deliberately NOT
