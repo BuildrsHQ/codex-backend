@@ -1075,7 +1075,7 @@ function buildFileRelPath(f) {
 
 // Guarantee a static deployment has a root index.html, computed on the client
 // side so filenames with spaces/unicode/quotes get properly URL-encoded and
-// HTML-escaped (the old in-image shell listing emitted raw hrefs and broke).
+// HTML-escaped.
 // `entries` use archive-relative paths (see buildFileRelPath output).
 function ensureStaticEntry(entries) {
   const rel = e => String(e.path || '').replace(/^\//, '');
@@ -1109,18 +1109,10 @@ function ensureStaticEntry(entries) {
     }];
   }
 
-  const items = entries
-    .map(e => rel(e))
-    .filter(r => r !== 'Dockerfile' && r !== '.dockerignore')
-    .sort()
-    .map(r => {
-      const href = r.split('/').map(encodeURIComponent).join('/');
-      const label = r.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-      return `<li><a href="/${href}">${label}</a></li>`;
-    })
-    .join('');
-  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Deployed files</title><style>body{font-family:system-ui,sans-serif;max-width:640px;margin:48px auto;padding:0 16px;color:#111}h1{font-size:20px;font-weight:600}li{margin:8px 0}a{color:#2563eb;text-decoration:none}a:hover{text-decoration:underline}</style></head><body><h1>Deployed files</h1><ul>${items}</ul></body></html>`;
-  return [...entries, { name: 'index.html', path: 'index.html', content: html }];
+  // No HTML files found - return entries unchanged. The nginx config uses
+  // try_files $uri $uri/ /index.html; so direct file links will work, and
+  // users get a clear 404 at root rather than a confusing file listing.
+  return entries;
 }
 
 // .dockerignore for the build context. dist/ and build/ are deliberately NOT
