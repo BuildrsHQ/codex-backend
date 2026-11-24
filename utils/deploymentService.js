@@ -300,6 +300,62 @@ function capLogTail(text, maxBytes = 512 * 1024) {
   return `${head}\n\n... [${dropped} chars of build output omitted] ...\n\n${tail}`;
 }
 
+function frontendResult(dir) {
+  const dk = dir.toLowerCase();
+  const pkgEntry = findIn(dk, 'package.json');
+  const pkg = (pkgEntry && parseJsonSafe(text(pkgEntry))) || {};
+  const scripts = (pkg.scripts && typeof pkg.scripts === 'object' && !Array.isArray(pkg.scripts)) ? pkg.scripts : {};
+
+  // Detect frontend framework
+  const hasNext = findIn(dk, 'next.config.js') || findIn(dk, 'next.config.mjs');
+  const hasVite = findIn(dk, 'vite.config.js') || findIn(dk, 'vite.config.ts');
+  const hasVue = findIn(dk, 'vue.config.js');
+  const hasAngular = findIn(dk, 'angular.json');
+  const hasSvelte = findIn(dk, 'svelte.config.js');
+
+  if (!hasNext && !hasVite && !hasVue && !hasAngular && !hasSvelte) return null;
+
+  // Determine build command
+  const buildScript = (typeof scripts.build === 'string' && scripts.build.trim().length > 0)
+    ? scripts.build.trim()
+    : 'npm run build';
+  const buildScriptParts = buildScript.split(/\s+/);
+  const npmCmd = buildScriptParts[0];
+  const buildArgs = buildScriptParts.slice(1).join(' ');
+
+  // Determine build output directory based on framework
+  let outputDir = 'dist';
+  if (hasNext) outputDir = '.next';
+  else if (hasVite) outputDir = 'dist';
+  else if (hasVue) outputDir = 'dist';
+  else if (hasAngular) outputDir = 'dist';
+  else if (hasSvelte) outputDir = 'build';
+
+  const locks = ['package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', 'pnpm-lock.yaml']
+    .filter(n => findIn(dk, n));
+  const copyLine = `COPY package.json${locks.length ? ' ' + locks.join(' ') : ''} ./`;
+  const install = `RUN npm install --no-audit --no-fund`;
+
+  const dockerfile = `FROM node:20-alpine AS builder
+WORKDIR /app
+${copyLine}
+${install}
+COPY . .
+RUN ${buildScript}
+FROM nginx:alpine
+COPY --from=builder /app/${outputDir} /usr/share/nginx/html
+RUN echo 'server { listen 80; root /usr/share/nginx/html; index index.html index.htm; location / { try_files \$uri \$uri/ /index.html; } }' > /etc/nginx/conf.d/default.conf
+EXPOSE 80
+`;
+
+  return {
+    runtime: 'frontend',
+    exposePort: 80,
+    contextDir: dir || '.',
+    dockerfile,
+  };
+}
+
 function detectRuntime(files) {
   // `rel` keeps original case for filesystem use; `key`/`dirKey`/`name` are
   // lowercased for case-insensitive marker matching.
@@ -963,6 +1019,14 @@ CMD ["app"]
   // ones so a monorepo subdir never hijacks the root project.
   const rootDockerfile = inRoot('dockerfile');
   if (rootDockerfile) return dockerResult(rootDockerfile, '');
+  // Frontend frameworks (Next.js, React/Vite, Vue, Angular, Svelte) have
+  // package.json + a config file but NO server entry point. They must be
+  // built (npm run build) and the build output served via nginx with SPA
+  // fallback, NOT treated as a Node server or raw static files.
+  if (inRoot('next.config.js') || inRoot('next.config.mjs') ||
+      inRoot('vite.config.js') || inRoot('vite.config.ts') ||
+      inRoot('vue.config.js') || inRoot('angular.json') ||
+      inRoot('svelte.config.js')) return frontendResult('');
   // TypeScript projects carry tsconfig.json; detect before package.json so a
   // project with both tsconfig.json + package.json is treated as TypeScript
   // (its source is .ts, not .js).
