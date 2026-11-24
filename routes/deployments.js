@@ -174,6 +174,11 @@ router.post('/', authenticateToken, enforceDeploymentLimit(), async (req, res) =
         }
 
         let files = Array.isArray(directFiles) && directFiles.length ? directFiles : [];
+        if (!files.length) {
+            return res.status(400).json({
+                error: 'No files to deploy. Please add files to your project before deploying.',
+            });
+        }
         let project = null;
         let resolvedRepo = repo || null;
 

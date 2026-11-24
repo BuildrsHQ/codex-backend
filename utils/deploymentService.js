@@ -1172,6 +1172,9 @@ async function deployProject(subdomain, files, hooks = {}) {
   if (!sanitizedSubdomain || sanitizedSubdomain.length < 2) {
     throw new DeployError('Subdomain must be at least 2 characters', { stage: 'validation', fault: 'user' });
   }
+  if (!files || files.length === 0) {
+    throw new DeployError('No files to deploy. Please add files to your project before deploying.', { stage: 'validation', fault: 'user' });
+  }
 
   emitStep('prepare', 'running');
   emitLog(`Preparing ${files.length} file(s) for deployment...\n`);
