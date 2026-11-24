@@ -21,7 +21,7 @@ import Sidebar from '../components/Sidebar';
 import AuthGuard from '../components/AuthGuard';
 import useAuthStore from '../store/authStore';
 import { useCurrentCompany } from '../hooks/useCurrentCompany';
-import { apiFetch } from '../lib/api';
+import { agentApi, apiFetch } from '../lib/api';
 import s from '../styles/AiAgents.module.css';
 
 const MODEL_PREFERENCE_KEY = 'buildrs-ai-model-preference';
