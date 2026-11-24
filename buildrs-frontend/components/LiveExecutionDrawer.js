@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState, useCallback } from 'react';
-import { X, Terminal, CheckCircle, Loader2, AlertTriangle, FileDiff } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { X, Terminal, CheckCircle, Loader2, AlertTriangle, FileDiff, Brain } from 'lucide-react';
 import { useXterm } from '../hooks/useXterm';
 import { SOCKET_URL } from '../lib/api';
+import { normalizeProgress } from '../lib/agentProgress';
+import { ReasoningPanel } from './AgentReasoning';
 
 let io;
 if (typeof window !== 'undefined') {
@@ -9,12 +11,11 @@ if (typeof window !== 'undefined') {
 }
 
 export default function LiveExecutionDrawer({ taskId, isOpen, onClose, executionId }) {
-  const [isOpen_state, setIsOpen] = useState(isOpen);
   const [logs, setLogs] = useState([]);
+  const [steps, setSteps] = useState([]);
   const [diffs, setDiffs] = useState([]);
   const [validationStatus, setValidationStatus] = useState(null);
-  const [activeTab, setActiveTab] = useState('terminal'); // terminal, diff, validation
-  const [socket] = useState(null);
+  const [activeTab, setActiveTab] = useState('terminal'); // terminal, reasoning, diff, validation
 
   const terminalContainerRef = useRef(null);
   const diffContainerRef = useRef(null);
@@ -35,23 +36,30 @@ export default function LiveExecutionDrawer({ taskId, isOpen, onClose, execution
     socket.on('agent:execution-complete', (data) => {
       setValidationStatus(data.result);
       setDiffs(data.result?.codeBlocks || []);
+      setSteps((prev) => [
+        ...prev,
+        normalizeProgress({ type: 'done', success: data.result?.success !== false, summary: data.result?.summary }),
+      ]);
     });
 
     socket.on('agent:progress', (data) => {
-      if (data.payload?.message) {
-        writeln(`[${data.payload.phase}] ${data.payload.message}`);
-        setLogs(prev => [...prev, { timestamp: new Date(), message: data.payload.message }]);
-      }
+      const step = normalizeProgress(data);
+      if (!step.label) return;
+      writeln(step.phase ? `[${step.phase}] ${step.label}` : step.label);
+      setSteps((prev) => [...prev, step]);
+      setLogs((prev) => [...prev, { at: step.at, message: step.label }]);
     });
 
-    socket.on('agent:cancelled', (data) => {
+    socket.on('agent:cancelled', () => {
       writeln('Execution cancelled by user');
       setValidationStatus({ success: false, message: 'Cancelled' });
+      setSteps((prev) => [...prev, normalizeProgress({ type: 'done', success: false, summary: { stopReason: 'Cancelled by user' } })]);
     });
 
     socket.on('agent:execution-error', (data) => {
       writeln(`Error: ${data.error}`);
       setValidationStatus({ success: false, error: data.error });
+      setSteps((prev) => [...prev, normalizeProgress({ type: 'done', success: false, summary: { stopReason: data.error || 'Execution failed' } })]);
     });
 
     socket.on('agent:approved', (data) => {
@@ -71,6 +79,10 @@ export default function LiveExecutionDrawer({ taskId, isOpen, onClose, execution
       } else {
         writeln(`❌ ${data.failedAssertions} assertions failed`);
       }
+      setSteps((prev) => [
+        ...prev,
+        normalizeProgress({ type: 'result', success: Boolean(data.passed), result: { message: data.passed ? 'All spec assertions passed' : `${data.failedAssertions} assertion(s) failed` } }),
+      ]);
     });
 
     return () => {
@@ -80,13 +92,14 @@ export default function LiveExecutionDrawer({ taskId, isOpen, onClose, execution
 
   const tabs = [
     { id: 'terminal', label: 'Terminal', icon: Terminal },
+    { id: 'reasoning', label: 'Reasoning', icon: Brain },
     { id: 'diff', label: 'Diff', icon: FileDiff },
     { id: 'validation', label: 'Validation', icon: CheckCircle },
   ];
 
   return (
-    <div className={`fixed right-0 top-0 h-full w-full max-w-lg bg-[#1d263b] border-l border-[#2a3446] shadow-2xl z-50 transform transition-transform duration-300 ${isOpen ? 'translate-x-0' : 'translate-x-full'}`}>
-      <div className="flex items-center justify-between p-4 border-b border-[#2a3446]">
+    <div className={`fixed right-0 top-0 h-full w-full max-w-lg bg-[#1d263b] border-l border-figma-border-strong shadow-2xl z-50 transform transition-transform duration-300 ${isOpen ? 'translate-x-0' : 'translate-x-full'}`}>
+      <div className="flex items-center justify-between p-4 border-b border-figma-border-strong">
         <div className="flex items-center gap-2">
           <Loader2 className="w-5 h-5 text-blue-400 animate-spin" />
           <h3 className="text-lg font-bold text-[#dee2f6]">Live Execution</h3>
@@ -94,12 +107,12 @@ export default function LiveExecutionDrawer({ taskId, isOpen, onClose, execution
             {taskId}
           </span>
         </div>
-        <button onClick={onClose} className="text-[#59687a] hover:text-[#dee2f6]">
+        <button onClick={onClose} className="text-figma-text-ghost hover:text-figma-text-alt">
           <X className="w-5 h-5" />
         </button>
       </div>
 
-      <div className="flex border-b border-[#2a3446]">
+      <div className="flex border-b border-figma-border-strong">
         {tabs.map((tab) => (
           <button
             key={tab.id}
@@ -107,7 +120,7 @@ export default function LiveExecutionDrawer({ taskId, isOpen, onClose, execution
             className={`flex items-center gap-1 px-4 py-2 text-xs font-semibold border-b-2 transition-colors ${
               activeTab === tab.id
                 ? 'border-blue-500 text-blue-400'
-                : 'border-transparent text-[#59687a] hover:text-[#dee2f6]'
+                : 'border-transparent text-figma-text-faint hover:text-figma-text-alt'
             }`}
           >
             <tab.icon className="w-3 h-3" />
@@ -123,10 +136,19 @@ export default function LiveExecutionDrawer({ taskId, isOpen, onClose, execution
           </div>
         )}
 
+        {activeTab === 'reasoning' && (
+          <div className="w-full h-full bg-[#121821] p-4 overflow-auto">
+            <p className="mb-3 text-[10px] uppercase tracking-[0.14em] text-figma-text-faint">
+              {steps.length} step{steps.length === 1 ? '' : 's'} recorded
+            </p>
+            <ReasoningPanel steps={steps} />
+          </div>
+        )}
+
         {activeTab === 'diff' && (
           <div ref={diffContainerRef} className="w-full h-full bg-[#121821] p-4 overflow-auto">
             {diffs.length === 0 ? (
-              <div className="text-[#59687a] text-sm text-center py-8">No diffs yet. Agent is executing...</div>
+              <div className="text-figma-text-faint text-sm text-center py-8">No diffs yet. Agent is executing...</div>
             ) : (
               diffs.map((diff, i) => (
                 <div key={i} className="mb-4">
@@ -168,14 +190,14 @@ export default function LiveExecutionDrawer({ taskId, isOpen, onClose, execution
                 )}
               </div>
             ) : (
-              <div className="text-[#59687a] text-sm text-center py-8">Running validation...</div>
+              <div className="text-figma-text-faint text-sm text-center py-8">Running validation...</div>
             )}
           </div>
         )}
       </div>
 
-      <div className="flex items-center justify-between p-3 border-t border-[#2a3446] bg-[#161d29]">
-        <div className="flex items-center gap-2 text-xs text-[#59687a]">
+      <div className="flex items-center justify-between p-3 border-t border-figma-border-strong bg-[#161d29]">
+        <div className="flex items-center gap-2 text-xs text-figma-text-faint">
           <Loader2 className="w-3 h-3 animate-spin" />
           <span>Streaming logs...</span>
           <span>{logs.length} events</span>
@@ -185,8 +207,9 @@ export default function LiveExecutionDrawer({ taskId, isOpen, onClose, execution
             onClick={() => {
               clear();
               setLogs([]);
+              setSteps([]);
             }}
-            className="px-2 py-1 text-xs bg-[#2a3446] hover:bg-[#2a3446] text-[#dee2f6] rounded"
+            className="px-2 py-1 text-xs bg-figma-border-strong hover:bg-figma-border-strong text-figma-text-alt rounded"
           >
             Clear
           </button>

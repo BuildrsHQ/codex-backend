@@ -6,6 +6,7 @@ import AuthGuard from '../components/AuthGuard';
 import useAuthStore from '../store/authStore';
 import { apiFetch, projectApi } from '../lib/api';
 import CreateTaskWizard from '../components/CreateTaskWizard';
+import PageHeader from '../components/PageHeader';
 import FigmaFramePicker from '../components/figma/FigmaFramePicker';
 import {
   Plus,
@@ -19,8 +20,10 @@ import {
   ExternalLink,
   FileText,
   MoreHorizontal,
+  ClipboardPen,
 } from 'lucide-react';
 import { useCurrentCompany } from '../hooks/useCurrentCompany';
+import { readModelPreference } from '../components/ModelSelect';
 
 const STATUS_OPTIONS = ['backlog', 'in_progress', 'in_review', 'blocked', 'done'];
 const STATUS_LABELS = { backlog: 'Backlog', in_progress: 'In Progress', in_review: 'In Review', blocked: 'Blocked', done: 'Done' };
@@ -292,19 +295,7 @@ export default function Tasks() {
     setDelegatingId(task.id);
     setActionError('');
     try {
-      let modelPreference = null;
-      try {
-        modelPreference = JSON.parse(window.localStorage.getItem('buildrs-ai-model-preference') || 'null');
-        // Older builds could persist the provider key in the model slot
-        // (e.g. {provider:'groq', model:'groq'}), which the API rejects.
-        // Treat that as "use the provider default".
-        if (modelPreference?.model && modelPreference.model === modelPreference.provider) {
-          modelPreference = null;
-          window.localStorage.removeItem('buildrs-ai-model-preference');
-        }
-      } catch {
-        window.localStorage.removeItem('buildrs-ai-model-preference');
-      }
+      const modelPreference = readModelPreference();
       const result = await apiFetch('/api/v1/agent/delegate', {
         method: 'POST',
         timeoutMs: 300000,
@@ -339,6 +330,7 @@ export default function Tasks() {
   const pct = (count) => (tasks.length ? Math.round((count / tasks.length) * 100) : 0);
 
   const agentTaskCount = tasks.filter((task) => task.agentSessionId).length;
+  const boardIsEmpty = !loading && tasks.length === 0;
   const kpis = [
     { key: 'total', filter: 'all', label: 'Total tasks', value: tasks.length, sub: 'Across all columns', badge: 'Live' },
     { key: 'in-progress', filter: 'in_progress', label: 'In progress', value: tabCount('in_progress'), sub: `${pct(tabCount('in_progress'))}% of total`, badge: 'Active' },
@@ -383,31 +375,30 @@ export default function Tasks() {
             </>
           ) : (
             <>
-              <header className="workspace-header dash-header tsk-page-header">
-                <div>
-                  <p className="dash-crumb"><span>WORK</span><span className="sep">/</span> TASKS</p>
-                  <h1 className="dash-title">Tasks</h1>
-                  <div className="tsk-header-subtitle">
-                    <span>Plan, delegate, and ship connected engineering work.</span>
-                    {selectedCompany?.name && <span className="tsk-workspace-chip">{selectedCompany.name}</span>}
-                  </div>
-                </div>
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    className="btn-workspace btn-secondary tsk-refresh-button"
-                    title="Refresh tasks"
-                    onClick={() => loadTasks(true)}
-                    disabled={loading}
-                  >
-                    <RotateCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-                  </button>
-                  <button type="button" className="btn-workspace btn-primary" onClick={() => setShowWizard(true)}>
-                    <Plus className="w-4 h-4" />
-                    <span>New Task</span>
-                  </button>
-                </div>
-              </header>
+              <PageHeader
+                className="workspace-header dash-header tsk-page-header"
+                breadcrumbs={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Tasks' }]}
+                title="Tasks"
+                description={boardIsEmpty ? 'Create your first task to start planning and shipping work.' : 'Plan, delegate, and ship connected engineering work.'}
+                meta={selectedCompany?.name ? <span className="tsk-workspace-chip">{selectedCompany.name}</span> : null}
+                actions={(
+                  <>
+                    <button
+                      type="button"
+                      className="btn-workspace btn-secondary tsk-refresh-button"
+                      title="Refresh tasks"
+                      onClick={() => loadTasks(true)}
+                      disabled={loading}
+                    >
+                      <RotateCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+                    </button>
+                    <button type="button" className="btn-workspace btn-primary" onClick={() => setShowWizard(true)}>
+                      <Plus className="w-4 h-4" />
+                      <span>{boardIsEmpty ? 'Create your first task' : 'New Task'}</span>
+                    </button>
+                  </>
+                )}
+              />
 
               <div className="workspace-content">
                 <div className="tsk-content">
@@ -473,6 +464,15 @@ export default function Tasks() {
                       <Loader2 className="w-5 h-5 animate-spin" />
                       <span>Loading tasks...</span>
                     </div>
+                  ) : boardIsEmpty ? (
+                    <section className="tsk-empty-state">
+                      <span className="tsk-empty-icon"><ClipboardPen className="w-7 h-7" /></span>
+                      <h2>Create your first task</h2>
+                      <p>Start by creating a task to begin planning, assigning work, and tracking progress</p>
+                      <button type="button" className="btn-workspace btn-primary tsk-empty-cta" onClick={() => setShowWizard(true)}>
+                        Create Task
+                      </button>
+                    </section>
                   ) : (
                     <div className="tsk-board">
                       {STATUS_OPTIONS.filter((status) => activeTab === 'all' || status === activeTab).map((status) => {

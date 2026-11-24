@@ -44,6 +44,7 @@ const taskFixtures = [
     agentSessionId: 'demo-agent-session',
     agentExecution: { status: 'awaiting_review' },
     specIds: ['demo-spec-progress'],
+    checkedCriteria: ['demo-spec-progress:AC-1'],
     createdAt: new Date(Date.now() - 7200000).toISOString(),
   },
   {
@@ -88,6 +89,11 @@ const specFixtures = [
       'Progress remains valid when a project has no completed tasks.',
       'Project health is visible from the overview.',
       'Automated tests cover empty and active projects.',
+    ],
+    requirements: [
+      { id: 'AC-1', text: 'Progress remains valid when a project has no completed tasks.', checkType: 'test_name', severity: 'blocking', status: 'pass' },
+      { id: 'AC-2', text: 'Project health is visible from the overview.', checkType: 'manual', severity: 'warning', status: 'pending' },
+      { id: 'AC-3', text: 'Automated tests cover empty and active projects.', checkType: 'test_name', severity: 'blocking', status: 'pending' },
     ],
     updatedAt: new Date().toISOString(),
   },
@@ -229,6 +235,15 @@ export function getDemoApiResponse(path, options = {}) {
   if (pathname === '/api/projects/tasks' && method !== 'GET') return success({ task: taskFixtures[0], id: taskFixtures[0].id });
   if (/^\/api\/projects\/[^/]+\/files$/.test(pathname)) return success({ files: fileFixtures });
   if (/^\/api\/projects\/[^/]+\/tasks$/.test(pathname)) return success({ tasks: taskFixtures });
+  if (/^\/api\/projects\/tasks\/[^/]+\/criteria$/.test(pathname)) {
+    const body = options.body ? JSON.parse(options.body) : {};
+    const key = `${body.specId}:${body.requirementId}`;
+    const current = new Set(taskFixtures[0].checkedCriteria || []);
+    if (body.checked) current.add(key);
+    else current.delete(key);
+    taskFixtures[0].checkedCriteria = [...current];
+    return success({ task: { ...taskFixtures[0], checkedCriteria: [...current] } });
+  }
   if (/^\/api\/projects\/[^/]+\/provisioning/.test(pathname)) return success({ status: 'ready', ready: true });
   if (/^\/api\/projects\/[^/]+$/.test(pathname)) return success({ project: projectFixtures[0] });
   if (/^\/api\/projects\/tasks\/[^/]+$/.test(pathname)) return success({ task: taskFixtures[0] });
@@ -296,7 +311,17 @@ export function getDemoApiResponse(path, options = {}) {
   if (pathname === '/api/ai-pair/sessions' || pathname === '/api/v1/agent/sessions') {
     return success({ sessions: [{ ...agentSessionFixture }] });
   }
-  if (pathname === '/api/ai-pair/providers') return success({ providers: [{ id: 'groq', name: 'Groq', available: true }, { id: 'gemini', name: 'Gemini', available: true }] });
+  if (pathname === '/api/ai-pair/providers') {
+    // Mirrors the real GET /api/ai-pair/providers payload: cloud providers are
+    // pinned to one model, local providers list the models their bridge reports.
+    return success({
+      providers: [
+        { key: 'groq', name: 'Groq', model: 'llama-3.3-70b-versatile', type: 'cloud' },
+        { key: 'gemini', name: 'Gemini', model: 'gemini-2.0-flash', type: 'cloud' },
+      ],
+      defaultProvider: 'groq',
+    });
+  }
   if (pathname === '/api/v1/agent/delegate' || pathname === '/api/v1/agent/approve' || pathname === '/api/v1/agent/reject' || pathname === '/api/v1/agent/tweak') {
     return success({ execution: { id: 'demo-agent-session', status: 'awaiting_review' } });
   }

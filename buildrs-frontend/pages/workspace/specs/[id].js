@@ -6,6 +6,7 @@ import Sidebar from '../../../components/Sidebar';
 import AuthGuard from '../../../components/AuthGuard';
 import useAuthStore from '../../../store/authStore';
 import { apiFetch } from '../../../lib/api';
+import PageHeader from '../../../components/PageHeader';
 import { FileCode as FileCodeIcon, Terminal, GitBranch, AlertTriangle, CheckCircle, Loader2 } from 'lucide-react';
 
 const SpecEditor = dynamic(() => import('../../../components/SpecEditor'), { ssr: false });
@@ -82,39 +83,46 @@ export default function SpecWorkspace() {
         <Sidebar />
         <main className="workspace-main flex-1 p-6 bg-[#121821] overflow-auto">
           <div className="mb-6">
-            <div className="flex items-center gap-3 mb-2">
-              <FileCodeIcon className="w-6 h-6 text-purple-400" />
-              <h1 className="text-2xl font-bold text-[#dee2f6]">{spec?.title}</h1>
-              <span className="text-xs bg-purple-600/20 text-purple-400 px-2 py-0.5 rounded">
-                {spec?.specId}
-              </span>
-            </div>
-            <div className="flex items-center gap-4 text-xs text-[#59687a]">
-              <span>Updated: {spec?.updatedAt ? new Date(spec.updatedAt).toLocaleDateString() : 'Never'}</span>
-              {spec?.targetModules?.length > 0 && (
-                <span className="flex items-center gap-1">
-                  <GitBranch className="w-3 h-3" /> {spec.targetModules.length} modules
+            <PageHeader
+              breadcrumbs={[{ label: 'Specifications', href: '/specs' }, { label: spec?.title || 'Specification' }]}
+              title={(
+                <span className="flex items-center gap-3">
+                  <FileCodeIcon className="w-6 h-6 text-purple-400" />
+                  {spec?.title}
+                  <span className="text-xs bg-purple-600/20 text-purple-400 px-2 py-0.5 rounded">
+                    {spec?.specId}
+                  </span>
                 </span>
               )}
-              {spec?.assertions?.length > 0 && (
-                <span className="flex items-center gap-1">
-                  <AlertTriangle className="w-3 h-3" /> {spec.assertions.length} assertions
-                </span>
+              meta={(
+                <>
+                  <span>Updated: {spec?.updatedAt ? new Date(spec.updatedAt).toLocaleDateString() : 'Never'}</span>
+                  {spec?.targetModules?.length > 0 && (
+                    <span className="flex items-center gap-1">
+                      <GitBranch className="w-3 h-3" /> {spec.targetModules.length} modules
+                    </span>
+                  )}
+                  {spec?.assertions?.length > 0 && (
+                    <span className="flex items-center gap-1">
+                      <AlertTriangle className="w-3 h-3" /> {spec.assertions.length} assertions
+                    </span>
+                  )}
+                </>
               )}
-            </div>
+            />
           </div>
 
           <div className="grid grid-cols-3 gap-4 mb-6">
-            <div className="p-4 bg-[#1d263b] rounded-lg border border-[#2a3446]">
-              <div className="text-xs text-[#59687a] mb-1">Target Modules</div>
+            <div className="p-4 bg-[#1d263b] rounded-lg border border-figma-border-strong">
+              <div className="text-xs text-figma-text-faint mb-1">Target Modules</div>
               <div className="text-lg font-bold text-[#dee2f6]">{spec?.targetModules?.length || 0}</div>
             </div>
-            <div className="p-4 bg-[#1d263b] rounded-lg border border-[#2a3446]">
-              <div className="text-xs text-[#59687a] mb-1">Assertions</div>
+            <div className="p-4 bg-[#1d263b] rounded-lg border border-figma-border-strong">
+              <div className="text-xs text-figma-text-faint mb-1">Assertions</div>
               <div className="text-lg font-bold text-[#dee2f6]">{spec?.assertions?.length || 0}</div>
             </div>
-            <div className="p-4 bg-[#1d263b] rounded-lg border border-[#2a3446]">
-              <div className="text-xs text-[#59687a] mb-1">Verification</div>
+            <div className="p-4 bg-[#1d263b] rounded-lg border border-figma-border-strong">
+              <div className="text-xs text-figma-text-faint mb-1">Verification</div>
               <div className={`text-lg font-bold ${verificationResult?.verdict === 'pass' ? 'text-green-400' : verificationResult?.verdict === 'fail' ? 'text-red-400' : 'text-yellow-400'}`}>
                 {verificationResult
                   ? verificationResult.verdict === 'pass'
@@ -140,7 +148,7 @@ export default function SpecWorkspace() {
                 setDriftReport(null);
                 setVerificationResult(null);
               }}
-              className="flex items-center gap-2 px-4 py-2 bg-[#2a3446] hover:bg-[#2a3446] text-[#dee2f6] text-sm font-semibold rounded-lg"
+              className="flex items-center gap-2 px-4 py-2 bg-figma-border-strong hover:bg-figma-border-strong text-[#dee2f6] text-sm font-semibold rounded-lg"
             >
               <AlertTriangle className="w-4 h-4" />
               Check Drift
@@ -157,7 +165,7 @@ export default function SpecWorkspace() {
                 {driftReport.reports?.map((r, i) => (
                   <div key={i} className="text-xs text-[#dee2f6] bg-[#161d29] p-2 rounded">
                     <span className="text-red-400">⚠ {r.message}</span>
-                    <span className="text-[#59687a] ml-2">{r.file}</span>
+                    <span className="text-figma-text-faint ml-2">{r.file}</span>
                   </div>
                 ))}
               </div>

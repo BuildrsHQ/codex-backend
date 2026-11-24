@@ -138,10 +138,10 @@ export default function SignUp() {
               "The AI pair programmer catches real bugs before they hit review. It's like having a senior engineer available 24/7."
             </blockquote>
             <div className="quote-author">
-              <div className="quote-avatar">BT</div>
+              <div className="quote-avatar">EO</div>
               <div>
                 <div className="quote-name">Emmanuel Oyigocho</div>
-                <div className="quote-role">Co-Founder, BUILDRSHQ</div>
+                <div className="quote-role">Co-Founder · BuildrsHQ</div>
               </div>
             </div>
           </div>

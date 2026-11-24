@@ -5,7 +5,6 @@ import {
   LayoutDashboard,
   CheckSquare,
   Users,
-  FileCode2,
   Sparkles,
   Plug2,
   Settings,
@@ -20,10 +19,13 @@ import {
   LifeBuoy,
   Figma,
   Bell,
+  GitPullRequest,
 } from 'lucide-react';
 import { getAvatarUrl } from '../lib/utils';
 import WorkspaceGlobalHeader from './WorkspaceGlobalHeader';
 
+// Grouped by the order a session actually moves: pick the work, build it, ship
+// it, work on it with others, then administer it.
 const NAV_SECTIONS = [
   {
     label: 'WORK',
@@ -54,6 +56,7 @@ const NAV_SECTIONS = [
   {
     label: 'SHIP',
     items: [
+      { href: '/source-code', label: 'Git & PRs', icon: GitPullRequest },
       { href: '/deploy', label: 'Deploy', icon: Rocket },
     ],
   },
@@ -81,7 +84,9 @@ export default function Sidebar({
   onBranchSelect,
   branchError,
 }) {
-  const pathname = usePathname();
+  // usePathname() can be null on the first render of a dynamic route; the
+  // nav highlighting below calls string methods on it, so default it.
+  const pathname = usePathname() || '';
 
   return (
     <>

@@ -9,7 +9,6 @@ import {
   CalendarDays,
   Check,
   CheckCircle2,
-  Circle,
   Clock3,
   Code2,
   ExternalLink,
@@ -20,12 +19,15 @@ import {
   MessageSquareText,
   Pencil,
   Save,
+  ShieldCheck,
   Sparkles,
   UserRound,
   X,
 } from 'lucide-react';
 import AuthGuard from '../../components/AuthGuard';
 import Sidebar from '../../components/Sidebar';
+import Breadcrumbs from '../../components/Breadcrumbs';
+import ModelSelect, { readModelPreference, saveModelPreference } from '../../components/ModelSelect';
 import { useCurrentCompany } from '../../hooks/useCurrentCompany';
 import { agentApi, apiFetch, projectApi } from '../../lib/api';
 import useAuthStore from '../../store/authStore';
@@ -120,6 +122,12 @@ export default function TaskDetails() {
   const [draft, setDraft] = useState({ title: '', description: '', status: '', priority: '' });
   const [saving, setSaving] = useState(false);
   const [delegating, setDelegating] = useState(false);
+  const [delegateOpen, setDelegateOpen] = useState(false);
+  const [modelChoice, setModelChoice] = useState(null);
+  const [delegateNote, setDelegateNote] = useState('');
+  const [stopping, setStopping] = useState(false);
+  const [criteriaBusy, setCriteriaBusy] = useState('');
+  const [criteriaError, setCriteriaError] = useState('');
   const loadSequence = useRef(0);
 
   const loadTask = useCallback(async () => {
@@ -155,6 +163,10 @@ export default function TaskDetails() {
   useEffect(() => {
     if (router.isReady) loadTask();
   }, [router.isReady, loadTask]);
+
+  useEffect(() => {
+    setModelChoice(readModelPreference());
+  }, []);
 
   useEffect(() => {
     if (!task?.agentSessionId || !['queued', 'running'].includes(task.agentExecution?.status)) return undefined;
@@ -222,8 +234,9 @@ export default function TaskDetails() {
     () => linkedSpecs.flatMap((spec) => (spec.requirements || []).map((requirement) => ({ ...requirement, specTitle: spec.title, specKey: spec._id }))),
     [linkedSpecs]
   );
-  const passedRequirements = requirements.filter((requirement) => requirement.status === 'pass').length;
-  const readiness = requirements.length ? Math.round((passedRequirements / requirements.length) * 100) : 0;
+  const checkedCriteria = useMemo(() => new Set((task?.checkedCriteria || []).map(String)), [task?.checkedCriteria]);
+  const checkedRequirements = requirements.filter((requirement) => checkedCriteria.has(`${requirement.specKey}:${requirement.id}`)).length;
+  const readiness = requirements.length ? Math.round((checkedRequirements / requirements.length) * 100) : 0;
   const pullRequestUrl = getPullRequestUrl(task, project);
   const assigneeName = task?.assigneeName || task?.assignee?.fullName || task?.assignee?.name || '';
   const userName = user?.fullName || user?.name || 'You';
@@ -299,6 +312,39 @@ export default function TaskDetails() {
     }
   };
 
+  // The tick is saved per task, so it needs the real task id. Update the UI
+  // first and roll back if the write fails so the checkbox never lies.
+  const toggleCriterion = async (specId, requirementId) => {
+    if (!task) return;
+    const key = `${specId}:${requirementId}`;
+    const checked = !checkedCriteria.has(key);
+    setCriteriaError('');
+    setCriteriaBusy(key);
+    setTask((current) => {
+      if (!current) return current;
+      const next = new Set(current.checkedCriteria || []);
+      if (checked) next.add(key); else next.delete(key);
+      return { ...current, checkedCriteria: [...next] };
+    });
+    try {
+      const result = await projectApi.setCriterion(task.id, { specId, requirementId, checked });
+      if (result.success === false) throw new Error(result.message || 'Could not save this check.');
+      if (result.task?.checkedCriteria) {
+        setTask((current) => current ? { ...current, checkedCriteria: result.task.checkedCriteria } : current);
+      }
+    } catch (saveError) {
+      setTask((current) => {
+        if (!current) return current;
+        const reverted = new Set(current.checkedCriteria || []);
+        if (checked) reverted.delete(key); else reverted.add(key);
+        return { ...current, checkedCriteria: [...reverted] };
+      });
+      setCriteriaError(saveError.message || 'Could not save this check.');
+    } finally {
+      setCriteriaBusy('');
+    }
+  };
+
   const delegateTask = async () => {
     const workspaceId = selectedCompany?._id || selectedCompany?.id || task?.companyId?._id || task?.companyId || undefined;
     setDelegating(true);
@@ -315,12 +361,6 @@ export default function TaskDetails() {
         return;
       }
 
-      let modelPreference = null;
-      try {
-        modelPreference = JSON.parse(window.localStorage.getItem('buildrs-ai-model-preference') || 'null');
-      } catch {
-        window.localStorage.removeItem('buildrs-ai-model-preference');
-      }
       const result = await apiFetch('/api/v1/agent/delegate', {
         method: 'POST',
         timeoutMs: 120000,
@@ -328,17 +368,42 @@ export default function TaskDetails() {
           taskId: task.id,
           workspaceId,
           specIds: task.specIds || [],
-          provider: modelPreference?.provider,
-          model: modelPreference?.model,
+          summary: delegateNote.trim(),
+          provider: modelChoice?.provider,
+          model: modelChoice?.model,
         }),
       });
       if (result.success === false) throw new Error(result.message || 'Could not delegate this task.');
+      setDelegateOpen(false);
+      setDelegateNote('');
       await loadTask();
     } catch (delegateError) {
       setActionError(delegateError.message || 'Could not delegate this task.');
     } finally {
       setDelegating(false);
     }
+  };
+
+  const stopAgent = async () => {
+    if (!task?.agentSessionId) return;
+    if (!window.confirm('Stop this agent run? Unmerged work in the sandbox will be discarded.')) return;
+    setStopping(true);
+    setActionError('');
+    try {
+      const result = await agentApi.cancel(task.agentSessionId);
+      if (result.success === false) throw new Error(result.message || 'Could not stop this agent run.');
+      await loadTask();
+    } catch (stopError) {
+      setActionError(stopError.message || 'Could not stop this agent run.');
+    } finally {
+      setStopping(false);
+    }
+  };
+
+  const openDelegateModal = () => {
+    setDelegateNote('');
+    setActionError('');
+    setDelegateOpen(true);
   };
 
   const handleSaveKeyDown = (event) => {
@@ -382,7 +447,13 @@ export default function TaskDetails() {
                 Review PR
                 {pullRequestUrl && <ExternalLink className="w-3.5 h-3.5" />}
               </a>
-              <button type="button" className="btn-workspace btn-primary" onClick={delegateTask} disabled={delegating || !canDelegate} title={agentActive ? 'This task already has an active agent session' : task?.status === 'blocked' ? 'Blocked tasks cannot be delegated' : undefined}>
+              {agentActive && (
+                <button type="button" className="tsk-stop-agent" onClick={stopAgent} disabled={stopping} title="Stop the running agent session">
+                  {stopping ? <Loader2 className="w-4 h-4 animate-spin" /> : <X className="w-4 h-4" />}
+                  {stopping ? 'Stopping' : 'Stop agent'}
+                </button>
+              )}
+              <button type="button" className="btn-workspace btn-primary" onClick={openDelegateModal} disabled={delegating || !canDelegate} title={agentActive ? 'This task already has an active agent session' : task?.status === 'blocked' ? 'Blocked tasks cannot be delegated' : undefined}>
                 {delegating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Bot className="w-4 h-4" />}
                 {delegating ? 'Delegating' : delegateLabel}
               </button>
@@ -396,7 +467,7 @@ export default function TaskDetails() {
                 <Bot className="h-4 w-4 flex-shrink-0" />
                 <span className="flex-1">Agent execution failed: {task.agentExecution.error || 'No failure details were saved.'}</span>
                 {task.agentSessionId && <Link href={`/ai-pair?executionId=${task.agentSessionId}`} className="text-xs underline">Open run logs</Link>}
-                <button type="button" className="text-xs underline whitespace-nowrap" onClick={delegateTask} disabled={delegating || task.status === 'blocked'}>
+                <button type="button" className="text-xs underline whitespace-nowrap" onClick={openDelegateModal} disabled={delegating || task.status === 'blocked'}>
                   {delegating ? 'Retrying…' : 'Retry agent'}
                 </button>
               </div>
@@ -412,8 +483,11 @@ export default function TaskDetails() {
               <>
                 <div className="tsk-detail-intro">
                   <div className="tsk-detail-breadcrumb">
-                    <Link href="/tasks">WORK</Link><span>/</span><Link href="/tasks">TASKS</Link><span>/</span><span>{taskStatus(task).toUpperCase()}</span>
-                    <span className={`tsk-detail-status status-${String(task.status || 'backlog').replace(/_/g, '-')}`}>{taskStatus(task)}</span>
+                    <Breadcrumbs items={[{ label: 'Tasks', href: '/tasks' }, { label: task.title || 'Task' }]}>
+                      <li>
+                        <span className={`tsk-detail-status status-${String(task.status || 'backlog').replace(/_/g, '-')}`}>{taskStatus(task)}</span>
+                      </li>
+                    </Breadcrumbs>
                   </div>
                   <div className="tsk-detail-title-row">
                     <div>
@@ -428,7 +502,7 @@ export default function TaskDetails() {
                   <div className="tsk-readiness-icon">{requirements.length && readiness === 100 ? <Check className="w-4 h-4" /> : <Sparkles className="w-4 h-4" />}</div>
                   <div className="tsk-readiness-copy">
                     <strong>{requirements.length ? (readiness === 100 ? 'Ready for review' : 'Review readiness') : 'Task overview'}</strong>
-                    <span>{requirements.length ? `${passedRequirements} of ${requirements.length} linked acceptance checks verified.` : 'Review linked specs and implementation details before moving this task forward.'}</span>
+                    <span>{requirements.length ? `${checkedRequirements} of ${requirements.length} linked acceptance checks confirmed.` : 'Review linked specs and implementation details before moving this task forward.'}</span>
                   </div>
                   <div className="tsk-readiness-progress">
                     <span>{requirements.length ? `${readiness}%` : '—'}</span>
@@ -473,17 +547,30 @@ export default function TaskDetails() {
 
                     <section className="tsk-detail-panel">
                       <header className="tsk-panel-header">
-                        <div><h3>Acceptance criteria</h3><span>Requirements from linked specifications</span></div>
-                        <span className="tsk-panel-count">{requirements.length ? `${passedRequirements} / ${requirements.length} complete` : 'No checks linked'}</span>
+                        <div><h3>Acceptance criteria</h3><span>Requirements from linked specifications — tick what you have confirmed</span></div>
+                        <span className="tsk-panel-count">{requirements.length ? `${checkedRequirements} / ${requirements.length} complete` : 'No checks linked'}</span>
                       </header>
+                      {criteriaError && <div className="std-alert std-alert-error tsk-detail-alert">{criteriaError}</div>}
                       {requirements.length ? (
                         <ul className="tsk-requirement-list">
                           {requirements.map((requirement) => {
                             const status = REQUIREMENT_STATUS[requirement.status] || REQUIREMENT_STATUS.unknown;
-                            return <li key={`${requirement.specKey}-${requirement.id}`} className={status.className}>
-                              <span className="tsk-requirement-icon">{requirement.status === 'pass' ? <Check className="w-3.5 h-3.5" /> : requirement.status === 'fail' ? <X className="w-3.5 h-3.5" /> : <Circle className="w-3.5 h-3.5" />}</span>
-                              <span className="tsk-requirement-copy"><strong>{requirement.text}</strong><small>{requirement.specTitle} · {requirement.id}</small></span>
-                              <span className="tsk-requirement-status">{status.label}</span>
+                            const requirementKey = `${requirement.specKey}:${requirement.id}`;
+                            const checked = checkedCriteria.has(requirementKey);
+                            const busy = criteriaBusy === requirementKey;
+                            return <li key={`${requirement.specKey}-${requirement.id}`} className={checked ? 'is-checked' : ''}>
+                              <label className="tsk-requirement-toggle">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  disabled={busy}
+                                  onChange={() => toggleCriterion(requirement.specKey, requirement.id)}
+                                  aria-label={`Mark "${requirement.text}" as confirmed`}
+                                />
+                                <span className="tsk-requirement-icon">{busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : checked ? <Check className="w-3.5 h-3.5" /> : null}</span>
+                                <span className="tsk-requirement-copy"><strong>{requirement.text}</strong><small>{requirement.specTitle} · {requirement.id}</small></span>
+                              </label>
+                              <span className={`tsk-requirement-status ${status.className}`}>{status.label}</span>
                             </li>;
                           })}
                         </ul>
@@ -553,7 +640,7 @@ export default function TaskDetails() {
 
                     <section className="tsk-detail-panel tsk-review-checks">
                       <header className="tsk-panel-header"><div><h3>Review checks</h3></div></header>
-                      <div className="tsk-review-check-row"><span>Acceptance checks</span><b>{passedRequirements} / {requirements.length}</b></div>
+                      <div className="tsk-review-check-row"><span>Acceptance checks</span><b>{checkedRequirements} / {requirements.length}</b></div>
                       <div className="tsk-review-check-row"><span>Linked specifications</span><b>{linkedSpecs.length}</b></div>
                       <div className="tsk-review-check-row"><span>Agent execution</span><b className={task.agentSessionId ? 'is-check-active' : ''}>{task.agentSessionId ? task.agentExecution?.status || 'Active' : 'Not started'}</b></div>
                       {requirements.length > 0 && <div className="tsk-review-meter"><span style={{ width: `${readiness}%` }} /></div>}
@@ -583,6 +670,104 @@ export default function TaskDetails() {
             ) : null}
           </div>
         </main>
+
+        {delegateOpen && task && (
+          <div
+            className="tsk-delegate-overlay"
+            role="presentation"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget && !delegating) setDelegateOpen(false);
+            }}
+          >
+            <section className="tsk-delegate-modal" role="dialog" aria-modal="true" aria-labelledby="tsk-delegate-title">
+              <header className="tsk-delegate-header">
+                <div>
+                  <h2 id="tsk-delegate-title">Delegate to AI</h2>
+                  <p>Give your agent the context it needs to finish this task.</p>
+                </div>
+                <button type="button" className="tsk-delegate-close" onClick={() => setDelegateOpen(false)} disabled={delegating} aria-label="Close delegate dialog">
+                  <X className="w-4 h-4" />
+                </button>
+              </header>
+
+              <div className="tsk-delegate-task">
+                <span className="tsk-delegate-task-project">{project?.name || 'No project'}</span>
+                <div className="tsk-delegate-task-title">
+                  <strong>{task.title}</strong>
+                  <span className={`tsk-detail-status status-${String(task.status || 'backlog').replace(/_/g, '-')}`}>{taskStatus(task)}</span>
+                </div>
+                <small>{task.branch || 'Branch is created when the agent starts'}</small>
+              </div>
+
+              <ModelSelect
+                id="tsk-delegate-model"
+                value={modelChoice}
+                disabled={delegating}
+                onChange={(next) => {
+                  setModelChoice(next);
+                  saveModelPreference(next);
+                }}
+                hint="The model this agent run uses. Later runs reuse the same pick."
+              />
+
+              <label className="tsk-delegate-field">
+                Additional information
+                <textarea
+                  value={delegateNote}
+                  onChange={(event) => setDelegateNote(event.target.value)}
+                  rows={4}
+                  maxLength={2000}
+                  placeholder="Anything the agent should know: edge cases, rollout notes, files to leave untouched."
+                  disabled={delegating}
+                />
+              </label>
+              <p className="tsk-delegate-hint">The task brief, acceptance criteria, and linked context are included automatically.</p>
+
+              <div className="tsk-delegate-context">
+                <p className="tsk-delegate-eyebrow">Linked context · included with this task</p>
+                {linkedSpecs.map((spec) => (
+                  <div className="tsk-delegate-context-row" key={spec._id}>
+                    <FileText className="w-4 h-4" />
+                    <span>{spec.title}</span>
+                    <small>{spec.specId || spec.status || 'Specification'}</small>
+                  </div>
+                ))}
+                {task.figmaFileKey && (
+                  <div className="tsk-delegate-context-row">
+                    <Code2 className="w-4 h-4" />
+                    <span>{task.figmaNodeName || 'Design frame'}</span>
+                    <small>{task.figmaFileName || task.figmaNodeId || 'Figma'}</small>
+                  </div>
+                )}
+                {task.pullRequestId && (
+                  <div className="tsk-delegate-context-row">
+                    <GitBranch className="w-4 h-4" />
+                    <span>{task.branch || 'Linked pull request'}</span>
+                    <small>#{task.pullRequestId}</small>
+                  </div>
+                )}
+                {!linkedSpecs.length && !task.figmaFileKey && !task.pullRequestId && (
+                  <p className="tsk-delegate-empty">No specs, designs, or pull requests are linked to this task yet.</p>
+                )}
+              </div>
+
+              {actionError && <div className="std-alert std-alert-error tsk-delegate-alert">{actionError}</div>}
+
+              <p className="tsk-delegate-note">
+                <ShieldCheck className="w-4 h-4" />
+                The agent can propose changes. Review is required before merging.
+              </p>
+
+              <footer className="tsk-delegate-actions">
+                <button type="button" className="tsk-delegate-cancel" onClick={() => setDelegateOpen(false)} disabled={delegating}>Cancel</button>
+                <button type="button" className="btn-workspace btn-primary" onClick={delegateTask} disabled={delegating || task.status === 'blocked'}>
+                  {delegating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Bot className="w-4 h-4" />}
+                  {delegating ? 'Delegating' : 'Delegate Now'}
+                </button>
+              </footer>
+            </section>
+          </div>
+        )}
       </div>
     </AuthGuard>
   );
