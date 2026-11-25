@@ -93,6 +93,34 @@ module.exports = (io) => {
                 denied.code = 'FORBIDDEN';
                 throw denied;
             }
+            // Design-sync sessions emit into the same `session:<id>` room name.
+            // A `ds_...` id must map to a real DesignSyncSession the caller can
+            // access, otherwise a user who learns an id could auto-create a
+            // collab row, join the room and receive another tenant's
+            // design:parity broadcasts. Unknown ds_ ids are refused too, so the
+            // room cannot be pre-created before the design session exists.
+            if (sessionId) {
+                const designSession = await DesignSyncSession.findOne({ sessionId });
+                if (designSession) {
+                    const uid = String(socket.userId);
+                    const isCreator = designSession.createdBy && String(designSession.createdBy) === uid;
+                    const isMember = designSession.companyId
+                        ? await userIsCompanyMember(designSession.companyId, socket.userId)
+                        : false;
+                    if (!isCreator && !isMember) {
+                        const denied = new Error('Access denied');
+                        denied.code = 'FORBIDDEN';
+                        throw denied;
+                    }
+                    // Bind the collab row to the design session's workspace, not
+                    // whatever the client claimed.
+                    companyId = designSession.companyId || null;
+                } else if (String(sessionId).startsWith('ds_')) {
+                    const denied = new Error('Access denied');
+                    denied.code = 'FORBIDDEN';
+                    throw denied;
+                }
+            }
             sessionId = sessionId || `col_${crypto.randomBytes(8).toString('hex')}`;
             session = await CollaborationSession.create({
                 sessionId,

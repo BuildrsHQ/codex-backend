@@ -1,11 +1,13 @@
 const express = require('express');
 const router = express.Router();
 const jwt = require('jsonwebtoken');
+const crypto = require('crypto');
 const Integration = require('../models/Integration');
 const axios = require('axios');
 const { authenticateToken } = require('../middleware/auth');
 const { createStateToken, verifyStateToken } = require('../utils/oauthState');
 const { buildFigmaAuthorizeUrl, getFigmaScopes } = require('../utils/figmaOAuth');
+const pkceStore = require('../utils/pkceStore');
 
 // Normalize the backend origin: strip trailing slashes and a trailing `/api`
 // so an env value like `https://host/api` never doubles the `/api/...` paths
@@ -97,7 +99,10 @@ router.get('/', authenticateToken, async (req, res) => {
 // GitHub OAuth
 router.get('/github/auth', authenticateToken, (req, res) => {
     const redirectUri = `${backendBaseUrl()}/api/integrations/github/callback`;
-    const scope = 'repo,user,read:org';
+    // Least privilege: read-only profile + email, and repo access (needed to
+    // read/push contents). `user` (read/write profile) and `read:org` were
+    // broader than anything used. A GitHub App would scope this per-repo.
+    const scope = 'repo,read:user,user:email';
     const state = createStateToken(req.userId); // Pass userId as state
     
     const githubAuthUrl = `https://github.com/login/oauth/authorize?client_id=${process.env.GITHUB_CLIENT_ID}&redirect_uri=${redirectUri}&scope=${scope}&state=${state}`;
@@ -543,14 +548,22 @@ router.get('/notion/callback', async (req, res) => {
  *                   type: string
  */
 // Figma OAuth
-router.get('/figma/auth', authenticateToken, (req, res) => {
+router.get('/figma/auth', authenticateToken, async (req, res) => {
     const redirectUri = `${backendBaseUrl()}/api/integrations/figma/callback`;
     const state = createStateToken(req.userId);
+
+    // Figma requires PKCE. The /api/figma/connect flow already did this; this
+    // handler previously did not, leaving a weaker authorization-code flow next
+    // to the correct one.
+    const codeVerifier = crypto.randomBytes(32).toString('base64url');
+    const codeChallenge = crypto.createHash('sha256').update(codeVerifier).digest('base64url');
+    await pkceStore.set(req.userId, codeVerifier);
 
     const figmaAuthUrl = buildFigmaAuthorizeUrl({
         clientId: process.env.FIGMA_CLIENT_ID,
         redirectUri,
-        state
+        state,
+        codeChallenge
     });
 
     res.json({
@@ -592,6 +605,18 @@ router.get('/figma/callback', async (req, res) => {
         return res.status(400).json({ success: false, message: 'Invalid state' });
     }
 
+    // One-time PKCE verifier minted by /figma/auth (consumed atomically).
+    let codeVerifier;
+    try {
+        codeVerifier = await pkceStore.get(userId);
+        await pkceStore.delete(userId);
+    } catch (e) {
+        return res.status(400).json({ success: false, message: 'Invalid OAuth state' });
+    }
+    if (!codeVerifier) {
+        return res.status(400).json({ success: false, message: 'PKCE verifier expired or missing. Please reconnect.' });
+    }
+
     try {
         // Figma expects client credentials via HTTP Basic auth on this endpoint.
         const basicAuth = Buffer.from(
@@ -603,7 +628,8 @@ router.get('/figma/callback', async (req, res) => {
             new URLSearchParams({
                 redirect_uri: `${backendBaseUrl()}/api/integrations/figma/callback`,
                 code: code,
-                grant_type: 'authorization_code'
+                grant_type: 'authorization_code',
+                code_verifier: codeVerifier
             }),
             {
                 headers: {

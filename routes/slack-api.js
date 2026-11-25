@@ -334,10 +334,7 @@ router.get('/status', authenticateToken, async (req, res) => {
  */
 router.delete('/disconnect', authenticateToken, async (req, res) => {
     try {
-        await Integration.findOneAndUpdate(
-            { userId: req.userId, provider: 'slack' },
-            { isActive: false }
-        );
+        await Integration.findOneAndDelete({ userId: req.userId, provider: 'slack' });
 
         res.json({ success: true, message: 'Slack disconnected' });
     } catch (error) {

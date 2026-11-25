@@ -759,10 +759,7 @@ router.get('/status', authenticateToken, async (req, res) => {
  */
 router.delete('/disconnect', authenticateToken, async (req, res) => {
     try {
-        await Integration.findOneAndUpdate(
-            { userId: req.userId, provider: 'discord' },
-            { isActive: false }
-        );
+        await Integration.findOneAndDelete({ userId: req.userId, provider: 'discord' });
 
         res.json({ success: true, message: 'Discord disconnected' });
     } catch (error) {

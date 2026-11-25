@@ -208,48 +208,6 @@ async function figmaAPI(accessToken, endpoint, method = 'GET', data = null) {
  *       500:
  *         description: Internal server error
  */
-// Temporary debug: test the stored OAuth token against Figma directly.
-// Remove this route once the access issue is confirmed resolved.
-router.get('/debug-token', authenticateToken, async (req, res) => {
-    try {
-        const integration = await Integration.findOne({ userId: req.userId, provider: 'figma', isActive: true });
-        if (!integration) return res.json({ connected: false });
-
-        const tokenPreview = String(integration.getFigmaToken() || '').slice(0, 12) + '…';
-        const expiresAt = integration.expiresAt;
-        const expired = expiresAt ? new Date() > new Date(expiresAt) : null;
-
-        // Try a live call to /v1/me
-        let figmaMe = null;
-        let figmaError = null;
-        try {
-            const r = await axios.get('https://api.figma.com/v1/me', {
-                headers: { Authorization: `Bearer ${integration.getFigmaToken()}` },
-                timeout: 10000,
-            });
-            figmaMe = { email: r.data.email, handle: r.data.handle, id: r.data.id };
-        } catch (err) {
-            figmaError = {
-                status: err.response?.status,
-                data: err.response?.data,
-                message: err.message,
-            };
-        }
-
-        return res.json({
-            connected: true,
-            tokenPreview,
-            expiresAt,
-            expired,
-            providerEmail: integration.providerEmail,
-            figmaMe,
-            figmaError,
-        });
-    } catch (err) {
-        return sendInternalError(req, res, err, { envelope: 'error' });
-    }
-});
-
 // Get current user
 router.get('/me', authenticateToken, async (req, res) => {
     try {
@@ -856,10 +814,10 @@ router.get('/status', authenticateToken, async (req, res) => {
  */
 router.delete('/disconnect', authenticateToken, async (req, res) => {
     try {
-        await Integration.findOneAndUpdate(
-            { userId: req.userId, provider: 'figma' },
-            { isActive: false }
-        );
+        // Delete the row (and the encrypted OAuth tokens + PAT) rather than
+        // only flipping isActive: a "disconnected" integration must not leave a
+        // still-valid provider secret at rest.
+        await Integration.findOneAndDelete({ userId: req.userId, provider: 'figma' });
 
         res.json({ success: true, message: 'Figma disconnected' });
     } catch (error) {
