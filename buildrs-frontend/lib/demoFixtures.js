@@ -302,11 +302,36 @@ export function getDemoApiResponse(path, options = {}) {
   if (pathname === '/api/v1/specs/drift-report') return success({ report: { drift: [] } });
   if (/^\/api\/v1\/specs\/[^/]+$/.test(pathname)) return success({ spec: specFixtures[0] });
 
-  if (/^\/api\/mcp\/company\/[^/]+$/.test(pathname)) return success({ servers: [{ _id: 'demo-mcp', name: 'Buildrs tools', status: 'connected', tools: ['search_specs', 'read_file', 'create_task'] }] });
-  if (pathname === '/api/mcp' && method !== 'GET') return success({ server: { _id: 'demo-mcp', name: 'Buildrs tools', status: 'connected' } });
-  if (pathname === '/api/mcp') return success({ servers: [{ _id: 'demo-mcp', name: 'Buildrs tools', status: 'connected', tools: ['search_specs', 'read_file', 'create_task'] }] });
-  if (/^\/api\/mcp\/[^/]+\/probe$/.test(pathname)) return success({ status: 'connected', tools: 3 });
-  if (/^\/api\/mcp\/[^/]+$/.test(pathname)) return success({ deleted: true });
+  if (pathname === '/api/byom' && method === 'DELETE') return success({ removed: true });
+  if (pathname === '/api/byom/api-key' || pathname === '/api/byom/ollama') {
+    const byomMode = pathname.endsWith('/ollama') ? 'ollama' : 'api_key';
+    return success({
+      config: {
+        configured: true,
+        mode: byomMode,
+        provider: byomMode === 'api_key' ? 'openrouter' : null,
+        baseUrl: byomMode === 'ollama' ? 'http://localhost:11434' : null,
+        model: byomMode === 'ollama' ? 'llama3' : 'anthropic/claude-sonnet-5',
+        hasApiKey: byomMode === 'api_key',
+        lastValidatedAt: new Date().toISOString(),
+      },
+      models: byomMode === 'ollama' ? ['llama3'] : undefined,
+    });
+  }
+  if (pathname === '/api/byom') {
+    return success({
+      config: {
+        configured: true,
+        mode: 'api_key',
+        provider: 'openrouter',
+        baseUrl: null,
+        model: 'anthropic/claude-sonnet-5',
+        hasApiKey: true,
+        lastValidatedAt: new Date().toISOString(),
+      },
+      providers: ['openai', 'anthropic', 'openrouter'],
+    });
+  }
 
   if (pathname === '/api/ai-pair/sessions' || pathname === '/api/v1/agent/sessions') {
     return success({ sessions: [{ ...agentSessionFixture }] });

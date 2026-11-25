@@ -888,6 +888,7 @@ router.delete('/delete-account', authenticateToken, async (req, res) => {
             AIPairSession: require('../models/AIPairSession'),
             AgentExecution: require('../models/AgentExecution'),
             BillingSchedule: require('../models/BillingSchedule'),
+            ByomConfig: require('../models/ByomConfig'),
             ChatMessage: require('../models/ChatMessage'),
             CodeChange: require('../models/CodeChange'),
             CollaborationSession: require('../models/CollaborationSession'),

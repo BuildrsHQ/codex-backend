@@ -82,7 +82,7 @@ const LAYERS = [
       ['Discord', 'Community and team connectivity where your people already talk.', 'webhooks'],
       ['Figma', 'Design-to-code workflows and asset handoff in context.', 'design-tokens'],
       ['Notion', 'Documentation and knowledge-base sync.', 'sync'],
-      ['MCP', 'Model Context Protocol servers wired into the workspace agent surface.', 'mcp'],
+      ['Bring Your Own Model', 'Use your own OpenAI, Anthropic, or OpenRouter key, or a local Ollama instance.', 'byom'],
     ],
   },
   {
@@ -352,7 +352,7 @@ export default function Features() {
             </div>
             <div className="group rounded-xl border border-[#ffffff10] bg-[#121821] p-5 transition-colors hover:bg-[#161d29]">
               <div className="flex items-start justify-between gap-3">
-                <p className="text-[13.5px] font-medium leading-snug text-white">GitHub / Slack / Discord / Figma / Notion / MCP</p>
+                <p className="text-[13.5px] font-medium leading-snug text-white">GitHub / Slack / Discord / Figma / Notion / BYOM</p>
                 <span className="mkt-pill partial">Partial</span>
               </div>
               <p className="mkt-mono mt-3 text-[10.5px] uppercase tracking-widest text-figma-text-faint">integration routes</p>

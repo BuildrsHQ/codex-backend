@@ -903,7 +903,7 @@ export default function Dashboard() {
                               <Plug2 className="h-3.5 w-3.5" />
                             </div>
                             <p className="text-[11px] font-semibold text-white">No connections yet</p>
-                            <p className="mt-1 max-w-[220px] text-[10px] text-zinc-500">Connect GitHub, Slack, or an MCP server to enrich your workspace.</p>
+                            <p className="mt-1 max-w-[220px] text-[10px] text-zinc-500">Connect GitHub, Slack, or bring your own AI model.</p>
                             <button
                               type="button"
                               className="mt-2 rounded-md bg-cyan-500 px-3 py-1.5 text-[11px] font-semibold text-slate-950 transition hover:bg-cyan-400 inline-flex items-center gap-1"

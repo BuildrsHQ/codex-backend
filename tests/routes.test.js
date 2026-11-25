@@ -30,7 +30,7 @@ describe('All Routes - module loading', () => {
     'discord-api', 'slack-api', 'notion-api', 'figma-api',
     'lsp', 'vfs', 'terminal', 'git', 'debug',
     'agent-confirmation', 'flutterwave-billing', 'agent-v1', 'specs',
-    'waitlist'
+    'waitlist', 'byom'
   ];
 
   routes.forEach(routeName => {

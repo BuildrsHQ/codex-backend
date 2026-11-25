@@ -1498,6 +1498,8 @@ const previousIteration = session.iterations[session.iterations.length - 1];
             const response = await aiService.chat([
                 { role: 'user', content: prompt }
             ], {
+                userId: context.userId,
+                useByom: true,
                 agentMode: true,
                 agentReasoning: true,
                 instructions: 'You are in ReAct agent mode. Respond with JSON only.',
@@ -1684,6 +1686,8 @@ RESPOND WITH JSON ONLY.`;
             const response = await aiService.chat([
                 { role: 'user', content: prompt }
             ], {
+                userId: context.userId,
+                useByom: true,
                 agentMode: true,
                 instructions: 'Analyze error and suggest correction. JSON only.',
                 provider: context.provider,
