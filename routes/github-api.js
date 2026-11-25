@@ -1020,7 +1020,7 @@ router.get('/connect', authenticateToken, (req, res) => {
     const params = new URLSearchParams({
         client_id: process.env.GITHUB_CLIENT_ID,
         redirect_uri: process.env.GITHUB_REDIRECT_URI,
-        scope: 'repo,user',
+        scope: 'repo,read:user,user:email',
         state: createStateToken(req.userId) // signed JWT: callback verifies instead of trusting raw userId
     });
 
@@ -1174,10 +1174,7 @@ router.get('/status', authenticateToken, async (req, res) => {
  */
 router.delete('/disconnect', authenticateToken, async (req, res) => {
     try {
-        await Integration.findOneAndUpdate(
-            { userId: req.userId, provider: 'github' },
-            { isActive: false }
-        );
+        await Integration.findOneAndDelete({ userId: req.userId, provider: 'github' });
 
         res.json({ success: true, message: 'GitHub disconnected' });
     } catch (error) {

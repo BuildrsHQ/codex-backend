@@ -388,10 +388,7 @@ router.get('/status', authenticateToken, async (req, res) => {
  */
 router.delete('/disconnect', authenticateToken, async (req, res) => {
     try {
-        await Integration.findOneAndUpdate(
-            { userId: req.userId, provider: 'notion' },
-            { isActive: false }
-        );
+        await Integration.findOneAndDelete({ userId: req.userId, provider: 'notion' });
 
         res.json({ success: true, message: 'Notion disconnected' });
     } catch (error) {

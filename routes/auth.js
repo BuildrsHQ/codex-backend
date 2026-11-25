@@ -341,7 +341,11 @@ router.post('/signin', authLimiter, async (req, res) => {
  */
 // Google OAuth
 router.get('/google', oauthLimiter,
-    passport.authenticate('google', { scope: ['profile', 'email'] })
+    // state:true makes passport-google-oauth20 mint a CSRF state value into the
+    // session and require it back on the callback. Without it the callback
+    // accepts any valid Google code (login CSRF: a victim can be logged into an
+    // attacker-controlled account).
+    passport.authenticate('google', { scope: ['profile', 'email'], state: true })
 );
 
 /**
@@ -363,6 +367,9 @@ router.get('/google', oauthLimiter,
  */
 router.get('/google/callback',
     passport.authenticate('google', {
+        // Must match the authorize step: verifies the session-bound state value
+        // before passport accepts the authorization code.
+        state: true,
         failureRedirect: `${String(process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/+$/, '')}/sign_in?error=google`,
     }),
     (req, res) => {
@@ -379,6 +386,11 @@ router.get('/google/callback',
 
         // Redirect with token in fragment (not query) — fragment is not sent to server in referrers
         // Also pass in query for backwards compatibility with existing frontends
+        // The token is handed to the SPA in the URL fragment, which is never
+        // sent to a server or in a Referer and is stripped from history
+        // immediately by pages/auth-success.js. Migrating this to a one-time
+        // exchange code (httpOnly cookie only) is tracked as a follow-up; the
+        // login-CSRF fix above is independent of that change.
         res.redirect(`${process.env.FRONTEND_URL}/auth-success#token=${token}&provider=google`);
     }
 );
