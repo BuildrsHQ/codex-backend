@@ -227,6 +227,77 @@ const deploymentSchema = new mongoose.Schema({
             default: null
         }
     },
+    // Container port the app listens on (set by the last successful deploy).
+    exposePort: {
+        type: Number,
+        default: 80
+    },
+    // Image currently serving traffic. Release history below keeps the tags
+    // that rollback and promotion can return to.
+    currentImage: {
+        type: String,
+        default: null
+    },
+    releases: {
+        type: [{
+            imageTag: { type: String, required: true },
+            source: { type: String, default: 'build' },
+            createdAt: { type: Date, default: Date.now }
+        }],
+        default: []
+    },
+    // Per-container limits enforced by Docker (cgroups). See deployConfig.js.
+    resources: {
+        memoryMb: { type: Number, default: 512 },
+        cpus: { type: Number, default: 1 },
+        pidsLimit: { type: Number, default: 100 }
+    },
+    // 'bluegreen' swaps after every replica is verified; 'canary' also serves
+    // one new replica alongside the stable ones for an observation window.
+    strategy: {
+        type: String,
+        enum: ['bluegreen', 'canary'],
+        default: 'bluegreen'
+    },
+    customDomains: {
+        type: [String],
+        default: []
+    },
+    // Commands run in a one-off container from the new image. preDeploy
+    // blocks the rollout (migrations); postDeploy runs after go-live and is
+    // best effort.
+    hooks: {
+        preDeploy: { type: String, default: null },
+        postDeploy: { type: String, default: null }
+    },
+    scaling: {
+        min: { type: Number, default: 1 },
+        max: { type: Number, default: 1 },
+        desired: { type: Number, default: 1 },
+        // Replicas actually running, updated after every deploy and scale.
+        current: { type: Number, default: 0 },
+        lastScaledAt: { type: Date, default: null },
+        // Consecutive low-CPU samples; scale-down needs a sustained lull.
+        lowTicks: { type: Number, default: 0 },
+        lastError: { type: String, default: null }
+    },
+    // External uptime checks (utils/deployMonitor.js).
+    monitor: {
+        status: { type: String, enum: ['unknown', 'up', 'down'], default: 'unknown' },
+        lastCheckedAt: { type: Date, default: null },
+        lastStatusCode: { type: Number, default: null },
+        responseTimeMs: { type: Number, default: null },
+        consecutiveFailures: { type: Number, default: 0 },
+        lastUpAt: { type: Date, default: null },
+        lastDownAt: { type: Date, default: null }
+    },
+    // Set when this deployment was created by promoting another deployment's
+    // release (e.g. staging -> production).
+    promotedFrom: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Deployment',
+        default: null
+    },
     metadata: {
         type: Map,
         of: mongoose.Schema.Types.Mixed
@@ -247,5 +318,7 @@ deploymentSchema.index({ subdomain: 1 }, { unique: true });
 deploymentSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 // Self-heal poller: due failures, scoped to the recent lookback window.
 deploymentSchema.index({ status: 1, 'selfHeal.status': 1, 'selfHeal.nextAttemptAt': 1 });
+// Uptime and autoscale sweeps: live deployments, least recently checked first.
+deploymentSchema.index({ status: 1, 'monitor.lastCheckedAt': 1 });
 
 module.exports = mongoose.model('Deployment', deploymentSchema);

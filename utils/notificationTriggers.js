@@ -265,8 +265,10 @@ function notifyDeploymentEvent({ type, deployment, userId, detail }) {
         deployment_healed: 'Deployment healed',
         deployment_heal_failed: 'Deployment self-heal failed',
         deployment_env_required: 'Environment variables required',
+        deployment_down: 'Deployment is down',
+        deployment_recovered: 'Deployment recovered',
     };
-    const failed = type === 'deployment_failed' || type === 'deployment_heal_failed' || type === 'deployment_env_required';
+    const failed = type === 'deployment_failed' || type === 'deployment_heal_failed' || type === 'deployment_env_required' || type === 'deployment_down';
     fire(
         NotificationService.notifyUser(idOf(userId), {
             type,

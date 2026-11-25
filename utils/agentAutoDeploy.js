@@ -5,6 +5,7 @@ const LocalProject = require('../models/LocalProject');
 const TeamProject = require('../models/TeamProject');
 const depService = require('./deploymentService');
 const { toEnvObject } = require('./deployEnv');
+const deployConfig = require('./deployConfig');
 const { validateDeployFiles, backfillFileContent, repoRefFromProject, limits: deployLimits } = require('./deployContent');
 const { notifyDeploymentEvent } = require('./notificationTriggers');
 const { emitDeploymentUpdate } = require('./realtimeBus');
@@ -179,11 +180,24 @@ async function redeployDeployment({
     // redeploy still tells the next self-heal attempt which runtime was used
     // (the agent may have added or changed a Dockerfile since the last run).
     deployment.runtime = detected.runtime;
+    const stored = typeof deployment.toObject === 'function' ? deployment.toObject() : deployment;
     const result = await depService.deployProject(subdomain, normalizedFiles, {
       ...hooks,
       // Stored entries are decrypted here and injected into `docker run`.
       env: toEnvObject(deployment.env || []),
+      // Same resources, domains, hooks, strategy and scaling as the last deploy.
+      config: deployConfig.configFromDeployment(stored),
+      previousImage: deployment.currentImage || null,
     });
+    if (result.imageTag) {
+      deployment.currentImage = result.imageTag;
+      deployment.releases = [
+        ...(deployment.releases || []),
+        { imageTag: result.imageTag, source: 'build', createdAt: new Date() },
+      ].slice(-20);
+    }
+    if (result.exposePort) deployment.exposePort = result.exposePort;
+    if (deployment.scaling) deployment.scaling.current = result.replicas || 1;
     deployment.containerId = result.containerId || null;
     deployment.deployedUrl = result.url || `https://${subdomain}.buildrshq.dev`;
     deployment.httpUrl = `http://${subdomain}.buildrshq.dev`;

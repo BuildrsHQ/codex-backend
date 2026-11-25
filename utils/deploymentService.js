@@ -1,17 +1,572 @@
 const { spawn, execSync } = require('child_process');
+const crypto = require('crypto');
+const dns = require('dns').promises;
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const zlib = require('zlib');
 const { toEnvObject } = require('./deployEnv');
+const { withSlot, isSlotError } = require('./deployQueue');
+const {
+  ConfigError,
+  resolveResources,
+  resolveScaling,
+  resolveCustomDomains,
+  resolveHooks,
+  resolveStrategy,
+  assertEnvEntries,
+} = require('./deployConfig');
 
 const SSH_HOST = process.env.DEPLOY_SSH_HOST;
+const SSH_BIN = process.env.DEPLOY_SSH_BIN || 'ssh';
 const SSH_PORT = parseInt(process.env.DEPLOY_SSH_PORT || '22');
 const SSH_USER = process.env.DEPLOY_SSH_USER || 'deployer';
 const DOMAIN = process.env.DEPLOY_DOMAIN || 'buildrshq.dev';
 const DEPLOY_SUBDIR = (process.env.DEPLOY_ROOT || 'deployments').replace(/^\/+/, '').replace(/^~\/?/, '');
 const DEPLOY_BASE = process.env.DEPLOY_BASE || '';
 const DEPLOY_TIMEOUT_MS = parseInt(process.env.DEPLOY_TIMEOUT_MS) || 900000;
+
+// ---------------------------------------------------------------------------
+// Image registry. With DOCKER_USERNAME/DOCKER_PASSWORD set, every built image
+// is pushed (the push must succeed or the deploy fails) so it survives loss of
+// this VPS and can be pulled for rollback and promotion. Without credentials,
+// images stay on this VPS and rollbacks use the local copies.
+// Env: DOCKER_REGISTRY (default docker.io), DOCKER_USERNAME, DOCKER_PASSWORD,
+//      DOCKER_NAMESPACE (defaults to DOCKER_USERNAME)
+// ---------------------------------------------------------------------------
+const DOCKER_REGISTRY = process.env.DOCKER_REGISTRY || 'docker.io';
+const DOCKER_USERNAME = process.env.DOCKER_USERNAME || '';
+const DOCKER_PASSWORD = process.env.DOCKER_PASSWORD || '';
+const DOCKER_NAMESPACE = process.env.DOCKER_NAMESPACE || DOCKER_USERNAME;
+const REGISTRY_ENABLED = Boolean(DOCKER_USERNAME && DOCKER_PASSWORD && DOCKER_NAMESPACE);
+const PUSH_ATTEMPTS = 3;
+
+// Concurrency, retention and timing knobs (see .env.example).
+const BUILD_CONCURRENCY = Math.max(1, parseInt(process.env.DEPLOY_BUILD_CONCURRENCY, 10) || 2);
+const BUILD_QUEUE_TIMEOUT_MS = parseInt(process.env.DEPLOY_QUEUE_TIMEOUT_MS, 10) || 15 * 60 * 1000;
+const SLOT_LEASE_MS = 10 * 60 * 1000;
+const BUILD_CACHE_KEEP = process.env.DEPLOY_BUILD_CACHE_KEEP || '10GB';
+const HEALTH_TIMEOUT_MS = parseInt(process.env.DEPLOY_HEALTH_TIMEOUT_MS, 10) || 60000;
+const CANARY_OBSERVE_MS = parseInt(process.env.DEPLOY_CANARY_OBSERVE_MS, 10) || 30000;
+const HEALTH_PATHS = ['/health', '/'];
+const PROBE_B64 = Buffer.from(
+  fs.readFileSync(path.join(__dirname, 'deploy-probe.sh'), 'utf8')
+).toString('base64');
+
+let registryLoggedIn = false;
+
+function sanitizeSubdomain(subdomain) {
+  return String(subdomain || '').toLowerCase().replace(/[^a-z0-9-]/g, '-');
+}
+
+function escapeRegExp(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+function trimForUser(message) {
+  return String(message || '').trim().slice(0, 400);
+}
+
+// `docker images` prints docker.io references without the registry host.
+function normalizeRef(ref) {
+  return String(ref || '').trim().replace(/^docker\.io\//, '');
+}
+
+function imageRepo(sanitized) {
+  const name = `deploy-${sanitized}`;
+  return REGISTRY_ENABLED ? `${DOCKER_REGISTRY}/${DOCKER_NAMESPACE}/${name}` : name;
+}
+
+function newImageTag(sanitized) {
+  return `${imageRepo(sanitized)}:${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+}
+
+async function registryLogin() {
+  if (registryLoggedIn) return;
+  // The password travels on stdin, never in the command line or the logs.
+  await sshExec(
+    `docker login ${shq(DOCKER_REGISTRY)} -u ${shq(DOCKER_USERNAME)} --password-stdin`,
+    DOCKER_PASSWORD
+  );
+  registryLoggedIn = true;
+}
+
+async function pushImage(imageTag, emitLog = () => {}) {
+  if (!REGISTRY_ENABLED) return false;
+  let lastError = null;
+  for (let attempt = 1; attempt <= PUSH_ATTEMPTS; attempt++) {
+    try {
+      await registryLogin();
+      await sshExec(`docker push ${shq(imageTag)}`, null, emitLog);
+      return true;
+    } catch (err) {
+      lastError = err;
+      registryLoggedIn = false;
+      if (attempt < PUSH_ATTEMPTS) await sleep(attempt * 3000);
+    }
+  }
+  throw new DeployError(
+    `Could not push the image to the registry after ${PUSH_ATTEMPTS} attempts: ${trimForUser(lastError && lastError.message)}`,
+    { stage: 'build', fault: 'platform' }
+  );
+}
+
+// True when the image is available locally, pulling it from the registry if
+// needed. Never throws: callers decide what a missing image means.
+async function ensureImage(imageTag, emitLog = () => {}) {
+  try {
+    await sshExec(`docker image inspect ${shq(imageTag)} >/dev/null 2>&1`);
+    return true;
+  } catch (_) {}
+  if (!REGISTRY_ENABLED) return false;
+  try {
+    await registryLogin();
+    await sshExec(`docker pull ${shq(imageTag)}`, null, emitLog);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function imageMissingError() {
+  return new DeployError(
+    `The image for that release is no longer available on this server${REGISTRY_ENABLED ? '' : ', and no registry is configured to pull it from'}. Deploy the project again to create a new release.`,
+    { stage: 'start', fault: 'platform' }
+  );
+}
+
+// Give an existing image to another deployment: it gets its own tag under
+// the target's repository, so the target's retention never deletes the
+// source's copy (and vice versa).
+async function promoteImage(sourceTag, targetSanitized, emitLog = () => {}) {
+  if (!(await ensureImage(sourceTag, emitLog))) throw imageMissingError();
+  const tag = newImageTag(targetSanitized);
+  await sshExec(`docker tag ${shq(sourceTag)} ${shq(tag)}`);
+  if (REGISTRY_ENABLED) await pushImage(tag, emitLog);
+  return tag;
+}
+
+// Build cache. BuildKit keeps layer cache on disk between builds, so a rebuild
+// of an unchanged Dockerfile is near-instant as long as the cache is not
+// pruned after every deploy (see pruneBuildCache). With a registry, --cache-from
+// lets a build on a fresh VPS reuse the previous release's layers.
+async function buildImage({ imageTag, buildDir, previousImage }, emitLog) {
+  const cacheFrom = REGISTRY_ENABLED && previousImage && (await ensureImage(previousImage))
+    ? ` --cache-from ${shq(previousImage)}`
+    : '';
+  const cmd = `docker build --force-rm --build-arg BUILDKIT_INLINE_CACHE=1${cacheFrom} -t ${shq(imageTag)} -f ${shq(`${buildDir}/Dockerfile`)} ${shq(buildDir)}`;
+  emitLog(`\n$ ${cmd}\n`);
+  return sshExec(cmd, null, emitLog);
+}
+
+async function pruneBuildCache() {
+  await sshExec(`docker builder prune -f --keep-storage ${shq(BUILD_CACHE_KEEP)} >/dev/null 2>&1 || true`).catch(() => {});
+}
+
+// ---------------------------------------------------------------------------
+// Containers. Every app container is named deploy-<sub> (replica 0) or
+// deploy-<sub>.r<n> (extra replicas). The dot cannot appear in a subdomain, so
+// names never collide between deployments. Traffic is routed by Traefik labels
+// that all replicas share, so Traefik load-balances across them.
+// ---------------------------------------------------------------------------
+function containerNameFor(sanitized, index = 0) {
+  return index === 0 ? `deploy-${sanitized}` : `deploy-${sanitized}.r${index}`;
+}
+
+async function listDeployContainers(sanitized) {
+  const out = await sshExec(`docker ps -a --format '{{.Names}}'`).catch(() => '');
+  const appRe = new RegExp(`^deploy-${escapeRegExp(sanitized)}(?:\\.r(\\d+))?$`);
+  // Stale: half-built replicas and containers retired by a swap that never finished.
+  const nextRe = new RegExp(`^deploy-${escapeRegExp(sanitized)}\\.(?:next-\\d+(?:\\.r\\d+)?|old-\\d+)$`);
+  const app = [];
+  const next = [];
+  for (const line of out.split('\n')) {
+    const name = line.trim();
+    const appMatch = appRe.exec(name);
+    if (appMatch) app.push({ name, index: appMatch[1] ? Number(appMatch[1]) : 0 });
+    else if (nextRe.test(name)) next.push(name);
+  }
+  app.sort((a, b) => a.index - b.index);
+  return { app, next };
+}
+
+async function removeContainers(names) {
+  const list = names.filter(Boolean);
+  if (!list.length) return;
+  await sshExec(`docker rm -f ${list.map(shq).join(' ')} >/dev/null 2>&1 || true`).catch(() => {});
+}
+
+async function containerLogs(name) {
+  return sshExec(`docker logs --tail 2000 ${shq(name)} 2>&1`).catch(() => '');
+}
+
+// Secrets never appear in the run script or on the command line. The env file
+// lives outside the build context (so it can never be copied into an image),
+// is created with umask 077, and is deleted as soon as the container exists.
+async function withEnvFile(spec, name, fn) {
+  const entries = Object.entries(spec.env || {});
+  const dir = `${spec.base}/.runenv`;
+  const file = `${dir}/${name}-${crypto.randomBytes(6).toString('hex')}.env`;
+  assertSafeRemotePath(file);
+  const body = entries.map(([key, value]) => `${key}=${value}\n`).join('');
+  await sshExec(`umask 077 && mkdir -p ${shq(dir)} && chmod 700 ${shq(dir)} && cat > ${shq(file)}`, body);
+  try {
+    return await fn(file);
+  } finally {
+    await sshExec(`rm -f ${shq(file)}`).catch(() => {});
+  }
+}
+
+function routeLabels(spec) {
+  const s = spec.sanitized;
+  const hosts = [`${s}.${DOMAIN}`, `www.${s}.${DOMAIN}`, ...(spec.customDomains || [])];
+  const rule = hosts.map(host => `Host(\`${host}\`)`).join(' || ');
+  return [
+    'traefik.enable=true',
+    `traefik.http.routers.${s}.rule=${rule}`,
+    `traefik.http.routers.${s}.entrypoints=websecure`,
+    `traefik.http.routers.${s}.tls.certresolver=letsencrypt`,
+    `traefik.http.routers.${s}.service=${s}`,
+    `traefik.http.services.${s}.loadbalancer.server.port=${spec.exposePort}`,
+  ];
+}
+
+function buildRunCommand({ name, imageTag, resources, envFile, labels = [], oneOff = false, command = null }) {
+  const flags = [
+    oneOff ? '--rm --entrypoint sh' : '-d --restart unless-stopped',
+    `--name ${shq(name)}`,
+    '--cap-drop ALL',
+    '--cap-add CHOWN',
+    '--cap-add SETUID',
+    '--cap-add SETGID',
+    '--cap-add DAC_OVERRIDE',
+    '--cap-add FOWNER',
+    '--cap-add NET_BIND_SERVICE',
+    '--security-opt no-new-privileges',
+    `--memory ${resources.memoryMb}m --memory-swap ${resources.memoryMb}m`,
+    `--cpus ${resources.cpus}`,
+    `--pids-limit ${resources.pidsLimit}`,
+    '--log-opt max-size=10m --log-opt max-file=3',
+    `--env-file ${shq(envFile)}`,
+    ...labels.map(label => `--label ${shq(label)}`),
+  ];
+  const tail = command ? ` -c ${shq(command)}` : '';
+  return `docker run ${flags.join(' ')} ${shq(imageTag)}${tail}`;
+}
+
+async function startReplica(spec, name, index, emitLog) {
+  return withEnvFile(spec, name, async envFile => {
+    const cmd = buildRunCommand({
+      name,
+      imageTag: spec.imageTag,
+      resources: spec.resources,
+      envFile,
+      labels: [...routeLabels(spec), `buildrs.app=${spec.sanitized}`, `buildrs.replica=${index}`],
+    });
+    emitLog(`Starting ${name}\n`);
+    return (await sshExec(cmd)).trim();
+  });
+}
+
+// One-off command (pre/post-deploy hook) in a throwaway container from the
+// release image, with the same env, limits and capability drops as the app.
+async function runHook(spec, command, emitLog) {
+  const name = `deploy-${spec.sanitized}.hook-${Date.now()}`;
+  return withEnvFile(spec, 'hook', envFile => sshExec(
+    buildRunCommand({ name, imageTag: spec.imageTag, resources: spec.resources, envFile, oneOff: true, command }),
+    null,
+    emitLog
+  ));
+}
+
+// ---------------------------------------------------------------------------
+// Health. A replica is healthy when the app answers any HTTP status below 500
+// on /health or /. A 404 on /health is fine (many apps don't have one), and a
+// container that is exited or crash-looping fails fast instead of waiting out
+// the whole timeout.
+// ---------------------------------------------------------------------------
+function parseProbeOutput(output) {
+  const state = { running: false, restarting: false, restarts: 0 };
+  let ok = null;
+  for (const raw of String(output || '').split('\n')) {
+    const parts = raw.trim().split(/\s+/);
+    if (parts[0] === 'STATE') {
+      state.running = parts[1] === 'true';
+      state.restarting = parts[2] === 'true';
+      state.restarts = Number(parts[3]) || 0;
+    } else if (parts[0] === 'OK') {
+      ok = { path: parts[1], code: Number(parts[2]) || 0 };
+    }
+  }
+  return { state, ok };
+}
+
+async function probeReplica(name, port, paths = HEALTH_PATHS) {
+  const out = await sshExec(
+    `printf %s ${shq(PROBE_B64)} | base64 -d | bash -s -- ${shq(name)} ${Number(port)} ${paths.map(shq).join(' ')}`
+  );
+  return parseProbeOutput(out);
+}
+
+async function waitForHealthy(name, port, { timeoutMs = HEALTH_TIMEOUT_MS, intervalMs = 2000 } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  let baselineRestarts = null;
+  let last = null;
+  let attempts = 0;
+  while (Date.now() < deadline) {
+    attempts++;
+    last = await probeReplica(name, port).catch(() => null);
+    if (last) {
+      if (baselineRestarts === null) baselineRestarts = last.state.restarts;
+      if (last.ok) return { healthy: true, probe: last };
+      if (!last.state.running && !last.state.restarting && attempts >= 2) {
+        return { healthy: false, reason: 'exited', probe: last };
+      }
+      if (last.state.restarts - baselineRestarts >= 2) {
+        return { healthy: false, reason: 'crashing', probe: last };
+      }
+    }
+    await sleep(intervalMs);
+  }
+  return { healthy: false, reason: 'timeout', probe: last };
+}
+
+// Canary observation: keep probing the new replica for a window. Two probes in
+// a row with no answer, a crash, or a restart rejects the canary.
+async function observeCanary(name, port, observeMs) {
+  const deadline = Date.now() + observeMs;
+  let baselineRestarts = null;
+  let consecutiveFailures = 0;
+  let samples = 0;
+  while (Date.now() < deadline) {
+    await sleep(3000);
+    const probe = await probeReplica(name, port).catch(() => null);
+    if (!probe) {
+      consecutiveFailures++;
+    } else {
+      if (baselineRestarts === null) baselineRestarts = probe.state.restarts;
+      if (!probe.state.running || probe.state.restarts > baselineRestarts) {
+        return { ok: false, reason: 'the canary crashed during the observation window' };
+      }
+      samples++;
+      consecutiveFailures = probe.ok ? 0 : consecutiveFailures + 1;
+    }
+    if (consecutiveFailures >= 2) {
+      return { ok: false, reason: 'the canary stopped answering requests during the observation window' };
+    }
+  }
+  if (samples === 0) return { ok: false, reason: 'no health probe succeeded' };
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
+// Release pipeline. Every change to what serves traffic goes through
+// runRelease: a new deploy, a rollback, a promotion, a custom-domain change or
+// a canary. Replicas start under temporary names, are verified, and only then
+// replace the old containers. A failure removes the new replicas and leaves
+// the old ones serving.
+// ---------------------------------------------------------------------------
+async function failedStart(name, result, emitLog) {
+  const runtimeLogs = await containerLogs(name);
+  emitLog(`\n--- APP FAILED HEALTH CHECK (${result.reason}) ---\n`);
+  const reason = result.reason === 'exited'
+    ? 'Your app exited right after starting.'
+    : result.reason === 'crashing'
+      ? 'Your app is crash-looping (restarted repeatedly).'
+      : 'Your app did not respond to health checks within the timeout.';
+  return new DeployError(
+    `${reason} This is caused by your application code or configuration — see the runtime logs for details. The previous deployment (if any) is still serving traffic.`,
+    { stage: 'start', fault: 'user', runtimeLogs }
+  );
+}
+
+async function runRelease(rawSpec, hooks = {}) {
+  const emitStep = (name, status, detail = null) => {
+    try { if (hooks.onStep) hooks.onStep({ name, status, detail }); } catch (_) {}
+  };
+  const emitLog = chunk => {
+    try { if (hooks.onLog) hooks.onLog(String(chunk)); } catch (_) {}
+  };
+  const spec = { ...rawSpec, base: rawSpec.base || (await findWritableBase()) };
+  const { sanitized, exposePort } = spec;
+  const replicas = Math.max(1, spec.replicas || 1);
+  const stamp = Date.now();
+  const nextName = index => (index === 0
+    ? `deploy-${sanitized}.next-${stamp}`
+    : `deploy-${sanitized}.next-${stamp}.r${index}`);
+  const cleanupNext = () => removeContainers(Array.from({ length: replicas }, (_, i) => nextName(i)));
+
+  try {
+    if (spec.hooks && spec.hooks.preDeploy) {
+      emitStep('deploy', 'running', 'running pre-deploy command');
+      emitLog(`\n--- pre-deploy: ${spec.hooks.preDeploy} ---\n`);
+      try {
+        await runHook(spec, spec.hooks.preDeploy, emitLog);
+      } catch (hookErr) {
+        throw new DeployError(
+          `Your pre-deploy command failed, so the new version was not started. ${trimForUser(hookErr.message)}`,
+          { stage: 'hook', fault: 'user' }
+        );
+      }
+    }
+
+    emitStep('deploy', 'running', `starting ${nextName(0)}`);
+    await startReplica(spec, nextName(0), 0, emitLog);
+    // A canary starts alone; the rest are only started once it passes.
+    if (spec.strategy !== 'canary') {
+      for (let i = 1; i < replicas; i++) await startReplica(spec, nextName(i), i, emitLog);
+    }
+    emitStep('deploy', 'done', `${replicas} replica(s) started`);
+    emitStep('verify', 'running', 'waiting for the app to start');
+
+    const primary = await waitForHealthy(nextName(0), exposePort);
+    if (!primary.healthy) throw await failedStart(nextName(0), primary, emitLog);
+
+    if (spec.strategy === 'canary') {
+      emitLog(`Canary is healthy. Observing it for ${Math.round(CANARY_OBSERVE_MS / 1000)}s before rolling out to the other replicas.\n`);
+      const observed = await observeCanary(nextName(0), exposePort, CANARY_OBSERVE_MS);
+      if (!observed.ok) {
+        const runtimeLogs = await containerLogs(nextName(0));
+        emitLog(`\n--- CANARY REJECTED ---\n${observed.reason}\n`);
+        throw new DeployError(
+          `The canary version was rejected: ${observed.reason}. This is caused by your application code or configuration — see the runtime logs for details. The previous deployment (if any) is still serving traffic.`,
+          { stage: 'start', fault: 'user', runtimeLogs }
+        );
+      }
+      for (let i = 1; i < replicas; i++) await startReplica(spec, nextName(i), i, emitLog);
+    }
+    for (let i = 1; i < replicas; i++) {
+      const result = await waitForHealthy(nextName(i), exposePort);
+      if (!result.healthy) throw await failedStart(nextName(i), result, emitLog);
+    }
+
+    // Swap. Old containers are renamed out of the way first, so a failed
+    // rename can be undone and the old version keeps serving.
+    emitLog('Verified. Swapping traffic to the new version...\n');
+    const existing = await listDeployContainers(sanitized);
+    const retired = existing.app.map(c => ({ from: c.name, to: `${c.name}.old-${stamp}` }));
+    for (const r of retired) {
+      await sshExec(`docker rename ${shq(r.from)} ${shq(r.to)}`);
+    }
+    try {
+      for (let i = 0; i < replicas; i++) {
+        await sshExec(`docker rename ${shq(nextName(i))} ${shq(containerNameFor(sanitized, i))}`);
+      }
+    } catch (swapErr) {
+      for (const r of retired) {
+        await sshExec(`docker rename ${shq(r.to)} ${shq(r.from)}`).catch(() => {});
+      }
+      throw new DeployError(`Failed to swap traffic to the new container: ${trimForUser(swapErr.message)}`, { stage: 'platform', fault: 'platform' });
+    }
+    await removeContainers(retired.map(r => r.to));
+
+    emitStep('verify', 'done', 'app is up');
+    const runtimeLogs = await containerLogs(containerNameFor(sanitized, 0));
+    const containerId = (await sshExec(`docker inspect -f '{{.Id}}' ${shq(containerNameFor(sanitized, 0))}`).catch(() => '')).trim();
+
+    if (spec.hooks && spec.hooks.postDeploy) {
+      emitLog(`\n--- post-deploy: ${spec.hooks.postDeploy} ---\n`);
+      try {
+        await runHook(spec, spec.hooks.postDeploy, emitLog);
+      } catch (hookErr) {
+        emitLog(`\nWARNING: post-deploy command failed (the release is live): ${trimForUser(hookErr.message)}\n`);
+      }
+    }
+
+    return { containerId, url: `https://${sanitized}.${DOMAIN}`, runtimeLogs, imageTag: spec.imageTag, replicas };
+  } catch (err) {
+    await cleanupNext();
+    throw err;
+  }
+}
+
+// Redeploy a release that already exists as an image: rollback, promotion,
+// custom-domain change. No build, so it is fast and reproducible.
+async function deployExistingImage(spec, hooks = {}) {
+  const emitLog = chunk => {
+    try { if (hooks.onLog) hooks.onLog(String(chunk)); } catch (_) {}
+  };
+  emitLog(`Using existing image ${spec.imageTag}\n`);
+  if (!(await ensureImage(spec.imageTag, emitLog))) throw imageMissingError();
+  return runRelease(spec, hooks);
+}
+
+// Bring the number of running replicas to `desired` without changing the
+// release. Scale-up failures are reported, not fatal: the primary keeps serving.
+async function scaleRelease(rawSpec, desired, emitLog = () => {}) {
+  const spec = { ...rawSpec, base: rawSpec.base || (await findWritableBase()) };
+  const { app } = await listDeployContainers(spec.sanitized);
+  const running = new Set(app.map(c => c.index));
+  if (!running.has(0)) {
+    throw new DeployError('The deployment is not running, so it cannot be scaled.', { stage: 'start', fault: 'platform' });
+  }
+  let error = null;
+  for (let i = 1; i < desired; i++) {
+    if (running.has(i)) continue;
+    const name = containerNameFor(spec.sanitized, i);
+    await startReplica(spec, name, i, emitLog);
+    const result = await waitForHealthy(name, spec.exposePort);
+    if (!result.healthy) {
+      await removeContainers([name]);
+      error = `Replica ${i + 1} failed its health check (${result.reason}).`;
+      emitLog(`\n${error}\n`);
+      break;
+    }
+    running.add(i);
+  }
+  for (const c of app) {
+    if (c.index > 0 && c.index >= desired) {
+      await removeContainers([c.name]);
+      running.delete(c.index);
+    }
+  }
+  return { replicas: running.size, error };
+}
+
+// Average CPU across a deployment's running replicas, as docker stats reports
+// it (100 = one full core). Null when nothing is running.
+async function sampleReplicaCpu(sanitized) {
+  const { app } = await listDeployContainers(sanitized);
+  if (!app.length) return null;
+  const out = await sshExec(
+    `docker stats --no-stream --format '{{.Name}} {{.CPUPerc}}' ${app.map(c => shq(c.name)).join(' ')}`
+  ).catch(() => '');
+  const samples = out.split('\n')
+    .map(line => {
+      const [name, pct] = line.trim().split(/\s+/);
+      return { name, cpuPct: parseFloat(pct) };
+    })
+    .filter(s => Number.isFinite(s.cpuPct));
+  if (!samples.length) return null;
+  return {
+    replicas: samples.length,
+    cpuPct: samples.reduce((sum, s) => sum + s.cpuPct, 0) / samples.length,
+  };
+}
+
+// Custom domains must resolve to this server before we ask Let's Encrypt for
+// a certificate; otherwise the issuance fails and burns rate limits.
+function publicIp() {
+  if (process.env.DEPLOY_PUBLIC_IP) return process.env.DEPLOY_PUBLIC_IP.trim();
+  if (SSH_HOST && /^\d{1,3}(\.\d{1,3}){3}$/.test(SSH_HOST)) return SSH_HOST;
+  return null;
+}
+
+async function verifyCustomDomains(domains = []) {
+  const expected = publicIp();
+  if (!expected || !domains.length) return;
+  for (const domain of domains) {
+    let addresses = [];
+    try { addresses = await dns.resolve4(domain); } catch (_) {}
+    if (!addresses.includes(expected)) {
+      throw new ConfigError(`${domain} does not point to this server yet. Add an A record for ${domain} pointing to ${expected}, then try again.`);
+    }
+  }
+}
 
 function getRawKey() {
   if (process.env.DEPLOY_SSH_KEY) return process.env.DEPLOY_SSH_KEY;
@@ -105,7 +660,7 @@ function sshExec(command, input = null, onData = null) {
 
     let proc;
     try {
-      proc = spawn('ssh', sshArgs(String(command)), { stdio: ['pipe', 'pipe', 'pipe'] });
+      proc = spawn(SSH_BIN, sshArgs(String(command)), { stdio: ['pipe', 'pipe', 'pipe'] });
     } catch (err) {
       return reject(new Error(err.message || 'SSH command failed'));
     }
@@ -179,7 +734,7 @@ async function sshUploadFile(localPath, remotePath) {
 
     let proc;
     try {
-      proc = spawn('ssh', sshArgs(`cat > ${shq(remotePath)}`), { stdio: ['pipe', 'pipe', 'pipe'] });
+      proc = spawn(SSH_BIN, sshArgs(`cat > ${shq(remotePath)}`), { stdio: ['pipe', 'pipe', 'pipe'] });
     } catch (err) {
       return reject(new Error(err.message || 'SSH upload failed'));
     }
@@ -300,7 +855,7 @@ function capLogTail(text, maxBytes = 512 * 1024) {
   return `${head}\n\n... [${dropped} chars of build output omitted] ...\n\n${tail}`;
 }
 
-function frontendResult(dir) {
+function frontendResult(dir, { findIn, text }) {
   const dk = dir.toLowerCase();
   const pkgEntry = findIn(dk, 'package.json');
   const pkg = (pkgEntry && parseJsonSafe(text(pkgEntry))) || {};
@@ -313,10 +868,11 @@ function frontendResult(dir) {
   const hasAngular = findIn(dk, 'angular.json');
   const hasSvelte = findIn(dk, 'svelte.config.js');
 
-  // TypeScript frontend: tsconfig.json + .tsx entry but no framework config
+  // TypeScript frontend: tsconfig.json + a JSX entry (.tsx). A bare index.ts
+  // is ambiguous (TypeScript servers start from it too), so it is not enough.
   const hasTsConfig = findIn(dk, 'tsconfig.json');
   const hasTsEntry = findIn(dk, 'index.tsx') || findIn(dk, 'App.tsx') ||
-    findIn(dk, 'main.tsx') || findIn(dk, 'index.ts');
+    findIn(dk, 'main.tsx');
 
   const isFrontend = hasNext || hasVite || hasVue || hasAngular || hasSvelte ||
     (hasTsConfig && hasTsEntry);
@@ -324,12 +880,12 @@ function frontendResult(dir) {
   if (!isFrontend) return null;
 
   // Determine build command
-  const buildScript = (typeof scripts.build === 'string' && scripts.build.trim().length > 0)
-    ? scripts.build.trim()
+  // Run the build through npm (or npx for a bare tsc build). A raw script
+  // such as `next build` would fail in RUN: node_modules/.bin is not on PATH.
+  const hasBuildScript = typeof scripts.build === 'string' && scripts.build.trim().length > 0;
+  const buildCommand = hasBuildScript
+    ? 'npm run build'
     : (hasTsConfig ? 'npx tsc --project tsconfig.json' : 'npm run build');
-  const buildScriptParts = buildScript.split(/\s+/);
-  const npmCmd = buildScriptParts[0];
-  const buildArgs = buildScriptParts.slice(1).join(' ');
 
   // Determine build output directory based on framework
   let outputDir = 'dist';
@@ -350,7 +906,7 @@ WORKDIR /app
 ${copyLine}
 ${install}
 COPY . .
-RUN ${buildScript}
+RUN ${buildCommand}
 FROM nginx:alpine
 COPY --from=builder /app/${outputDir} /usr/share/nginx/html
 RUN echo 'server { listen 80; root /usr/share/nginx/html; index index.html index.htm; location / { try_files \$uri \$uri/ /index.html; } }' > /etc/nginx/conf.d/default.conf
@@ -1035,7 +1591,7 @@ CMD ["app"]
   if (inRoot('next.config.js') || inRoot('next.config.mjs') ||
       inRoot('vite.config.js') || inRoot('vite.config.ts') ||
       inRoot('vue.config.js') || inRoot('angular.json') ||
-      inRoot('svelte.config.js')) return frontendResult('');
+      inRoot('svelte.config.js')) return frontendResult('', { findIn, text });
   // Frontend frameworks (Next.js, React/Vite, Vue, Angular, Svelte) have
   // package.json + a config file but NO server entry point. They must be
   // built (npm run build) and the build output served via nginx with SPA
@@ -1043,7 +1599,7 @@ CMD ["app"]
   if (inRoot('next.config.js') || inRoot('next.config.mjs') ||
       inRoot('vite.config.js') || inRoot('vite.config.ts') ||
       inRoot('vue.config.js') || inRoot('angular.json') ||
-      inRoot('svelte.config.js')) return frontendResult('');
+      inRoot('svelte.config.js')) return frontendResult('', { findIn, text });
 
   // Frontend TypeScript projects have tsconfig.json + .tsx/.ts entry files
   // but NO server entry point. They must be built (npx tsc or npm run build)
@@ -1051,11 +1607,9 @@ CMD ["app"]
   if (inRoot('tsconfig.json')) {
     const tsxEntry = entries.find(e =>
       e.dirKey === '' &&
-      (e.name.endsWith('.tsx') || e.name.endsWith('.ts')) &&
-      (e.name === 'index.tsx' || e.name === 'index.ts' ||
-       e.name === 'App.tsx' || e.name === 'main.tsx' || e.name === 'main.ts')
+      (e.name === 'index.tsx' || e.name === 'App.tsx' || e.name === 'main.tsx')
     );
-    if (tsxEntry) return frontendResult('');
+    if (tsxEntry) return frontendResult('', { findIn, text });
   }
 
   // TypeScript projects carry tsconfig.json; detect before package.json so a
@@ -1287,7 +1841,44 @@ function createTarballSync(files) {
   return tarPath;
 }
 
+function resolveDeploySettings(config = {}) {
+  return {
+    resources: resolveResources(config.resources),
+    customDomains: resolveCustomDomains(config.customDomains),
+    hooks: resolveHooks(config.hooks),
+    strategy: resolveStrategy(config.strategy),
+    replicas: resolveScaling(config.scaling).desired,
+  };
+}
+
 async function deployProject(subdomain, files, hooks = {}) {
+  const sanitized = sanitizeSubdomain(subdomain);
+  if (!sanitized || sanitized.length < 2) {
+    throw new DeployError('Subdomain must be at least 2 characters', { stage: 'validation', fault: 'user' });
+  }
+  if (!files || files.length === 0) {
+    throw new DeployError('No files to deploy. Please add files to your project before deploying.', { stage: 'validation', fault: 'user' });
+  }
+  // One deploy per subdomain at a time. Fails fast rather than queueing: a
+  // second deploy of the same app would race the first for the same name.
+  try {
+    return await withSlot(
+      `lock:${sanitized}`,
+      { max: 1, leaseMs: SLOT_LEASE_MS },
+      () => deployProjectInternal(subdomain, sanitized, files, hooks)
+    );
+  } catch (err) {
+    if (isSlotError(err) && err.code === 'SLOT_BUSY') {
+      throw new DeployError(
+        `Deployment already in progress for '${sanitized}'. Please wait and try again.`,
+        { stage: 'validation', fault: 'user' }
+      );
+    }
+    throw err;
+  }
+}
+
+async function deployProjectInternal(subdomain, sanitizedSubdomain, files, hooks = {}) {
   // Observability hooks (Render-style): onStep drives the step timeline in
   // the UI, onLog streams raw build output while docker build runs.
   const emitStep = (name, status, detail = null) => {
@@ -1297,17 +1888,7 @@ async function deployProject(subdomain, files, hooks = {}) {
     try { if (hooks.onLog) hooks.onLog(String(chunk)); } catch (_) {}
   };
 
-  const sanitizedSubdomain = subdomain.toLowerCase().replace(/[^a-z0-9-]/g, '-');
-  if (!sanitizedSubdomain || sanitizedSubdomain.length < 2) {
-    throw new DeployError('Subdomain must be at least 2 characters', { stage: 'validation', fault: 'user' });
-  }
-  if (!files || files.length === 0) {
-    throw new DeployError('No files to deploy. Please add files to your project before deploying.', { stage: 'validation', fault: 'user' });
-  }
-
-  emitStep('prepare', 'running');
-  emitLog(`Preparing ${files.length} file(s) for deployment...\n`);
-
+  const sanitized = sanitizedSubdomain;
   let deployBase;
   try {
     deployBase = await findWritableBase();
@@ -1315,31 +1896,7 @@ async function deployProject(subdomain, files, hooks = {}) {
     throw new DeployError(`Deployment storage is unavailable: ${fsErr.message}`, { stage: 'platform', fault: 'platform' });
   }
 
-  // Pre-flight disk check: ensure the VPS has enough free space for the
-  // project tarball + extracted files + Docker image + build working space.
-  // Require at least 1GB free; large projects need more.
-  try {
-    const dfOut = await sshExec(`df -B1 '${deployBase}' 2>/dev/null || true`).catch(() => '');
-    const lines = dfOut.trim().split('\n');
-    const last = lines[lines.length - 1];
-    const cols = last.split(/\s+/);
-    const availBytes = Number(cols[3]);
-    if (Number.isFinite(availBytes) && availBytes < 1024 * 1024 * 1024) {
-      throw new DeployError(
-        `Not enough disk space on the deployment server (${Math.round(availBytes / 1024 / 1024)} MB free). ` +
-          'Free up space or increase the VPS disk size before deploying large projects.',
-        { stage: 'platform', fault: 'platform' }
-      );
-    }
-  } catch (diskErr) {
-    if (diskErr instanceof DeployError) throw diskErr;
-    // Non-fatal: if we can't read disk stats, proceed and let the deploy fail naturally.
-  }
-
-  const deploymentDir = `${deployBase}/${sanitizedSubdomain}`;
-  const containerName = `deploy-${sanitizedSubdomain}`;
-  const nextContainerName = `${containerName}-next-${Date.now()}`;
-  const imageTag = `${containerName}:${Date.now()}`;
+  const deploymentDir = `${deployBase}/${sanitized}`;
 
   const detected = detectRuntime(files);
   const { runtime, dockerfile, exposePort, contextDir } = detected;
@@ -1349,6 +1906,16 @@ async function deployProject(subdomain, files, hooks = {}) {
       fault: 'user',
     });
   }
+  let settings;
+  let env;
+  try {
+    settings = resolveDeploySettings(hooks.config || {});
+    env = toEnvObject(hooks.env);
+    assertEnvEntries(Object.entries(env).map(([key, value]) => ({ key, value })));
+  } catch (cfgErr) {
+    throw new DeployError(cfgErr.message, { stage: 'validation', fault: 'user' });
+  }
+
   const contextRel = String(contextDir || '.').replace(/^\.?\/+/, '').replace(/\/+$/, '') || '.';
   const buildDir = contextRel === '.' ? deploymentDir : `${deploymentDir}/${contextRel}`;
   console.log(`[deploy] Runtime: ${runtime}, port: ${exposePort}, context: ${contextRel}, dir: ${deploymentDir}`);
@@ -1426,151 +1993,82 @@ async function deployProject(subdomain, files, hooks = {}) {
   }
 
   emitStep('prepare', 'done', `${fileEntries.length} files`);
+
+  const imageTag = newImageTag(sanitized);
   emitStep('build', 'running', `docker build (${runtime}, context ${contextRel})`);
-
-  const buildCmd = `docker build --force-rm --no-cache -t ${imageTag} -f ${shq(`${buildDir}/Dockerfile`)} ${shq(buildDir)}`;
-  emitLog(`\n$ ${buildCmd}\n`);
   try {
-    // Stream raw build output to the UI while it runs (hooks.onLog → buildLogs).
-    await sshExec(buildCmd, null, emitLog);
-  } catch (err) {
-    const ctxList = await sshExec(`ls -la ${shq(buildDir)} 2>/dev/null || echo 'DIR_MISSING'`).catch(() => 'DIR_MISSING');
-    const rootList = contextRel === '.'
-      ? ''
-      : ` Repo root: ${await sshExec(`ls -la ${shq(deploymentDir)} 2>/dev/null || echo 'DIR_MISSING'}`).catch(() => 'DIR_MISSING')}`;
-    const detail = ` Context contents: ${ctxList}.${rootList}`;
-    // A failed docker build is almost always the user's code/Dockerfile:
-    // dependency errors, compile failures, bad Dockerfile instructions.
-    // SSH timeouts during build mean the build itself hung or exceeded the
-    // time limit — also on the user's side of the contract.
-    const isTimeout = /timeout exceeded/i.test(err.message || '');
-    const message = isTimeout
-      ? `Your build exceeded the ${Math.round(DEPLOY_TIMEOUT_MS / 60000)} minute time limit and was stopped.${detail}`
-      : `Your build failed (${runtime}, context '${contextRel}'). See the build log for the failing step.${detail}`;
-    emitLog(`\n--- BUILD FAILED ---\n${err.message}\n`);
-    throw new DeployError(message, { stage: 'build', fault: 'user' });
-  }
-  emitStep('build', 'done', 'image built');
-  emitLog(`\nBuild succeeded — image ${imageTag}\n`);
-
-  const imageFiles = await sshExec(`docker run --rm --entrypoint ls ${imageTag} /usr/share/nginx/html/ 2>/dev/null || echo 'NO_FILES'`).catch(() => 'NO_FILES');
-  console.log(`[deploy] Image files: ${imageFiles}`);
-
-  const existingContainer = (await sshExec(`docker ps -q --filter "name=${containerName}" 2>/dev/null || true`).catch(() => '')).trim();
-
-  emitStep('deploy', 'running', `starting ${nextContainerName}`);
-  emitLog(`\nStarting container ${nextContainerName}...\n`);
-
-  // Environment variables are injected at run time (never baked into the
-  // image). Values are shell-quoted as a single KEY=value argument so spaces,
-  // quotes and `$` survive. Secret values are never logged.
-  const envVars = toEnvObject(hooks.env);
-  const envEntries = Object.entries(envVars);
-  if (envEntries.length) {
-    emitLog(`Injecting ${envEntries.length} environment variable(s)\n`);
-  }
-  const envArgs = envEntries
-    .map(([key, value]) => `  --env ${shq(`${key}=${value}`)} \\`)
-    .join('\n');
-
-  const runScript = `#!/bin/bash
-docker rm -f ${nextContainerName} 2>/dev/null || true
-docker run -d \\
-  --name ${nextContainerName} \\
-  --restart unless-stopped \\
-  --cap-drop ALL \\
-  --cap-add CHOWN \\
-  --cap-add SETUID \\
-  --cap-add SETGID \\
-  --cap-add DAC_OVERRIDE \\
-  --cap-add FOWNER \\
-  --cap-add NET_BIND_SERVICE \\
-  --security-opt no-new-privileges \\
-  --memory 512m \\
-  --cpus 1 \\
-  --pids-limit 100 \\
-${envArgs ? `${envArgs}\n` : ''}  --label 'traefik.enable=true' \\
-  --label 'traefik.http.routers.${sanitizedSubdomain}.rule=Host(\`${sanitizedSubdomain}.${DOMAIN}\`) || Host(\`www.${sanitizedSubdomain}.${DOMAIN}\`)' \\
-  --label 'traefik.http.routers.${sanitizedSubdomain}.entrypoints=websecure' \\
-  --label 'traefik.http.routers.${sanitizedSubdomain}.tls.certresolver=letsencrypt' \\
-  --label 'traefik.http.routers.${sanitizedSubdomain}.service=${sanitizedSubdomain}' \\
-  --label 'traefik.http.services.${sanitizedSubdomain}.loadbalancer.server.port=${exposePort}' \\
-  ${imageTag}
-`;
-
-  let nextContainerId;
-  try {
-    await writeRemoteFile(`${deploymentDir}/run.sh`, runScript);
-    nextContainerId = (await sshExec(`bash ${deploymentDir}/run.sh`)).trim();
-  } catch (runErr) {
-    throw new DeployError(`The container could not be started on the VPS: ${runErr.message}`, { stage: 'platform', fault: 'platform' });
-  }
-  // The container started — deploy step is done; only verify can still fail.
-  emitStep('deploy', 'done', 'container started');
-
-  // Verify the NEW container BEFORE swapping traffic (true blue-green): if
-  // the user's app crashes on boot, the old container keeps serving and the
-  // failure is attributed to the user's code with its runtime logs attached.
-  emitStep('verify', 'running', 'waiting for the app to start');
-  await new Promise(resolve => setTimeout(resolve, 3000));
-  let running = 'false';
-  let restarts = 0;
-  try {
-    // Full-JSON inspect: the --format template breaks on Docker 29, which
-    // moved RestartCount from .State to top-level (template errors made the
-    // old check report every healthy container as dead).
-    const raw = await sshExec(`docker inspect ${nextContainerName} 2>/dev/null || echo '[]'`);
-    const info = JSON.parse(raw)[0];
-    if (info) {
-      running = info.State && info.State.Running ? 'true' : 'false';
-      restarts = Number(info.RestartCount ?? (info.State && info.State.RestartCount)) || 0;
-    }
-  } catch (_) {}
-
-  if (running !== 'true' || restarts >= 2) {
-    const runtimeLogs = await sshExec(`docker logs --tail 2000 ${nextContainerName} 2>&1`).catch(() => '');
-    await sshExec(`docker rm -f ${nextContainerName} 2>/dev/null || true`).catch(() => '');
-    emitLog(`\n--- APP FAILED TO START (restarted ${restarts}x) ---\n`);
-    const reason = running !== 'true'
-      ? 'Your app exited immediately after starting.'
-      : `Your app is crash-looping (restarted ${restarts} times within seconds).`;
-    throw new DeployError(
-      `${reason} This is caused by your application code or configuration — see the runtime logs for the crash output. The previous deployment (if any) is still serving traffic.`,
-      { stage: 'start', fault: 'user', runtimeLogs }
+    await withSlot(
+      'build',
+      {
+        max: BUILD_CONCURRENCY,
+        leaseMs: SLOT_LEASE_MS,
+        queue: true,
+        waitMs: BUILD_QUEUE_TIMEOUT_MS,
+        onQueued: position => emitStep('build', 'running', `queued for a build slot (position ${position})`),
+      },
+      async () => {
+        emitStep('build', 'running', `docker build (${runtime}, context ${contextRel})`);
+        try {
+          await buildImage({ imageTag, buildDir, previousImage: hooks.previousImage || null }, emitLog);
+        } catch (err) {
+          const ctxList = await sshExec(`ls -la ${shq(buildDir)} 2>/dev/null || echo 'DIR_MISSING'`).catch(() => 'DIR_MISSING');
+          const rootList = contextRel === '.'
+            ? ''
+            : ` Repo root: ${await sshExec(`ls -la ${shq(deploymentDir)} 2>/dev/null || echo 'DIR_MISSING'`).catch(() => 'DIR_MISSING')}`;
+          const detail = ` Context contents: ${ctxList}.${rootList}`;
+          // A failed docker build is almost always the user's code/Dockerfile:
+          // dependency errors, compile failures, bad Dockerfile instructions.
+          // SSH timeouts during build mean the build itself hung or exceeded the
+          // time limit — also on the user's side of the contract.
+          const isTimeout = /timeout exceeded/i.test(err.message || '');
+          const message = isTimeout
+            ? `Your build exceeded the ${Math.round(DEPLOY_TIMEOUT_MS / 60000)} minute time limit and was stopped.${detail}`
+            : `Your build failed (${runtime}, context '${contextRel}'). See the build log for the failing step.${detail}`;
+          emitLog(`\n--- BUILD FAILED ---\n${err.message}\n`);
+          throw new DeployError(message, { stage: 'build', fault: 'user' });
+        }
+        emitLog(`\nBuild succeeded — image ${imageTag}\n`);
+        // Pushed while the build slot is still held, so a push never runs
+        // alongside more builds than the server can take.
+        if (REGISTRY_ENABLED) {
+          emitLog('Pushing image to the registry...\n');
+          await pushImage(imageTag, emitLog);
+          emitLog('Image pushed to the registry.\n');
+        }
+      }
     );
-  }
-
-  // Swap: retire the old container, promote the verified one.
-  try {
-    if (existingContainer) {
-      await sshExec(`docker rm -f ${containerName} 2>/dev/null || true`);
+  } catch (err) {
+    if (isSlotError(err)) {
+      throw new DeployError(
+        `No build slot became free within ${Math.round(BUILD_QUEUE_TIMEOUT_MS / 60000)} minutes. Please try again shortly.`,
+        { stage: 'build', fault: 'platform' }
+      );
     }
-    await sshExec(`docker rename ${nextContainerName} ${containerName}`);
-  } catch (swapErr) {
-    console.warn('[deploy] blue-green swap failed, leaving standby container:', swapErr.message);
-    await sshExec(`docker rm -f ${nextContainerName} 2>/dev/null || true`).catch(() => '');
-    throw new DeployError(`Failed to swap traffic to the new container: ${swapErr.message}`, { stage: 'platform', fault: 'platform' });
+    throw err;
   }
+  emitStep('build', 'done', REGISTRY_ENABLED ? 'image built and pushed' : 'image built');
 
-  emitStep('verify', 'done', 'app is up');
-  console.log(`[deploy] ${containerName} started (${nextContainerId}) using blue-green swap`);
+  const release = await runRelease({
+    sanitized,
+    base: deployBase,
+    imageTag,
+    exposePort,
+    env,
+    resources: settings.resources,
+    customDomains: settings.customDomains,
+    hooks: settings.hooks,
+    strategy: settings.strategy,
+    replicas: settings.replicas,
+  }, hooks);
 
-  try { await sshExec(`docker image prune -f 2>/dev/null || true`); } catch (_) {}
-
-  const runtimeLogs = await sshExec(`docker logs --tail 2000 ${containerName} 2>&1`).catch(() => '');
-
-  try {
-    const containerFiles = await sshExec(`docker exec ${containerName} ls /usr/share/nginx/html/ 2>/dev/null || echo 'N/A'`).catch(() => 'N/A');
-    console.log(`[deploy] Container nginx files: ${containerFiles}`);
-    const curlCheck = await sshExec(`docker exec ${containerName} curl -s -o /dev/null -w '%{http_code}' http://localhost/ 2>/dev/null || echo 'CURL_FAILED'`).catch(() => 'CURL_FAILED');
-    console.log(`[deploy] HTTP status check: ${curlCheck}`);
-    const labelsCheck = await sshExec(`docker inspect ${containerName} --format '{{json .Config.Labels}}' 2>/dev/null || echo 'LABELS_FAILED'`).catch(() => 'LABELS_FAILED');
-    console.log(`[deploy] Container labels: ${labelsCheck}`);
-  } catch (checkErr) {
-    console.warn('[deploy] File check issue:', checkErr.message);
-  }
-
-  return { containerId: nextContainerId, url: `https://${sanitizedSubdomain}.${DOMAIN}`, runtimeLogs };
+  return {
+    containerId: release.containerId,
+    url: release.url,
+    runtimeLogs: release.runtimeLogs,
+    imageTag,
+    exposePort,
+    replicas: release.replicas,
+  };
 }
 
 async function writeRemoteFile(remotePath, content, isBase64 = false) {
@@ -1612,15 +2110,16 @@ function assertSafeRelPath(relPath) {
 }
 
 async function stopDeployment(subdomain) {
-  const sanitized = subdomain.toLowerCase().replace(/[^a-z0-9-]/g, '-');
-  const containerName = `deploy-${sanitized}`;
+  const sanitized = sanitizeSubdomain(subdomain);
   try {
-    await sshExec(`docker rm -f ${containerName} 2>/dev/null || true`);
-    // Images are tagged deploy-<sub>:<ts>; `docker rmi deploy-<sub>` alone
-    // targets a nonexistent :latest, so resolve the real ids first.
-    const imgIds = (await sshExec(`docker images -q ${containerName} 2>/dev/null || true`).catch(() => '')).trim();
-    if (imgIds) {
-      await sshExec(`docker rmi ${imgIds.split(/\s+/).join(' ')} 2>/dev/null || true`);
+    const { app, next } = await listDeployContainers(sanitized);
+    await removeContainers([...app.map(c => c.name), ...next]);
+    // Images for this app: local tags (deploy-<sub>) and registry repo tags.
+    for (const repo of new Set([`deploy-${sanitized}`, imageRepo(sanitized)])) {
+      const ids = (await sshExec(`docker images -q ${shq(repo)} 2>/dev/null || true`).catch(() => '')).trim();
+      if (ids) {
+        await sshExec(`docker rmi -f ${ids.split(/\s+/).map(shq).join(' ')} >/dev/null 2>&1 || true`).catch(() => {});
+      }
     }
     // Remove the build dir from the SAME base deployProject resolved —
     // findWritableBase falls back to /var/tmp/deployments when the SSH
@@ -1636,46 +2135,35 @@ async function stopDeployment(subdomain) {
 }
 
 async function isSubdomainTaken(subdomain) {
-  const sanitized = subdomain.toLowerCase().replace(/[^a-z0-9-]/g, '-');
+  const sanitized = sanitizeSubdomain(subdomain);
   try {
     const out = await sshExec(`docker ps -a --filter "name=deploy-${sanitized}" --format "{{.Names}}"`);
     return out.trim().length > 0;
   } catch (_) { return false; }
 }
 
-// After a successful blue-green swap, remove old Docker images for this
-// subdomain so redeploys don't fill the VPS disk with unused tagged images.
-// Keeps the image currently running in the container.
-async function cleanupOldImages(subdomain) {
-  const sanitized = subdomain.toLowerCase().replace(/[^a-z0-9-]/g, '-');
-  const containerName = `deploy-${sanitized}`;
-
+// Keep local images for the release tags passed in (the live image plus the
+// most recent releases, which rollback and promotion can return to). Everything
+// else for this app is removed so redeploys don't fill the VPS disk. Images
+// that were pushed to the registry stay there and can still be pulled.
+async function cleanupOldImages(subdomain, keepTags = []) {
+  const sanitized = sanitizeSubdomain(subdomain);
+  const keep = new Set(keepTags.filter(Boolean).map(normalizeRef));
   try {
-    // Get the image ID currently in use by the running container.
-    const currentImg = (await sshExec(
-      `docker inspect ${containerName} --format '{{.Image}}' 2>/dev/null || true`
-    ).catch(() => '')).trim();
-
-    // List all images whose repository name matches deploy-<subdomain>.
-    const imgList = (await sshExec(
-      `docker images --filter "reference=deploy-${sanitized}" --format "{{.ID}} {{.Tag}}" 2>/dev/null || true`
-    ).catch(() => '')).trim();
-
-    if (!imgList) return;
-
-    for (const line of imgList.split('\n')) {
-      const parts = line.trim().split(/\s+/);
-      const imgId = parts[0];
-      const tag = parts.slice(1).join(' ');
-      if (!imgId || imgId === currentImg) continue;
-      // Remove by ID (tagged images can't be removed by tag alone if other
-      // tags reference them, but each deploy-<sub>:<ts> tag is unique).
-      await sshExec(`docker rmi -f ${imgId} 2>/dev/null || true`).catch(() => {});
+    for (const repo of new Set([`deploy-${sanitized}`, imageRepo(sanitized)])) {
+      const out = await sshExec(
+        `docker images --format '{{.Repository}}:{{.Tag}}' ${shq(repo)} 2>/dev/null || true`
+      ).catch(() => '');
+      for (const raw of out.split('\n')) {
+        const ref = raw.trim();
+        if (!ref || ref.endsWith(':<none>')) continue;
+        if (keep.has(normalizeRef(ref))) continue;
+        // Docker refuses to remove an image a container still uses; that is
+        // the right outcome, so the error is ignored.
+        await sshExec(`docker rmi ${shq(ref)} >/dev/null 2>&1 || true`).catch(() => {});
+      }
     }
-    // Prune the Docker build cache — large projects (node_modules, target/,
-    // dist/, etc.) leave gigabytes of cached layers that never get cleaned
-    // automatically and fill the VPS disk across redeploys.
-    await sshExec(`docker builder prune -f 2>/dev/null || true`).catch(() => {});
+    await pruneBuildCache();
   } catch (_) {
     // Best-effort cleanup; never fail a deploy because image/cache cleanup failed.
   }
@@ -1687,6 +2175,11 @@ module.exports = {
   writeRemoteFile,
   detectRuntime,
   deployProject,
+  deployExistingImage,
+  promoteImage,
+  scaleRelease,
+  sampleReplicaCpu,
+  verifyCustomDomains,
   stopDeployment,
   cleanupOldImages,
   isSubdomainTaken,
@@ -1697,4 +2190,10 @@ module.exports = {
   shq,
   DeployError,
   capLogTail,
+  // exported for tests
+  buildRunCommand,
+  parseProbeOutput,
+  routeLabels,
+  containerNameFor,
+  normalizeRef,
 };

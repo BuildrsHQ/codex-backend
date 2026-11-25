@@ -22,6 +22,10 @@ const { normalizeDeployContext } = require('../utils/deployContext');
 const { addAuditLog } = require('../utils/auditLogService');
 const { notifyDeploymentEvent } = require('../utils/notificationTriggers');
 const { publicDeployFailure } = require('../utils/deployFailure');
+const deployConfig = require('../utils/deployConfig');
+
+const RELEASES_KEPT = Math.max(1, parseInt(process.env.DEPLOY_KEEP_RELEASES, 10) || 5);
+const RELEASE_HISTORY_MAX = 20;
 
 // Keep in sync with DEPLOY_TIMEOUT_MS in utils/deploymentService.js — that is
 // the SSH-side command timeout (the docker build itself). The HTTP-side race
@@ -48,6 +52,222 @@ function classifyPreDeployError(err) {
     if (/limit|Invalid file path|no deployable/i.test(msg)) return { fault: 'user', failureStage: 'validation' };
     if (/github|integration|repository|token|backfill/i.test(msg)) return { fault: 'user', failureStage: 'prepare' };
     return { fault: 'platform', failureStage: 'prepare' };
+}
+
+// Request-level deploy settings, merged over the stored deployment's values so
+// a redeploy that omits them keeps what was configured before.
+function resolveRequestConfig(body = {}, existing = null) {
+    const current = existing ? deployConfig.configFromDeployment(existing) : null;
+    return {
+        resources: deployConfig.resolveResources(body.resources, current && current.resources),
+        scaling: deployConfig.resolveScaling(body.scaling, current && current.scaling),
+        customDomains: deployConfig.resolveCustomDomains(body.customDomains, current && current.customDomains),
+        hooks: deployConfig.resolveHooks(body.hooks, current && current.hooks),
+        strategy: deployConfig.resolveStrategy(body.strategy, current && current.strategy),
+    };
+}
+
+function configFields(config) {
+    return {
+        resources: config.resources,
+        scaling: config.scaling,
+        customDomains: config.customDomains,
+        hooks: config.hooks,
+        strategy: config.strategy,
+    };
+}
+
+// A custom domain can be bound to one deployment only: two routers claiming
+// the same host would make Traefik pick one arbitrarily.
+async function assertDomainsAvailable(domains, exceptId) {
+    if (!domains.length) return;
+    const taken = await Deployment.findOne({
+        customDomains: { $in: domains },
+        ...(exceptId ? { _id: { $ne: exceptId } } : {}),
+    }).select('customDomains').lean();
+    if (taken) {
+        const clash = domains.find(d => (taken.customDomains || []).includes(d));
+        throw Object.assign(new Error(`${clash} is already connected to another deployment.`), { status: 409 });
+    }
+}
+
+// Release history is ordered oldest to newest; the live image is always the
+// last entry pushed by a successful operation.
+function keepTagsFor(doc) {
+    const recent = (doc.releases || []).slice(-RELEASES_KEPT).map(r => r.imageTag);
+    return [doc.currentImage, ...recent].filter(Boolean);
+}
+
+const OPERATION_STEPS = () => ([
+    { name: 'deploy', status: 'pending' },
+    { name: 'verify', status: 'pending' },
+]);
+
+// Shared lifecycle for release operations on a stored deployment (rollback,
+// promotion, custom-domain change). The deployment is claimed first, so a
+// deploy or another operation cannot run at the same time. The work runs in
+// the background with the same realtime updates as a deploy. If the failure
+// happened before the swap, the previous version is still serving, and the
+// deployment is recorded as live with an explanation rather than as failed.
+async function startReleaseOperation(req, res, deployment, {
+    label,
+    claimPatch = {},
+    revertPatch = {},
+    work,
+    releaseSource = null,
+    notifySuccess = null,
+}) {
+    const buildRunId = randomUUID();
+    const claimed = await Deployment.findOneAndUpdate(
+        {
+            _id: deployment._id,
+            userId: req.userId,
+            status: { $nin: ['building', 'deploying'] },
+            buildRunId: { $in: [null] },
+        },
+        {
+            $set: {
+                ...claimPatch,
+                status: 'deploying',
+                buildRunId,
+                errorMessage: null,
+                steps: OPERATION_STEPS(),
+            },
+        },
+        { new: true }
+    );
+    if (!claimed) {
+        return res.status(409).json({ error: 'A deployment for this app is already running.' });
+    }
+
+    const deployId = deployment._id;
+    const filter = { _id: deployId, userId: req.userId, buildRunId };
+    const emitUpdate = payload => emitDeploymentUpdate(req.userId, { deploymentId: deployId, ...payload });
+    const steps = OPERATION_STEPS();
+    const finishSteps = () => steps.map(step => ({
+        ...step,
+        status: step.status === 'running' ? 'failed' : step.status,
+    }));
+    let log = '';
+
+    res.status(202).json({
+        success: true,
+        deployment: { _id: deployId, status: 'deploying', steps: steps.map(s => ({ ...s })) },
+    });
+
+    const onStep = ({ name, status, detail }) => {
+        const step = steps.find(s => s.name === name);
+        if (step) {
+            step.status = status;
+            if (status === 'running') step.startedAt = new Date();
+            if (status === 'done' || status === 'failed') step.finishedAt = new Date();
+            if (detail) step.detail = detail;
+        }
+        Deployment.updateOne(filter, { $set: { steps } }).catch(() => {});
+        emitUpdate({ deployment: { _id: deployId, status: 'deploying', steps: steps.map(s => ({ ...s })) } });
+    };
+    const onLog = chunk => {
+        log += chunk;
+        if (log.length > 1200000) log = `${log.slice(0, 150000)}\n... [earlier output omitted] ...\n${log.slice(-900000)}`;
+        emitUpdate({ logChunk: String(chunk) });
+    };
+
+    setImmediate(async () => {
+        try {
+            const result = await work({ onStep, onLog });
+            if (releaseSource) {
+                await Deployment.updateOne(filter, { $pull: { releases: { imageTag: result.imageTag } } });
+            }
+            const completed = await Deployment.findOneAndUpdate(
+                filter,
+                {
+                    $set: {
+                        status: 'success',
+                        containerId: result.containerId,
+                        deployedUrl: result.url,
+                        currentImage: result.imageTag,
+                        exposePort: claimPatch.exposePort || deployment.exposePort || 80,
+                        errorMessage: null,
+                        fault: null,
+                        failureStage: null,
+                        steps: steps.map(s => ({ ...s, status: 'done' })),
+                        buildLogs: depService.capLogTail(log),
+                        runtimeLogs: String(result.runtimeLogs || '').slice(-200000),
+                        'scaling.current': result.replicas || 1,
+                        'scaling.lastError': null,
+                    },
+                    ...(releaseSource ? {
+                        $push: {
+                            releases: {
+                                $each: [{ imageTag: result.imageTag, source: releaseSource, createdAt: new Date() }],
+                                $slice: -RELEASE_HISTORY_MAX,
+                            },
+                        },
+                    } : {}),
+                    $unset: { buildRunId: 1 },
+                },
+                { new: true }
+            );
+            if (!completed) return;
+            emitUpdate({
+                deployment: {
+                    _id: deployId,
+                    status: 'success',
+                    steps: steps.map(s => ({ ...s, status: 'done' })),
+                    deployedUrl: result.url,
+                    errorMessage: null,
+                    fault: null,
+                    failureStage: null,
+                },
+                buildLogs: depService.capLogTail(log),
+            });
+            if (notifySuccess) {
+                notifyDeploymentEvent({
+                    type: 'deployment_succeeded',
+                    deployment: { _id: deployId, environment: deployment.subdomain, company: deployment.workspaceId || null },
+                    userId: req.userId,
+                    detail: notifySuccess(result),
+                });
+            }
+            try { await depService.cleanupOldImages(deployment.subdomain, keepTagsFor(completed)); } catch (_) {}
+        } catch (err) {
+            const stage = err.stage || 'platform';
+            const fault = err.fault || 'platform';
+            const previousStillServing = stage === 'start' || stage === 'hook' || stage === 'validation';
+            const detail = publicDeployFailure({ fault, stage });
+            const errorMessage = previousStillServing
+                ? `${label} did not complete. The previous version is still serving traffic. ${detail}`
+                : `${label} failed. ${detail}`;
+            console.error(`[deploy] ${label.toLowerCase()} for ${deployment.subdomain} failed:`, err.message);
+            const failed = await Deployment.findOneAndUpdate(
+                filter,
+                {
+                    $set: {
+                        ...revertPatch,
+                        status: previousStillServing ? 'success' : 'failed',
+                        errorMessage,
+                        fault: previousStillServing ? null : fault,
+                        failureStage: previousStillServing ? null : stage,
+                        steps: finishSteps(),
+                        buildLogs: depService.capLogTail(`${log}\n--- ${label.toUpperCase()} FAILED ---\n${errorMessage}\n`),
+                    },
+                    $unset: { buildRunId: 1 },
+                },
+                { new: true }
+            );
+            if (!failed) return;
+            emitUpdate({
+                deployment: {
+                    _id: deployId,
+                    status: failed.status,
+                    steps: finishSteps(),
+                    errorMessage,
+                    fault: failed.fault,
+                    failureStage: failed.failureStage,
+                },
+            });
+        }
+    });
 }
 
 // List deployments for the logged-in user
@@ -296,11 +516,25 @@ router.post('/', authenticateToken, enforceDeploymentLimit(), async (req, res) =
         if (deployment && deployment.userId.toString() !== req.userId.toString()) {
             return res.status(409).json({ error: 'Subdomain already taken by another user.' });
         }
+        const previousImage = deployment ? deployment.currentImage || null : null;
         // Validate/normalise env vars. Undefined input keeps whatever the
         // deployment already has (a redeploy without touching the env form).
         console.log('[deploy] directEnv keys:', (directEnv || []).map(e => e.key));
         const envEntries = normalizeEnv(directEnv, { existing: deployment ? deployment.env : [] });
         console.log('[deploy] envEntries stored:', envEntries.map(e => e.key));
+        let requestConfig;
+        try {
+            requestConfig = resolveRequestConfig(req.body, deployment);
+            const added = requestConfig.customDomains.filter(d => !(deployment?.customDomains || []).includes(d));
+            deployConfig.assertEnvEntries(
+                Object.entries(toEnvObject(envEntries)).map(([key, value]) => ({ key, value }))
+            );
+            if (added.length) await depService.verifyCustomDomains(added);
+            await assertDomainsAvailable(requestConfig.customDomains, deployment ? deployment._id : null);
+        } catch (cfgErr) {
+            if (!(cfgErr instanceof deployConfig.ConfigError) && !cfgErr.status) throw cfgErr;
+            return res.status(cfgErr.status || 400).json({ error: cfgErr.message });
+        }
         const repoFullName = resolvedRepo
             ? (resolvedRepo.fullName || (resolvedRepo.owner && resolvedRepo.name ? `${resolvedRepo.owner}/${resolvedRepo.name}` : null))
             : null;
@@ -334,6 +568,7 @@ router.post('/', authenticateToken, enforceDeploymentLimit(), async (req, res) =
                         repoFullName,
                         workspaceId: workspaceId ? String(workspaceId) : null,
                         ...deployContext,
+                        ...configFields(requestConfig),
                         env: envEntries,
                         status: 'building',
                         buildRunId,
@@ -376,6 +611,7 @@ router.post('/', authenticateToken, enforceDeploymentLimit(), async (req, res) =
                     repoFullName,
                     workspaceId: workspaceId ? String(workspaceId) : null,
                     ...deployContext,
+                    ...configFields(requestConfig),
                     subdomain: sanitized,
                     env: envEntries,
                     status: 'building',
@@ -703,10 +939,15 @@ router.post('/', authenticateToken, enforceDeploymentLimit(), async (req, res) =
                 let url = `https://${sanitized}.buildrshq.dev`;
                 let httpUrl = `http://${sanitized}.buildrshq.dev`;
                 let runtimeLogs = '';
+                let imageTag = null;
+                let replicas = 1;
+                let exposePort = null;
 
                 const deployPromise = depService.deployProject(sanitized, normalizedFiles, {
                     ...deployHooks,
                     env: toEnvObject(envEntries),
+                    config: configFields(requestConfig),
+                    previousImage,
                 });
                 const timeoutPromise = new Promise((_, reject) =>
                     setTimeout(() => reject(new Error('Deployment timed out')), DEPLOY_RACE_TIMEOUT)
@@ -718,6 +959,9 @@ router.post('/', authenticateToken, enforceDeploymentLimit(), async (req, res) =
                     containerId = result.containerId;
                     url = result.url || url;
                     runtimeLogs = result.runtimeLogs || '';
+                    imageTag = result.imageTag || null;
+                    replicas = result.replicas || 1;
+                    exposePort = result.exposePort || null;
                 } catch (depErr) {
                     console.error(`[deploy] ${sanitized} failed:`, depErr.message);
                     await persistFailure(depErr);
@@ -749,7 +993,20 @@ router.post('/', authenticateToken, enforceDeploymentLimit(), async (req, res) =
                             steps: liveSteps,
                             buildLogs: depService.capLogTail(buildLog),
                             runtimeLogs: String(runtimeLogs).slice(-200000),
+                            currentImage: imageTag || undefined,
+                            exposePort: exposePort || undefined,
+                            'scaling.current': replicas,
+                            'scaling.lastError': null,
+                            monitor: { status: 'unknown', consecutiveFailures: 0, lastCheckedAt: null },
                         },
+                        ...(imageTag ? {
+                            $push: {
+                                releases: {
+                                    $each: [{ imageTag, source: 'build', createdAt: new Date() }],
+                                    $slice: -RELEASE_HISTORY_MAX,
+                                },
+                            },
+                        } : {}),
                         $unset: { buildRunId: 1 },
                     },
                     { new: true }
@@ -761,8 +1018,9 @@ router.post('/', authenticateToken, enforceDeploymentLimit(), async (req, res) =
                 }
                 console.log(`[deploy] ${sanitized}.buildrshq.dev is live`);
                 // Best-effort cleanup of old Docker images so redeploys don't
-                // fill the VPS disk with unused tagged images.
-                try { await depService.cleanupOldImages(sanitized); } catch (_) {}
+                // fill the VPS disk with unused tagged images. Recent releases
+                // stay so rollback can return to them.
+                try { await depService.cleanupOldImages(sanitized, keepTagsFor(completed)); } catch (_) {}
                 liveStatus = 'success';
                 emitUpdate({
                     deployment: {
@@ -798,6 +1056,184 @@ router.post('/', authenticateToken, enforceDeploymentLimit(), async (req, res) =
             ? 'A deployment with this subdomain already exists.'
             : 'Failed to start deployment';
         res.status(500).json({ error: message });
+    }
+});
+
+async function loadOwnedDeployment(req, res) {
+    const { id } = req.params;
+    if (!/^[0-9a-fA-F]{24}$/.test(id)) {
+        res.status(400).json({ error: 'Invalid deployment id' });
+        return null;
+    }
+    const deployment = await Deployment.findOne({ _id: id, userId: req.userId });
+    if (!deployment) {
+        res.status(404).json({ error: 'Deployment not found' });
+        return null;
+    }
+    return deployment;
+}
+
+// One-click rollback to an earlier release. Defaults to the most recent
+// release that is not live. The image is reused, so nothing is rebuilt.
+router.post('/:id/rollback', authenticateToken, async (req, res) => {
+    try {
+        const deployment = await loadOwnedDeployment(req, res);
+        if (!deployment) return;
+        if (!deployment.currentImage) {
+            return res.status(409).json({ error: 'Nothing has been deployed yet, so there is nothing to roll back to.' });
+        }
+        const releases = deployment.releases || [];
+        const requested = typeof req.body?.imageTag === 'string' ? req.body.imageTag.trim() : '';
+        const target = requested
+            ? releases.find(r => r.imageTag === requested)
+            : [...releases].reverse().find(r => r.imageTag !== deployment.currentImage);
+        if (!target) {
+            return res.status(409).json({ error: requested
+                ? 'That release is not in this deployment\'s history.'
+                : 'There is no earlier release to roll back to.' });
+        }
+        if (target.imageTag === deployment.currentImage) {
+            return res.status(409).json({ error: 'That release is already live.' });
+        }
+        const doc = deployment.toObject();
+        return startReleaseOperation(req, res, deployment, {
+            label: 'Rollback',
+            work: hooks => depService.deployExistingImage(
+                deployConfig.releaseSpecFor(doc, target.imageTag),
+                hooks
+            ),
+            releaseSource: 'rollback',
+            notifySuccess: () => `${deployment.subdomain}.buildrshq.dev was rolled back to an earlier release.`,
+        });
+    } catch (error) {
+        console.error('Rollback deployment error:', error);
+        if (res.headersSent) return;
+        res.status(500).json({ error: 'Failed to roll back deployment' });
+    }
+});
+
+// Environment promotion: give this deployment's live release to another
+// deployment (e.g. staging -> production). The target keeps its own env,
+// domains and scaling; only the code moves, and it is never rebuilt.
+router.post('/:id/promote', authenticateToken, async (req, res) => {
+    try {
+        const source = await loadOwnedDeployment(req, res);
+        if (!source) return;
+        if (source.status !== 'success' || !source.currentImage) {
+            return res.status(409).json({ error: 'Only a live deployment can be promoted.' });
+        }
+        const targetId = typeof req.body?.targetId === 'string' ? req.body.targetId.trim() : '';
+        if (!/^[0-9a-fA-F]{24}$/.test(targetId)) {
+            return res.status(400).json({ error: 'targetId must be a deployment id' });
+        }
+        if (targetId === String(source._id)) {
+            return res.status(400).json({ error: 'Choose a different deployment to promote into.' });
+        }
+        const target = await Deployment.findOne({ _id: targetId, userId: req.userId });
+        if (!target) {
+            return res.status(404).json({ error: 'Target deployment not found' });
+        }
+        const sourceDoc = source.toObject();
+        return startReleaseOperation(req, res, target, {
+            label: 'Promotion',
+            claimPatch: { promotedFrom: source._id, exposePort: source.exposePort || 80 },
+            work: async hooks => {
+                const tag = await depService.promoteImage(sourceDoc.currentImage, target.subdomain, hooks.onLog);
+                const spec = deployConfig.releaseSpecFor(
+                    { ...target.toObject(), exposePort: sourceDoc.exposePort || 80 },
+                    tag
+                );
+                return depService.deployExistingImage(spec, hooks);
+            },
+            releaseSource: 'promotion',
+            notifySuccess: () => `${target.subdomain}.buildrshq.dev now runs the release from ${source.subdomain}.`,
+        });
+    } catch (error) {
+        console.error('Promote deployment error:', error);
+        if (res.headersSent) return;
+        res.status(500).json({ error: 'Failed to promote deployment' });
+    }
+});
+
+// Replace the custom domains bound to a deployment. New domains must resolve
+// to this server and must not belong to another deployment. The change is
+// applied as a release of the current image, so Traefik can request the
+// certificates, and it is reverted if the swap does not complete.
+router.patch('/:id/domains', authenticateToken, async (req, res) => {
+    try {
+        const deployment = await loadOwnedDeployment(req, res);
+        if (!deployment) return;
+        if (!Array.isArray(req.body?.customDomains)) {
+            return res.status(400).json({ error: 'customDomains must be a list of hostnames' });
+        }
+        const domains = deployConfig.resolveCustomDomains(req.body.customDomains);
+        const existing = deployment.customDomains || [];
+        const added = domains.filter(d => !existing.includes(d));
+        await depService.verifyCustomDomains(added);
+        await assertDomainsAvailable(domains, deployment._id);
+
+        if (!deployment.currentImage) {
+            deployment.customDomains = domains;
+            await deployment.save();
+            return res.json({ success: true, customDomains: domains, applied: false });
+        }
+        const doc = { ...deployment.toObject(), customDomains: domains };
+        return startReleaseOperation(req, res, deployment, {
+            label: 'Domain update',
+            claimPatch: { customDomains: domains },
+            revertPatch: { customDomains: existing },
+            work: hooks => depService.deployExistingImage(deployConfig.releaseSpecFor(doc), hooks),
+            notifySuccess: () => 'Custom domains were updated.',
+        });
+    } catch (error) {
+        console.error('Update custom domains error:', error);
+        if (error instanceof deployConfig.ConfigError || error.status === 409) {
+            return res.status(error.status || 400).json({ error: error.message });
+        }
+        if (res.headersSent) return;
+        res.status(500).json({ error: 'Failed to update custom domains' });
+    }
+});
+
+// Replica bounds for autoscaling. Changing the bounds also moves the running
+// replica count to the requested desired value straight away.
+router.patch('/:id/scaling', authenticateToken, async (req, res) => {
+    try {
+        const deployment = await loadOwnedDeployment(req, res);
+        if (!deployment) return;
+        if (deployment.status === 'building' || deployment.status === 'deploying') {
+            return res.status(409).json({ error: 'Wait for the current deployment to finish before changing scaling.' });
+        }
+        const scaling = deployConfig.resolveScaling(req.body, deployment.scaling);
+        const current = deployment.scaling || {};
+        await Deployment.updateOne(
+            { _id: deployment._id, userId: req.userId },
+            { $set: { scaling: { ...scaling, current: current.current || 0, lastScaledAt: current.lastScaledAt || null, lowTicks: 0, lastError: null } } }
+        );
+        res.json({ success: true, scaling });
+
+        if (deployment.status === 'success' && deployment.currentImage) {
+            const doc = { ...deployment.toObject(), scaling };
+            setImmediate(async () => {
+                const result = await depService.scaleRelease(deployConfig.releaseSpecFor(doc), scaling.desired)
+                    .catch(err => ({ replicas: current.current || 0, error: err.message }));
+                await Deployment.updateOne(
+                    { _id: deployment._id, userId: req.userId },
+                    { $set: {
+                        'scaling.current': result.replicas,
+                        'scaling.lastError': result.error || null,
+                        'scaling.lastScaledAt': new Date(),
+                    } }
+                ).catch(() => {});
+            });
+        }
+    } catch (error) {
+        console.error('Update scaling error:', error);
+        if (error instanceof deployConfig.ConfigError) {
+            return res.status(400).json({ error: error.message });
+        }
+        if (res.headersSent) return;
+        res.status(500).json({ error: 'Failed to update scaling' });
     }
 });
 

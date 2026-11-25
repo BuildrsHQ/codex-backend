@@ -192,6 +192,8 @@ async function startServer(port = process.env.PORT || 3000) {
     // Background repair for failed deployments (platform retries + agent
     // edits for user-code failures).
     require('./utils/deploymentSelfHeal').startSelfHealWorker();
+    // Uptime probes and replica autoscaling for live deployments.
+    require('./utils/deployMonitor').startDeployMonitor();
 
     // createServer() is idempotent but the namespace wiring below is not
     // (io.of() returns the same namespace, so a second call would stack
@@ -781,6 +783,7 @@ const stopServer = async () => {
         await require('./utils/emailJobWorker').stopEmailJobWorker();
         await require('./utils/auditOutboxWorker').stopAuditOutboxWorker();
         await require('./utils/deploymentSelfHeal').stopSelfHealWorker();
+        await require('./utils/deployMonitor').stopDeployMonitor();
 
         if (CreditPoolService && CreditPoolService.stop) CreditPoolService.stop();
 
