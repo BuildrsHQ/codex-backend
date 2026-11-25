@@ -2,6 +2,16 @@ const { providerDefinitions, implementedProviderNames, modelForProvider, PROVIDE
 const { parsePrivacyMode } = require('./aiPrivacy');
 const localBridge = require('./localBridge');
 
+// A model choice the server cannot honour. `code` lets callers tell the user
+// exactly what to change instead of a generic failure.
+class ModelSelectionError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.name = 'ModelSelectionError';
+    this.code = code;
+  }
+}
+
 class AIRouterService {
   constructor() {
     this.localPrivacyMode = parsePrivacyMode(process.env.LOCAL_PRIVACY_MODE);
@@ -123,20 +133,34 @@ class AIRouterService {
    * it as "use this provider's configured model" lets the run continue instead
    * of failing the whole chat with `Model "groq" is not configured for groq`.
    */
+  /**
+   * Cloud models offered to users: the primary and fallback model of every
+   * available cloud provider. All cloud providers are served through
+   * OpenRouter, so one provider's model list is valid under any provider key.
+   * The AI Pair model picker is built from this same list.
+   */
+  cloudModelCatalog() {
+    const models = new Set();
+    for (const [key, config] of Object.entries(this.providers)) {
+      // Availability is enforced where the provider is chosen (resolveRequestProvider).
+      if (this.isLocalProvider(key)) continue;
+      if (config.model) models.add(config.model);
+      for (const fallback of config.fallbackModels || []) models.add(fallback);
+    }
+    return models;
+  }
+
   normalizeModel(provider, model) {
     if (model === undefined || model === null) return null;
     const value = String(model).trim();
     if (!value) return null;
-    // OpenRouter model names (e.g. google/gemini-4-argon) pass through as-is.
-    if (value.includes('/')) return value;
     if (provider && value.toLowerCase() === String(provider).toLowerCase()) return null;
-    // Cloud providers expose multiple models (primary + fallbacks).
-    // Accept any of them instead of rejecting non-primary models.
-    const config = this.providers[provider];
-    if (config && !this.isLocalProvider(provider)) {
-      const allModels = [config.model, ...(config.fallbackModels || [])];
-      if (!allModels.includes(value)) return null;
+    // Cloud: only models the server actually offers. Anything else (including
+    // stale saved preferences) falls back to the provider default.
+    if (!this.isLocalProvider(provider)) {
+      return this.cloudModelCatalog().has(value) ? value : null;
     }
+    // OpenRouter-style names pass through for local providers too.
     return value;
   }
 
@@ -144,18 +168,20 @@ class AIRouterService {
     model = this.normalizeModel(provider, model);
     if (!model) return true;
     if (typeof model !== 'string' || !model.trim() || model.length > 200) {
-      throw new Error('AI model must be a non-empty name of at most 200 characters.');
+      throw new ModelSelectionError('MODEL_INVALID', 'AI model must be a non-empty name of at most 200 characters.');
     }
     if (this.isLocalProvider(provider)) {
       const models = await localBridge.getModels(provider);
       if (!models.includes(model)) {
-        throw new Error(`Model "${model}" is not currently available from ${provider}. Refresh the model list and choose a connected model.`);
+        throw new ModelSelectionError(
+          'LOCAL_MODEL_UNAVAILABLE',
+          `${provider === 'ollama' ? 'Ollama' : 'LM Studio'} is connected but "${model}" is not loaded. Load it in ${provider === 'ollama' ? 'Ollama' : 'LM Studio'} or choose another model.`
+        );
       }
       return true;
     }
-    const configuredModel = this.providers[provider]?.model;
-    if (configuredModel !== model) {
-      throw new Error(`Model "${model}" is not configured for ${provider}.`);
+    if (!this.cloudModelCatalog().has(model)) {
+      throw new ModelSelectionError('MODEL_NOT_OFFERED', `"${model}" is not offered on this server. Choose a model from the list.`);
     }
     return true;
   }
@@ -276,3 +302,4 @@ class AIRouterService {
 }
 
 module.exports = new AIRouterService();
+module.exports.ModelSelectionError = ModelSelectionError;

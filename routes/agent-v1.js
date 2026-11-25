@@ -211,9 +211,11 @@ router.post('/delegate', agentDelegateLimiter, authenticateToken, enforceConcurr
       await aiRouterService.validateModel(provider, effectiveModel);
     } catch (error) {
       console.error('[agent] provider or model validation failed:', error.message);
-      return res.status(503).json({
+      const coded = error instanceof aiRouterService.ModelSelectionError;
+      return res.status(coded ? 400 : 503).json({
         success: false,
-        message: 'The selected provider or model is not available. Choose another model and try again.',
+        code: coded ? error.code : 'PROVIDER_UNAVAILABLE',
+        message: error.message,
       });
     }
 

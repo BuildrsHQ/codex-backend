@@ -119,6 +119,11 @@ jest.mock('../utils/aiRouterService', () => ({
   isLocalProvider: jest.fn(() => false),
 }));
 jest.mock('../utils/githubService', () => ({}));
+// Workspace scoping is under test here, not billing: every caller is a paid plan.
+jest.mock('../utils/aiAccess', () => ({
+  userCanUseCloud: jest.fn().mockResolvedValue(true),
+  UPGRADE_MESSAGE: 'Cloud AI models are included in Pro.',
+}));
 jest.mock('../utils/teamMemoryService', () => ({ getConventionsPrompt: jest.fn() }));
 jest.mock('../utils/aiContextEngine', () => ({ buildCrossToolContext: jest.fn() }));
 jest.mock('../utils/agentContextService', () => ({ buildBundle: jest.fn().mockResolvedValue(null) }));

@@ -533,6 +533,9 @@ export default function AiPair() {
   const [selectedExecution, setSelectedExecution] = useState(null);
   const [loadingAgentSessions, setLoadingAgentSessions] = useState(false);
   const [aiProviders, setAiProviders] = useState([]);
+  // Cloud models are included in Pro (and a live trial). Free users see them
+  // locked and can use local models (BYOM).
+  const [cloudAllowed, setCloudAllowed] = useState(true);
   const [selectedAiModel, setSelectedAiModel] = useState(null);
   const selectedModelIsLocal = ['ollama', 'lm-studio'].includes(selectedAiModel?.provider);
   const effectiveAiLimit = selectedModelIsLocal ? Infinity : aiLimit;
@@ -712,6 +715,8 @@ export default function AiPair() {
       ]);
       if (!data.success) throw new Error(data.message || 'Could not load AI models');
       setAiProviders(data.providers || []);
+      const canUseCloud = data.cloudAllowed !== false;
+      setCloudAllowed(canUseCloud);
       const saved = selectedAiModel || (() => {
         try {
           return JSON.parse(localStorage.getItem(AI_MODEL_PREFERENCE_KEY) || 'null');
@@ -720,18 +725,19 @@ export default function AiPair() {
         }
       })();
       const savedIsValid = Boolean(saved?.provider && saved?.model && saved.model !== saved.provider);
+      const usable = (provider) => provider.type !== 'cloud' || canUseCloud;
       const available = savedIsValid && (data.providers || []).some((provider) =>
-        provider.key === saved?.provider &&
+        provider.key === saved?.provider && usable(provider) &&
         (provider.type === 'cloud'
           ? (provider.models || [provider.model]).includes(saved?.model)
           : provider.models?.includes(saved?.model))
       );
-      const defaultProvider = (data.providers || []).find((provider) => provider.key === data.defaultProvider);
-      const defaultModel = defaultProvider?.type === 'cloud'
-        ? defaultProvider.model
-        : defaultProvider?.models?.[0];
-      setDraftAiModel(available ? saved : defaultProvider && defaultModel
-        ? { provider: defaultProvider.key, model: defaultModel }
+      const defaultProvider = (data.providers || []).find((provider) => provider.key === data.defaultProvider && usable(provider));
+      const fallbackLocal = (data.providers || []).find((provider) => provider.type === 'local' && provider.models?.length);
+      const chosen = defaultProvider || fallbackLocal;
+      const chosenModel = chosen?.type === 'cloud' ? chosen.model : chosen?.models?.[0];
+      setDraftAiModel(available ? saved : chosen && chosenModel
+        ? { provider: chosen.key, model: chosenModel }
         : null);
     } catch (err) {
       setError(err.message || 'Could not load AI models');
@@ -1024,13 +1030,24 @@ export default function AiPair() {
                           provider.type === 'cloud'
                             ? provider.models || [provider.model]
                             : provider.models || [];
+                        const locked = provider.type === 'cloud' && !cloudAllowed;
                         return models.map((model) => (
-                          <option key={`${provider.key}:${model}`} value={JSON.stringify({ provider: provider.key, model })}>
-                            {provider.name} · {model}
+                          <option
+                            key={`${provider.key}:${model}`}
+                            value={JSON.stringify({ provider: provider.key, model })}
+                            disabled={locked}
+                          >
+                            {provider.name} · {model}{locked ? ' (Pro)' : ''}
                           </option>
                         ));
                       })}
                     </select>
+                    {!cloudAllowed && (
+                      <p>
+                        Cloud models are included in Pro. Upgrade to Pro to use them, or connect Ollama or LM Studio
+                        and choose a local model (BYOM).
+                      </p>
+                    )}
                     <p>Local BYOM options are listed only when Ollama or LM Studio is connected and has a model loaded.</p>
                   </>
                 ) : (

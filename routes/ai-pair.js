@@ -13,6 +13,7 @@ const CodeChange = require('../models/CodeChange');
 const AgentExecution = require('../models/AgentExecution');
 const Subscription = require('../models/Subscription');
 const CreditPoolService = require('../utils/creditPoolService');
+const { userCanUseCloud, UPGRADE_MESSAGE } = require('../utils/aiAccess');
 const { createDiffPatch } = require('diff');
 const permissionMatrix = require('../middleware/permissionMatrix');
 const { authenticateToken } = require('../middleware/auth');
@@ -96,11 +97,11 @@ router.get('/providers', authenticateToken, async (req, res, next) => {
         setTimeout(() => reject(new Error('providers timeout')), 8000)
     );
     try {
-        const { providers, defaultProvider } = await Promise.race([
-            collectAiProviders(),
-            timeout
+        const [{ providers, defaultProvider }, cloudAllowed] = await Promise.all([
+            Promise.race([collectAiProviders(), timeout]),
+            userCanUseCloud(req.userId),
         ]);
-        res.json({ success: true, providers, defaultProvider });
+        res.json({ success: true, providers, defaultProvider, cloudAllowed });
     } catch (error) {
         // Return whatever we have rather than hanging forever
         res.json({ success: true, providers: [], defaultProvider: null });
@@ -816,16 +817,33 @@ router.post('/chat', authenticateToken, aiChatLimiter, checkAILimits, async (req
         let selectedRouting = null;
         let effectiveModel = model || null;
         try {
-            if (provider || model) {
-                selectedRouting = aiRouterService.resolveRequestProvider(provider);
+            if (provider || model) selectedRouting = aiRouterService.resolveRequestProvider(provider);
+        } catch (error) {
+            console.warn('[ai-pair] provider resolution failed:', error.message);
+            return res.status(400).json({ success: false, message: error.message });
+        }
+
+        // Cloud models need a paid plan. This uses the provider the request
+        // will really use, including the default when none was chosen.
+        const usesLocalModel = selectedRouting
+            ? Boolean(selectedRouting.localPrivacyMode || aiRouterService.isLocalProvider(selectedRouting.provider))
+            : Boolean(aiRouterService.localPrivacyMode);
+        if (!usesLocalModel && !(await userCanUseCloud(req.userId))) {
+            return res.status(403).json({ success: false, code: 'UPGRADE_REQUIRED', message: UPGRADE_MESSAGE });
+        }
+
+        try {
+            if (selectedRouting) {
                 effectiveModel = aiRouterService.normalizeModel(selectedRouting.provider, model);
                 await aiRouterService.validateModel(selectedRouting.provider, effectiveModel);
             }
         } catch (error) {
-            console.warn('[ai-pair] provider or model validation failed:', error.message);
+            const coded = error instanceof aiRouterService.ModelSelectionError;
+            console.warn('[ai-pair] model validation failed:', error.message);
             return res.status(400).json({
                 success: false,
-                message: 'The selected provider or model is not available. Choose another model and try again.'
+                code: coded ? error.code : 'MODEL_INVALID',
+                message: error.message
             });
         }
 
