@@ -379,6 +379,13 @@ export default function DeploymentPage() {
     setDeploying(true);
     setWizardError(null);
     try {
+      // Fetch project files from the backend
+      const projectFiles = await projectApi.listProjectFiles(selectedProject._id || selectedProject.id);
+      const projectFileArray = Array.isArray(projectFiles.files) ? projectFiles.files : (Array.isArray(projectFiles) ? projectFiles : []);
+      if (!projectFileArray.length) {
+        setWizardError('Project has no files to deploy. Please add files to your project first.');
+        return;
+      }
       const cleanEnv = envVars
         .map((e) => ({ key: String(e.key || '').trim(), value: e.value || '', secret: Boolean(e.secret) }))
         .filter((e) => e.key);
@@ -396,6 +403,7 @@ export default function DeploymentPage() {
           rootDirectory: rootDir,
           outputDirectory: outputDir,
           env: cleanEnv.length ? cleanEnv : undefined,
+          files: projectFileArray,
         }),
       });
       if (data?.deployment) {
