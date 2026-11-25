@@ -225,10 +225,14 @@ router.get('/my-invitations', authenticateToken, async (req, res) => {
             .populate('company', 'name description logo')
             .populate('invitedBy', 'fullName email profilePicture')
             .sort({ createdAt: -1 });
+
+        // A population that comes back empty means the inviter or the workspace
+        // was deleted: those invitations are not offered.
+        const live = invitations.filter(inv => inv.invitedBy && inv.company);
         
         res.json({
             success: true,
-            invitations
+            invitations: live
         });
     } catch (error) {
         return sendInternalError(req, res, error);

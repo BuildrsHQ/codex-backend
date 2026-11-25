@@ -40,6 +40,16 @@ beforeEach(() => {
 });
 
 describe('acceptInvitation', () => {
+  test('refuses an invitation whose inviter account was deleted', async () => {
+    Invitation.findOne.mockResolvedValue({ ...invitation(), invitedBy: 'deleted-user' });
+    User.findById.mockImplementation(async (id) => (
+      id === 'deleted-user' ? null : { _id: 'user-id', email: 'person@example.com' }
+    ));
+    const result = await acceptInvitation('invite-token', 'user-id');
+    expect(result).toMatchObject({ success: false, status: 404 });
+    expect(Invitation.findOneAndUpdate).not.toHaveBeenCalled();
+  });
+
   test('atomically claims a pending invitation and adds membership once', async () => {
     const result = await acceptInvitation('invite-token', 'user-id');
 

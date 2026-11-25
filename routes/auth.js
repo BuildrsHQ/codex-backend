@@ -809,20 +809,12 @@ router.post('/logout-all', authenticateToken, async (req, res) => {
  *       404:
  *         description: User not found
  */
-// Delete account — removes the user and everything owned by the account.
-// Integration data (Integration connections + IntegrationData synced content such as
-// GitHub repos) is explicitly preserved.
+// Delete account: removes the user and every record linked to them, by id or
+// email (utils/accountPurge.js). Deployments are stopped, git storage removed,
+// the GitHub grant revoked and Stripe subscriptions cancelled first; if one of
+// those fails nothing is deleted and the request can be retried.
 router.delete('/delete-account', authenticateToken, async (req, res) => {
     try {
-        const user = await User.findById(req.userId);
-
-        if (!user) {
-            return res.status(404).json({
-                success: false,
-                message: 'User not found'
-            });
-        }
-
         if (!req.body || req.body.confirm !== 'DELETE') {
             return res.status(400).json({
                 success: false,
@@ -830,181 +822,32 @@ router.delete('/delete-account', authenticateToken, async (req, res) => {
             });
         }
 
-        const userId = user._id;
-        const deleted = {};
-        const count = (name, n) => {
-            if (typeof n === 'number' && n > 0) deleted[name] = n;
-        };
-        const track = (name, result) => {
-            if (!result) return;
-            if (typeof result === 'number') return count(name, result);
-            count(name, result.deletedCount ?? result.modifiedCount ?? 0);
-        };
-        const withRetry = async (fn) => {
-            let lastError;
-            for (let attempt = 0; attempt < 3; attempt += 1) {
-                try {
-                    return await fn();
-                } catch (err) {
-                    lastError = err;
-                    if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 25 * 2 ** attempt));
-                }
-            }
-            throw lastError;
-        };
-        const safely = async (label, fn) => {
-            try {
-                return await withRetry(fn);
-            } catch (err) {
-                console.error(`Delete account — ${label} failed:`, err.message);
-                return null;
-            }
-        };
-
-        // Profile photos: current object plus any orphaned objects for this
-        // user (R2 prefixes by user id; local legacy URLs are handled too).
-        try {
-            if (user.profilePicture) await deleteProfilePicture(user.profilePicture);
-            await deleteProfilePicturesForUser(userId);
-        } catch (err) {
-            console.error('Delete account — photo removal failed:', err.message);
+        const user = await User.findById(req.userId);
+        if (!user) {
+            return res.status(404).json({
+                success: false,
+                message: 'User not found'
+            });
         }
 
-        // Every account-owned collection (models with a userId field).
-        // Integration and IntegrationData are intentionally NOT in this list.
-        const ownedModels = {
-            AIPairSession: require('../models/AIPairSession'),
-            AgentExecution: require('../models/AgentExecution'),
-            BillingSchedule: require('../models/BillingSchedule'),
-            ChatMessage: require('../models/ChatMessage'),
-            CodeChange: require('../models/CodeChange'),
-            CollaborationSession: require('../models/CollaborationSession'),
-            Deployment: require('../models/Deployment'),
-            DesignToken: require('../models/DesignToken'),
-            LocalProject: require('../models/LocalProject'),
-            LocalTask: require('../models/LocalTask'),
-            Notification: require('../models/Notification'),
-            Subscription: require('../models/Subscription'),
-            SupportTicket: require('../models/SupportTicket'),
-            TerminalLog: require('../models/TerminalLog'),
-            TicketAnalysis: require('../models/TicketAnalysis')
-        };
-        const ownedResults = await Promise.allSettled(
-            Object.entries(ownedModels).map(async ([name, model]) => {
-                const r = await withRetry(() => model.deleteMany({ userId }));
-                return [name, r.deletedCount];
-            })
-        );
-        ownedResults.forEach((r) => {
-            if (r.status === 'fulfilled') track(r.value[0], r.value[1]);
-            else console.error('Delete account — owned collection failed:', r.reason?.message);
-        });
+        // Tokens for this account stop working on every instance right away,
+        // not when the liveness cache expires.
+        await invalidateLivenessEverywhere(user._id);
 
-        // Records linked by email or other user fields
-        const linkedOps = [
-            ['OTP', () => require('../models/OTP').deleteMany({ email: user.email })],
-            ['AuthLockout', () => require('../models/AuthLockout').deleteMany({ key: user.email.toLowerCase() })],
-            ['AuditLog', () => require('../models/AuditLog').deleteMany({ $or: [{ actor: userId }, { email: user.email }] })],
-            ['CodeFile', () => require('../models/CodeFile').deleteMany({ createdBy: userId })],
-            ['Standup', () => require('../models/Standup').deleteMany({ user: userId })],
-            ['TeamActivity', () => require('../models/TeamActivity').deleteMany({ user: userId })],
-            ['Message', () => require('../models/Message').deleteMany({ sender: userId })],
-            ['DebugHandoff', () => require('../models/DebugHandoff').deleteMany({ createdBy: userId })],
-            ['PersistentDebugRoom', () => require('../models/PersistentDebugRoom').deleteMany({ $or: [{ host: userId }, { createdBy: userId }, { 'participants.userId': userId }] })],
-            ['EphemeralSandbox', () => require('../models/EphemeralSandbox').deleteMany({ createdBy: userId })],
-            ['DesignSyncSession', () => require('../models/DesignSyncSession').deleteMany({ createdBy: userId })]
-        ];
-        await Promise.allSettled(
-            linkedOps.map(async ([name, fn]) => {
-                const r = await safely(name, fn);
-                if (r) track(name, r.deletedCount);
-            })
-        );
-
-        // File uploads: DB records plus files on disk
-        await safely('FileUpload', async () => {
-            const uploads = await require('../models/FileUpload').find({ uploadedBy: userId }).select('url');
-            for (const upload of uploads) {
-                if (upload.url && upload.url.startsWith('/uploads/')) {
-                    try {
-                        const filePath = path.join(__dirname, '..', upload.url.split('?')[0]);
-                        if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
-                    } catch (err) {
-                        console.error('Delete account — upload removal failed:', err.message);
-                    }
-                }
-            }
-            track('FileUpload', await require('../models/FileUpload').deleteMany({ uploadedBy: userId }));
-        });
-
-        // Shared team data: remove the user's references, keep the team resources
-        await safely('TeamTask.unassign', async () => {
-            track('TeamTask.unassigned', await require('../models/TeamTask').updateMany({ assignedTo: userId }, { $unset: { assignedTo: '' } }));
-        });
-        // Pull both member shapes (bare ObjectIds pre-backfill, { user }
-        // subdocs after): a plain $pull only matches bare ids, never subdocs.
-        const pullMemberBothShapes = {
-            $set: { members: { $filter: {
-                input: '$members',
-                cond: { $and: [
-                    { $ne: ['$$this', userId] },
-                    { $ne: ['$$this.user', userId] },
-                ] },
-            } } },
-        };
-        await safely('Channel.members', () => require('../models/Channel').updateMany(
-            { $or: [{ members: userId }, { 'members.user': userId }] },
-            [pullMemberBothShapes]
-        ));
-        await safely('TeamProject.members', () => require('../models/TeamProject').updateMany(
-            { $or: [{ members: userId }, { 'members.user': userId }] },
-            [pullMemberBothShapes]
-        ));
-        await safely('TeamProject.owner', async () => {
-            const ownedProjects = await require('../models/TeamProject').find({ owner: userId });
-            const { memberUserId } = require('../utils/members');
-            for (const project of ownedProjects) {
-                if (project.members && project.members.length > 0) {
-                    project.owner = memberUserId(project.members[0]);
-                    await project.save();
-                }
-            }
-        });
-        await safely('Company.members', () => require('../models/Company').updateMany({ 'members.user': userId }, { $pull: { members: { user: userId } } }));
-        await safely('Company.owner', async () => {
-            const ownedCompanies = await require('../models/Company').find({ owner: userId });
-            for (const company of ownedCompanies) {
-                if (company.members.length > 0) {
-                    company.owner = company.members[0].user;
-                    company.members[0].role = 'owner';
-                } else {
-                    company.isActive = false;
-                }
-                await company.save();
-            }
-        });
-
-        // Integration data is preserved on purpose:
-        // Integration (OAuth connections) and IntegrationData (synced GitHub repos, etc.)
-        const keptIntegrations = await safely('Integration.count', async () => {
-            const Integration = require('../models/Integration');
-            const IntegrationData = require('../models/IntegrationData');
-            const n = await Integration.countDocuments({ userId });
-            const d = await IntegrationData.countDocuments({ userId });
-            return n + d;
-        });
-
-        // Finally remove the user record itself
-        await User.findByIdAndDelete(userId);
+        const { deleteAccountData } = require('../utils/accountPurge');
+        const result = await deleteAccountData(user);
 
         res.json({
             success: true,
-            message: 'Account deleted successfully',
-            deleted,
-            kept: { integrationRecords: keptIntegrations || 0, note: 'Integration connections and synced data (GitHub repos, etc.) were kept' }
+            message: 'Account deleted permanently',
+            deleted: result.deleted,
+            warnings: result.warnings
         });
 
     } catch (error) {
+        if (error && error.name === 'AccountPurgeError') {
+            return res.status(error.status || 503).json({ success: false, message: error.message });
+        }
         console.error('Delete account error:', error);
         return sendInternalError(req, res, error, { message: 'Error deleting account' });
     }

@@ -11,6 +11,11 @@ const os = require('os');
 const { assertValidWorkspaceId, assertValidRepoUrl } = require('./sanitize');
 
 const BRANCH_RE = /^[A-Za-z0-9._\/-]{1,128}$/;
+// On-disk roots for every repository and agent worktree this service creates.
+// Account deletion removes data under these roots, so they must stay the only
+// place these paths are built.
+const GIT_STORAGE_ROOT = path.join(os.tmpdir(), 'codex-git');
+const WORKTREE_STORAGE_ROOT = path.join(os.tmpdir(), 'codex-git-worktrees');
 function assertSafeBranch(v, name='branch') { if (typeof v !== 'string' || !BRANCH_RE.test(v) || v.startsWith('-') || v.includes('..') || v.includes('@{') || v.includes(':')) throw new Error(`Invalid ${name}`); }
 function assertSafeCommit(v) { if (typeof v !== 'string' || !/^[0-9a-f]{4,40}$/i.test(v)) throw new Error('Invalid commit'); }
 function assertSafeRemote(v) { if (typeof v !== 'string' || !/^\w[\w.-]{0,63}$/.test(v)) throw new Error('Invalid remote'); }
@@ -48,14 +53,13 @@ class GitService {
 
   repositoryPath(workspaceId, projectId = null) {
     return projectId
-      ? path.join(os.tmpdir(), 'codex-git', String(workspaceId), 'projects', String(projectId))
-      : path.join(os.tmpdir(), 'codex-git', String(workspaceId));
+      ? path.join(GIT_STORAGE_ROOT, String(workspaceId), 'projects', String(projectId))
+      : path.join(GIT_STORAGE_ROOT, String(workspaceId));
   }
 
   agentWorktreePath(workspaceId, projectId, executionId) {
     return path.join(
-      os.tmpdir(),
-      'codex-git-worktrees',
+      WORKTREE_STORAGE_ROOT,
       String(workspaceId),
       String(projectId || 'workspace'),
       String(executionId)
@@ -959,5 +963,7 @@ class GitService {
 
 // Singleton instance
 const gitService = new GitService();
+
+gitService.storageRoots = { repositories: GIT_STORAGE_ROOT, worktrees: WORKTREE_STORAGE_ROOT };
 
 module.exports = gitService;

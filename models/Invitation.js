@@ -73,7 +73,7 @@ invitationSchema.index({ status: 1 });
 // accepted/declined history is untouched.
 invitationSchema.index(
     { email: 1, company: 1 },
-    { unique: true, partialFilterExpression: { status: { $eq: 'pending' } } }
+    { unique: true, name: 'pending_email_company_unique', partialFilterExpression: { status: { $eq: 'pending' } } }
 );
 // TTL: rows die when expiresAt (default +7d) passes. Membership itself
 // lives on Company.members, so reaping old invitations loses no access.

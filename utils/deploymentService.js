@@ -2109,6 +2109,27 @@ function assertSafeRelPath(relPath) {
   }
 }
 
+// Removes every container, image and build directory for a deployment. Unlike
+// stopDeployment this throws when the server cannot be reached: callers that
+// delete the database record (account deletion) must not do so while a live
+// container is still serving traffic.
+async function teardownDeployment(subdomain) {
+  const sanitized = sanitizeSubdomain(subdomain);
+  if (!sanitized) return;
+  const names = (await sshExec(`docker ps -a --format '{{.Names}}'`)).split('\n').map(n => n.trim());
+  const re = new RegExp(`^deploy-${escapeRegExp(sanitized)}(?:\\.(?:r\\d+|next-\\d+(?:\\.r\\d+)?|old-\\d+|hook-\\d+))?$`);
+  const matches = names.filter(n => re.test(n));
+  if (matches.length) await sshExec(`docker rm -f ${matches.map(shq).join(' ')} >/dev/null 2>&1 || true`);
+  for (const repo of new Set([`deploy-${sanitized}`, imageRepo(sanitized)])) {
+    const ids = (await sshExec(`docker images -q ${shq(repo)} 2>/dev/null || true`).catch(() => '')).trim();
+    if (ids) await sshExec(`docker rmi -f ${ids.split(/\s+/).map(shq).join(' ')} >/dev/null 2>&1 || true`).catch(() => {});
+  }
+  const base = await findWritableBase();
+  await sshExec(`rm -rf ${shq(`${base}/${sanitized}`)}`);
+  const homeDir = await getHomeDir();
+  await sshExec(`rm -rf ${shq(`${homeDir}/${DEPLOY_SUBDIR}/${sanitized}`)}`);
+}
+
 async function stopDeployment(subdomain) {
   const sanitized = sanitizeSubdomain(subdomain);
   try {
@@ -2181,6 +2202,7 @@ module.exports = {
   sampleReplicaCpu,
   verifyCustomDomains,
   stopDeployment,
+  teardownDeployment,
   cleanupOldImages,
   isSubdomainTaken,
   createTarballSync,

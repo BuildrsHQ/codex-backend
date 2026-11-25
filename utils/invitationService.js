@@ -21,6 +21,14 @@ async function ensureCompanyMembership(invitation, userId) {
   return { company: existingCompany, alreadyMember };
 }
 
+// False when the inviter account no longer exists. A missing workspace is
+// already reported by ensureCompanyMembership.
+async function isInvitationLive(invitation) {
+  if (!invitation.invitedBy) return true;
+  const inviter = await User.findById(invitation.invitedBy);
+  return Boolean(inviter);
+}
+
 async function acceptInvitation(token, userId) {
   const [invitation, user] = await Promise.all([
     Invitation.findOne({ token }),
@@ -31,6 +39,11 @@ async function acceptInvitation(token, userId) {
 
   if (String(user.email || '').toLowerCase() !== String(invitation.email || '').toLowerCase()) {
     return { success: false, status: 403, message: 'This invitation is for a different email' };
+  }
+  // Invitations sent by an account that was deleted (or to a workspace that
+  // no longer exists) must not be usable by anyone who later signs up.
+  if (!(await isInvitationLive(invitation))) {
+    return { success: false, status: 404, message: 'Invitation not found' };
   }
 
   const now = new Date();

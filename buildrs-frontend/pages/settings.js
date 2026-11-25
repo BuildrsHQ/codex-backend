@@ -122,6 +122,9 @@ export default function Settings() {
           toast.success('Demo mode — no account changes were made');
           return;
         }
+        if (Array.isArray(data.warnings) && data.warnings.length) {
+          window.alert(`Your account was deleted. Action needed:\n\n${data.warnings.join('\n\n')}`);
+        }
         clearAuth();
         router.replace('/sign_in');
       } else {
@@ -723,9 +726,10 @@ export default function Settings() {
 
                     <div className="set-danger-body">
                       <p className="set-danger-copy">
-                        Permanently deletes your profile, projects, files, AI sessions, messages, deployments
-                        and usage data. Your integration connections (GitHub, Figma, Slack, Notion, Discord)
-                        and synced data such as GitHub repos are kept. This cannot be undone.
+                        Permanently deletes everything linked to your account: your profile, projects, files,
+                        AI sessions and agent branches, messages, deployments, integration connections and
+                        their access tokens, pending invitations and usage data. Running deployments are
+                        stopped. Workspaces you share with others pass to a remaining member. This cannot be undone.
                       </p>
                       <label className="set-field">
                         <span className="set-label">Type DELETE to confirm</span>
