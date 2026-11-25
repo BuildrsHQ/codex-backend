@@ -29,6 +29,72 @@ function validateBootConfig({ includeJwtSecret = true } = {}) {
         );
     }
 
+    const isProd = process.env.NODE_ENV === 'production';
+
+    // --- Hosting contract (P0-2) ---
+    // Production must not derive the secret-encryption key from JWT_SECRET:
+    // rotating the auth secret would make stored integration/BYOM secrets
+    // permanently undecryptable.
+    if (isProd && !sek) {
+        fatals.push('SECRET_ENCRYPTION_KEY must be set in production (64 hex characters).');
+    }
+    if (isProd && !process.env.REDIS_URL) {
+        fatals.push('REDIS_URL must be set in production (sessions, rate limits, socket fan-out).');
+    }
+    if (isProd) {
+        const r2Required = ['R2_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_BUCKET', 'R2_PUBLIC_URL'];
+        const r2Missing = r2Required.filter((key) => !process.env[key]);
+        if (r2Missing.length) {
+            fatals.push(`Cloudflare R2 must be configured in production; missing: ${r2Missing.join(', ')}.`);
+        }
+        if (!process.env.SENTRY_DSN) {
+            warnings.push('SENTRY_DSN is not set — production error tracking is disabled.');
+        }
+        if (!process.env.OTP_PEPPER) {
+            warnings.push('OTP_PEPPER is not set — OTP hashing falls back to JWT_SECRET.');
+        }
+        if (!process.env.STUN_URL) {
+            warnings.push('STUN_URL is not set — using the public default STUN server.');
+        }
+    }
+
+    // Feature flags are strict booleans; a typo must not silently enable a
+    // dangerous surface.
+    const parseBool = (name) => {
+        const raw = process.env[name];
+        if (raw === undefined || raw === '') return null;
+        const value = String(raw).toLowerCase();
+        if (!['true', 'false', '1', '0'].includes(value)) {
+            fatals.push(`${name} must be true or false.`);
+            return null;
+        }
+        return value === 'true' || value === '1';
+    };
+    const deploymentsEnabled = parseBool('FEATURE_DEPLOYMENTS');
+    const previewsEnabled = parseBool('FEATURE_SANDBOX_PREVIEWS');
+    if (deploymentsEnabled === true && !process.env.DEPLOY_SSH_HOST && !process.env.RUNNER_URL) {
+        fatals.push('FEATURE_DEPLOYMENTS=true requires DEPLOY_SSH_HOST or RUNNER_URL.');
+    }
+    if (previewsEnabled === true && !process.env.SANDBOX_PUBLIC_URL) {
+        warnings.push('FEATURE_SANDBOX_PREVIEWS=true but SANDBOX_PUBLIC_URL is not set.');
+    }
+
+    // Mongo / execution knobs.
+    const pool = process.env.MONGODB_MAX_POOL_SIZE;
+    if (pool && (!/^\d+$/.test(pool) || Number(pool) < 1 || Number(pool) > 200)) {
+        fatals.push('MONGODB_MAX_POOL_SIZE must be an integer between 1 and 200.');
+    }
+    const tlsRaw = String(process.env.MONGODB_TLS || '').toLowerCase();
+    if (tlsRaw && !['true', 'false', '1', '0'].includes(tlsRaw)) {
+        fatals.push('MONGODB_TLS must be true or false.');
+    }
+    if (isProd && /^mongodb:\/\//i.test(process.env.MONGODB_URI || '') && !['true', '1'].includes(tlsRaw)) {
+        warnings.push('MONGODB_URI is a plain mongodb:// URI and MONGODB_TLS is not true — Atlas requires TLS.');
+    }
+    if (process.env.IDE_EXEC_STRATEGY && !['vps', 'docker', 'host'].includes(process.env.IDE_EXEC_STRATEGY)) {
+        warnings.push('IDE_EXEC_STRATEGY should be one of vps|docker|host.');
+    }
+
     if (process.env.TURN_STATIC_SECRET && !process.env.TURN_URL) {
         warnings.push('TURN_STATIC_SECRET is set but TURN_URL is not — no TURN credentials will be issued.');
     }
