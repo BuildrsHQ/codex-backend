@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   X, CheckCircle2, Circle, Loader2, XCircle, ExternalLink,
-  AlertTriangle, ServerCrash, RefreshCw,
+  AlertTriangle, ServerCrash, RefreshCw, RotateCcw,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import useDeploymentRealtime, { applyDeploymentPatch } from '../lib/useDeploymentRealtime';
@@ -94,6 +94,8 @@ export function DeploymentLogsModal({ deploymentId, onClose, onUpdate }) {
   const [autoScroll, setAutoScroll] = useState(true);
   const logRef = useRef(null);
   const statusRef = useRef(null);
+  const [rollingBack, setRollingBack] = useState(false);
+  const [actionError, setActionError] = useState(null);
   const onUpdateRef = useRef(onUpdate);
   onUpdateRef.current = onUpdate;
 
@@ -122,7 +124,8 @@ export function DeploymentLogsModal({ deploymentId, onClose, onUpdate }) {
   }, [deploymentId]);
 
   // Poll while the deploy is in flight; stop once it reaches a terminal state
-  // or after repeated fetch failures (e.g. deleted deployment).
+  // or after repeated fetch failures (e.g. deleted deployment). Restarts when
+  // the status changes, so a rollback started here is followed to the end.
   useEffect(() => {
     let cancelled = false;
     let timer = null;
@@ -135,7 +138,7 @@ export function DeploymentLogsModal({ deploymentId, onClose, onUpdate }) {
     };
     tick();
     return () => { cancelled = true; if (timer) clearTimeout(timer); };
-  }, [fetchDetail]);
+  }, [fetchDetail, deployment?.status]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Live stream: status, steps and log chunks arrive immediately; polling
   // above is only the fallback.
@@ -159,9 +162,36 @@ export function DeploymentLogsModal({ deploymentId, onClose, onUpdate }) {
     setAutoScroll(nearBottom);
   };
 
+  async function rollback() {
+    const target = [...(deployment?.releases || [])].reverse().find((r) => r.imageTag !== deployment?.currentImage);
+    if (!target) return;
+    if (!window.confirm(`Roll ${deployment.subdomain}.buildrshq.dev back to the previous release? The current version keeps serving until the rollback is healthy.`)) return;
+    setRollingBack(true);
+    setActionError(null);
+    try {
+      const data = await apiFetch(`/api/deployments/${deploymentId}/rollback`, {
+        method: 'POST',
+        noCache: true,
+        body: JSON.stringify({ imageTag: target.imageTag }),
+      });
+      if (data?.deployment) {
+        setDeployment((prev) => (prev ? { ...prev, status: 'deploying', steps: data.deployment.steps || prev.steps } : prev));
+        statusRef.current = 'deploying';
+      }
+    } catch (err) {
+      setActionError(err?.data?.error || err?.message || 'Rollback failed');
+    } finally {
+      setRollingBack(false);
+    }
+  }
+
   if (!deploymentId) return null;
 
   const status = deployment?.status || 'pending';
+  const previousRelease = [...(deployment?.releases || [])]
+    .reverse()
+    .find((r) => r.imageTag !== deployment?.currentImage);
+  const canRollback = status === 'success' && Boolean(previousRelease);
   const isOpen = deployment?.status === 'success' && deployment?.deployedUrl;
   const isFailed = status === 'failed';
   const inFlight = !TERMINAL.includes(status);
@@ -201,6 +231,17 @@ export function DeploymentLogsModal({ deploymentId, onClose, onUpdate }) {
               {inFlight && runningStep ? ` · ${runningStep.name} running…` : ''}
             </div>
           </div>
+          {canRollback && (
+            <button
+              type="button"
+              className="btn-workspace btn-secondary"
+              disabled={rollingBack}
+              onClick={rollback}
+              title={`Return to the release from ${new Date(previousRelease.createdAt).toLocaleString()}`}
+            >
+              <RotateCcw className="w-3.5 h-3.5" /> {rollingBack ? 'Rolling back…' : 'Roll back'}
+            </button>
+          )}
           {isOpen && (
             <a href={deployment.deployedUrl} target="_blank" rel="noreferrer" className="btn-workspace btn-secondary" style={{ textDecoration: 'none' }}>
               <ExternalLink className="w-3.5 h-3.5" /> Open app
@@ -242,6 +283,12 @@ export function DeploymentLogsModal({ deploymentId, onClose, onUpdate }) {
                 </details>
               )}
             </div>
+          </div>
+        )}
+
+        {actionError && (
+          <div style={{ padding: '0.5rem 1.1rem', fontSize: '0.72rem', color: '#e09292', borderBottom: '1px solid var(--figma-border-strong)' }}>
+            {actionError}
           </div>
         )}
 

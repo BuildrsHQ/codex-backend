@@ -23,6 +23,7 @@ import { io } from 'socket.io-client';
 import useToastStore from '../store/toastStore';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import DeploymentLogsModal from '../components/DeploymentLogsModal';
+import DeployAdvancedSettings, { DEPLOY_ADVANCED_DEFAULTS, deployAdvancedPayload } from '../components/DeployAdvancedSettings';
 import useDeploymentRealtime from '../lib/useDeploymentRealtime';
 import { useCurrentCompany } from '../hooks/useCurrentCompany';
 import { normalizeTier, tierDisplayLabel, tierDisplayDetail } from '../lib/tier';
@@ -751,6 +752,7 @@ export default function Editor() {
   const [termInfo, setTermInfo] = useState(null); // { type: 'pty'|'simulated', sessionId }
   const [showSubdomainInput, setShowSubdomainInput] = useState(false);
   const [deploySubdomain, setDeploySubdomain] = useState('');
+  const [deployAdvanced, setDeployAdvanced] = useState(DEPLOY_ADVANCED_DEFAULTS);
   const [deploying, setDeploying] = useState(false);
   const [logDeployId, setLogDeployId] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -3612,6 +3614,7 @@ export default function Editor() {
           fullName: selectedRepo.fullName || selectedRepo.name,
         } : null,
         files: deploymentFiles,
+        ...deployAdvancedPayload(deployAdvanced),
       };
 
       const data = await apiFetch('/api/deployments', {
@@ -3632,6 +3635,13 @@ export default function Editor() {
     } finally {
       setDeploying(false);
     }
+  }
+
+  // Green when live, red when live but failing its uptime checks.
+  function deployDotColor(d) {
+    if (d.status === 'success') return d.monitor?.status === 'down' ? '#ec1414' : '#28c840';
+    if (d.status === 'failed') return '#ec1414';
+    return '#e5b84a';
   }
 
   async function stopDeployment(deploymentId, subdomain) {
@@ -4673,6 +4683,7 @@ export default function Editor() {
                                 </p>
                               ) : null;
                             })()}
+                            <DeployAdvancedSettings value={deployAdvanced} onChange={setDeployAdvanced} />
                             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                               <input
                                 type="text"
@@ -4707,7 +4718,7 @@ export default function Editor() {
                                 title="View build & runtime logs"
                                 onClick={() => setLogDeployId(d._id)}
                               >
-                                <span className="ed-badge-dot" style={{ background: d.status === 'success' ? '#28c840' : d.status === 'failed' ? '#ec1414' : '#e5b84a' }} />
+                                <span className="ed-badge-dot" style={{ background: deployDotColor(d) }} />
                                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.subdomain ? `${d.subdomain}.buildrshq.dev` : d._id || 'Deployment'}</span>
                               </div>
                             ))}
@@ -5625,7 +5636,9 @@ export default function Editor() {
                                         {secretFiles[0]?.name ? ` (${secretFiles.slice(0, 3).map((f) => f.name).join(', ')})` : ''} — values ship with this deploy.
                                       </p>
                                     ) : null;
-                                  })()}                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                  })()}
+                                  <DeployAdvancedSettings value={deployAdvanced} onChange={setDeployAdvanced} />
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                                     <input type="text" value={deploySubdomain} onChange={(e) => setDeploySubdomain(e.target.value.replace(/[^a-z0-9-]/g, '-').toLowerCase())}
                                       placeholder="my-app" className="ws-input"
                                       style={{ fontFamily: 'var(--figma-font-mono)', background: '#0a0d15', borderColor: 'var(--figma-border-strong)' }}

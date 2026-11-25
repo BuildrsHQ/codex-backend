@@ -21,6 +21,10 @@ import {
   X,
   Info,
   Trash2,
+  RotateCcw,
+  ArrowUpRight,
+  Globe,
+  Gauge,
 } from 'lucide-react';
 
 /* ------------------------------------------------------------------ */
@@ -110,6 +114,32 @@ function initialsFor(d) {
   return String(name).slice(0, 2).toUpperCase() || 'BU';
 }
 
+function releaseTag(tag) {
+  return String(tag || '').split(':').pop().slice(0, 16);
+}
+
+function sourceLabel(source) {
+  return { build: 'Build', rollback: 'Rollback', promotion: 'Promotion', 'domain update': 'Domain update' }[source] || 'Build';
+}
+
+function uptimeMeta(d) {
+  const m = d?.monitor || {};
+  if (m.status === 'up') return { label: m.responseTimeMs ? `Up · ${m.responseTimeMs}ms` : 'Up', cls: 'deploy-status-ready' };
+  if (m.status === 'down') return { label: 'Down', cls: 'deploy-status-failed' };
+  return { label: 'Not checked yet', cls: 'deploy-status-unknown' };
+}
+
+function parseDomains(text) {
+  return [...new Set(String(text || '').split(/[\s,]+/).map((d) => d.trim().toLowerCase().replace(/\.$/, '')).filter(Boolean))];
+}
+
+const STRATEGIES = [
+  ['bluegreen', 'Blue-green', 'Swap traffic once every replica is healthy'],
+  ['canary', 'Canary', 'Observe one replica before the rest roll out'],
+];
+const MEMORY_OPTIONS = [256, 512, 1024, 2048];
+const CPU_OPTIONS = [0.5, 1, 2];
+
 function urlFor(d) {
   return d?.deployedUrl || (d?.subdomain ? `https://${d.subdomain}.buildrshq.dev` : '');
 }
@@ -171,6 +201,19 @@ export default function DeploymentPage() {
   const [envVars, setEnvVars] = useState([]);
   const [deploying, setDeploying] = useState(false);
   const [wizardError, setWizardError] = useState(null);
+  const [strategy, setStrategy] = useState('bluegreen');
+  const [replicaMin, setReplicaMin] = useState(1);
+  const [replicaMax, setReplicaMax] = useState(1);
+  const [memoryMb, setMemoryMb] = useState(512);
+  const [cpus, setCpus] = useState(1);
+  const [preDeploy, setPreDeploy] = useState('');
+  const [postDeploy, setPostDeploy] = useState('');
+  const [domainsText, setDomainsText] = useState('');
+
+  const [actionBusy, setActionBusy] = useState(null);
+  const [domainInput, setDomainInput] = useState('');
+  const [scaleForm, setScaleForm] = useState({ min: 1, max: 1, desired: 1 });
+  const [promoteTarget, setPromoteTarget] = useState('');
 
   const loadDeployments = useCallback(async (options = {}) => {
     try {
@@ -208,10 +251,10 @@ export default function DeploymentPage() {
     return () => clearInterval(id);
   }, [anyInFlight, loadDeployments]);
 
-  const fetchDetail = useCallback(async (id) => {
+  const fetchDetail = useCallback(async (id, options = {}) => {
     if (!id) return null;
     try {
-      const data = await apiFetch(`/api/deployments/${id}`);
+      const data = await apiFetch(`/api/deployments/${id}`, options);
       if (data?.deployment) {
         setDetail((prev) => {
           // Realtime log chunks can be ahead of the debounced DB flush; never
@@ -233,17 +276,28 @@ export default function DeploymentPage() {
   }, []);
 
   useEffect(() => {
-    if (!selectedId) { setDetail(null); return undefined; }
-    let cancelled = false;
-    let timer = null;
-    const tick = async () => {
-      const d = await fetchDetail(selectedId);
-      if (cancelled || !d || TERMINAL.includes(d.status)) return;
-      timer = setTimeout(tick, 2000);
-    };
-    tick();
-    return () => { cancelled = true; if (timer) clearTimeout(timer); };
+    if (!selectedId) { setDetail(null); return; }
+    fetchDetail(selectedId);
   }, [selectedId, fetchDetail]);
+
+  // Poll while the deployment is in flight: builds, and release operations
+  // (rollback, promotion, domain change) that set the status to "deploying".
+  useEffect(() => {
+    if (!selectedId || !detail || TERMINAL.includes(detail.status)) return undefined;
+    const id = setInterval(() => fetchDetail(selectedId, { noCache: true }), 2000);
+    return () => clearInterval(id);
+  }, [selectedId, detail?.status, fetchDetail]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (detail) {
+      setScaleForm({
+        min: detail.scaling?.min ?? 1,
+        max: detail.scaling?.max ?? 1,
+        desired: detail.scaling?.desired ?? 1,
+      });
+      setPromoteTarget('');
+    }
+  }, [detail?._id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Deep-link support: /deploy?deployment=<id>
   useEffect(() => {
@@ -333,6 +387,63 @@ export default function DeploymentPage() {
     setTimeout(() => setCopied(false), 1600);
   };
 
+  // Release operations (rollback, promotion, domains, scaling). The server
+  // answers 202 and works in the background; the detail view follows the
+  // status until it settles.
+  const runDeployAction = async (key, path, body, method = 'POST') => {
+    if (!detail) return null;
+    setActionBusy(key);
+    setError(null);
+    try {
+      const data = await apiFetch(path, { method, noCache: true, body: JSON.stringify(body) });
+      if (data?.deployment && String(data.deployment._id) === String(detail._id)) {
+        setDetail((prev) => (prev ? { ...prev, status: data.deployment.status || 'deploying', steps: data.deployment.steps || prev.steps } : prev));
+      }
+      await Promise.all([fetchDetail(detail._id, { noCache: true }), loadDeployments({ noCache: true })]);
+      return data;
+    } catch (err) {
+      setError(err?.data?.error || err?.data?.message || err?.message || 'Action failed');
+      return null;
+    } finally {
+      setActionBusy(null);
+    }
+  };
+
+  const rollbackTo = (release) => {
+    if (!window.confirm(`Roll ${detail.subdomain}.buildrshq.dev back to release ${releaseTag(release.imageTag)}? The current version keeps serving until the rollback is healthy.`)) return;
+    runDeployAction(`rollback:${release.imageTag}`, `/api/deployments/${detail._id}/rollback`, { imageTag: release.imageTag });
+  };
+
+  const saveScaling = () => runDeployAction('scale', `/api/deployments/${detail._id}/scaling`, {
+    min: Number(scaleForm.min),
+    max: Number(scaleForm.max),
+    desired: Number(scaleForm.desired),
+  }, 'PATCH');
+
+  const saveDomains = async (list) => {
+    const data = await runDeployAction('domains', `/api/deployments/${detail._id}/domains`, { customDomains: list }, 'PATCH');
+    if (data) setDomainInput('');
+  };
+
+  const addDomain = () => {
+    const incoming = parseDomains(domainInput);
+    if (!incoming.length) return;
+    saveDomains([...new Set([...(detail.customDomains || []), ...incoming])]);
+  };
+
+  const removeDomain = (host) => {
+    if (!window.confirm(`Disconnect ${host}? Traffic to it stops on the next swap.`)) return;
+    saveDomains((detail.customDomains || []).filter((d) => d !== host));
+  };
+
+  const promote = () => {
+    const target = deployments.find((d) => String(d._id) === promoteTarget);
+    if (!target) return;
+    if (!window.confirm(`Promote the live release of ${detail.subdomain} to ${target.subdomain}? ${target.subdomain} keeps its own environment variables and domains. Nothing is rebuilt.`)) return;
+    runDeployAction('promote', `/api/deployments/${detail._id}/promote`, { targetId: promoteTarget });
+    setPromoteTarget('');
+  };
+
   const redeploy = async (d) => {
     const pid = projectIdFor(d);
     if (!pid) {
@@ -404,6 +515,11 @@ export default function DeploymentPage() {
           outputDirectory: outputDir,
           env: cleanEnv.length ? cleanEnv : undefined,
           files: projectFileArray,
+          strategy,
+          resources: { memoryMb, cpus },
+          scaling: { min: replicaMin, max: replicaMax, desired: replicaMin },
+          hooks: { preDeploy: preDeploy.trim() || null, postDeploy: postDeploy.trim() || null },
+          customDomains: parseDomains(domainsText),
         }),
       });
       if (data?.deployment) {
@@ -419,6 +535,12 @@ export default function DeploymentPage() {
   };
 
   const detailDuration = detail ? getDuration(detail) : 0;
+  const releases = detail?.releases || [];
+  const customDomains = detail?.customDomains || [];
+  const detailScaling = detail?.scaling || {};
+  const detailResources = detail?.resources || {};
+  const opBusy = Boolean(actionBusy) || (detail ? !TERMINAL.includes(detail.status) : false);
+  const promoteOptions = deployments.filter((d) => String(d._id) !== String(detail?._id));
   const detailSteps = detail?.steps || [];
   const stepsDone = detailSteps.filter((s) => s.status === 'done').length;
   const logText = logTab === 'build' ? (detail?.buildLogs || '') : (detail?.runtimeLogs || '');
@@ -525,6 +647,11 @@ export default function DeploymentPage() {
                                 <span className={`deploy-pill ${meta.cls}`}>
                                   <span className="deploy-pill-dot" />{meta.label}
                                 </span>
+                                {d.status === 'success' && d.monitor?.status === 'down' && (
+                                  <span className="deploy-pill deploy-status-failed deploy-list-row-pill">
+                                    <span className="deploy-pill-dot" />Down
+                                  </span>
+                                )}
                               </div>
                               <div className="deploy-row-branch">
                                 <span className="deploy-row-branch-name">{branchFor(d)}</span>
@@ -635,7 +762,10 @@ export default function DeploymentPage() {
                             <section className="deploy-card">
                               <div className="deploy-card-head-row">
                                 <h2 className="deploy-card-title">Domains</h2>
-                                <span className="deploy-pill deploy-status-ready"><span className="deploy-pill-dot" />SSL Active</span>
+                                <span className="deploy-inline-form" style={{ gap: '0.5rem' }}>
+                                  <span className={`deploy-pill ${uptimeMeta(detail).cls}`}><span className="deploy-pill-dot" />{uptimeMeta(detail).label}</span>
+                                  <span className="deploy-pill deploy-status-ready"><span className="deploy-pill-dot" />SSL Active</span>
+                                </span>
                               </div>
                               {urlFor(detail) ? (
                                 <a className="deploy-domain-link" href={urlFor(detail)} target="_blank" rel="noreferrer">
@@ -644,6 +774,38 @@ export default function DeploymentPage() {
                                   <span className="deploy-domain-note">Primary domain</span>
                                 </a>
                               ) : <p className="deploy-muted">No domain assigned yet.</p>}
+
+                              <div className="deploy-config-section">
+                                <p className="deploy-config-section-title">Custom domains</p>
+                                {customDomains.length > 0 && (
+                                  <div className="deploy-domain-list">
+                                    {customDomains.map((host) => (
+                                      <div key={host} className="deploy-domain-item">
+                                        <span>{host}</span>
+                                        <button
+                                          type="button" className="deploy-icon-btn" aria-label={`Disconnect ${host}`}
+                                          disabled={opBusy} onClick={() => removeDomain(host)}
+                                        >
+                                          <X className="w-4 h-4" />
+                                        </button>
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+                                <div className="deploy-inline-form">
+                                  <div className="deploy-inline-field" style={{ flex: '1 1 260px' }}>
+                                    <input
+                                      type="text" className="deploy-input" placeholder="shop.example.com"
+                                      value={domainInput} onChange={(e) => setDomainInput(e.target.value)}
+                                      onKeyDown={(e) => { if (e.key === 'Enter') addDomain(); }}
+                                    />
+                                  </div>
+                                  <button type="button" className="deploy-btn-outline" disabled={opBusy || !domainInput.trim()} onClick={addDomain}>
+                                    <Globe className="w-4 h-4" /> {actionBusy === 'domains' ? 'Connecting…' : 'Connect domain'}
+                                  </button>
+                                </div>
+                                <p className="deploy-field-hint">Point an A record for the domain at this server first. Certificates are issued and renewed automatically.</p>
+                              </div>
                             </section>
 
                             <section className="deploy-card">
@@ -685,6 +847,92 @@ export default function DeploymentPage() {
                               <SummaryField label="Build Command" value={detail.buildCommand || '—'} />
                               <SummaryField label="Root Directory" value={detail.rootDirectory || '—'} />
                               <SummaryField label="Output Directory" value={detail.outputDirectory || '—'} />
+                            </div>
+                          </section>
+                          <section className="deploy-card">
+                            <div className="deploy-card-head-row">
+                              <h2 className="deploy-card-title">Releases</h2>
+                              <span className="deploy-muted">{releases.length} kept · rollbacks reuse the built image</span>
+                            </div>
+                            {releases.length === 0 ? (
+                              <p className="deploy-muted">Each successful deploy is kept as a release you can roll back to.</p>
+                            ) : (
+                              <div className="deploy-release-list">
+                                {[...releases].reverse().map((r) => {
+                                  const live = r.imageTag === detail.currentImage;
+                                  return (
+                                    <div key={r.imageTag} className="deploy-release-row">
+                                      <div className="deploy-release-main">
+                                        <span className="deploy-release-name">
+                                          {live ? 'Live release' : sourceLabel(r.source)}
+                                          <span className="deploy-release-tag deploy-mono">{releaseTag(r.imageTag)}</span>
+                                        </span>
+                                        <span className="deploy-release-meta">{sourceLabel(r.source)} · {timeAgo(r.createdAt)}</span>
+                                      </div>
+                                      <span className={`deploy-pill ${live ? 'deploy-status-ready' : 'deploy-status-unknown'}`}>
+                                        <span className="deploy-pill-dot" />{live ? 'Live' : 'Previous'}
+                                      </span>
+                                      <div className="deploy-release-actions">
+                                        {!live && (
+                                          <button type="button" className="deploy-btn-outline" disabled={opBusy} onClick={() => rollbackTo(r)}>
+                                            <RotateCcw className="w-4 h-4" />
+                                            {actionBusy === `rollback:${r.imageTag}` ? 'Rolling back…' : 'Roll back'}
+                                          </button>
+                                        )}
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                            {detail.currentImage && promoteOptions.length > 0 && (
+                              <div className="deploy-promote">
+                                <span className="deploy-muted">Promote the live release to</span>
+                                <select className="deploy-input" value={promoteTarget} disabled={opBusy} onChange={(e) => setPromoteTarget(e.target.value)}>
+                                  <option value="">Choose a deployment</option>
+                                  {promoteOptions.map((d) => (
+                                    <option key={d._id} value={d._id}>
+                                      {d.subdomain}{d.status === 'success' ? '' : ` (${statusMeta(d.status).label})`}
+                                    </option>
+                                  ))}
+                                </select>
+                                <button type="button" className="deploy-btn-outline" disabled={!promoteTarget || opBusy} onClick={promote}>
+                                  <ArrowUpRight className="w-4 h-4" /> Promote
+                                </button>
+                              </div>
+                            )}
+                          </section>
+
+                          <section className="deploy-card">
+                            <div className="deploy-card-head-row">
+                              <h2 className="deploy-card-title">Scaling &amp; Resources</h2>
+                              <span className="deploy-pill deploy-status-ready"><span className="deploy-pill-dot" />{detailScaling.current || 0} running</span>
+                            </div>
+                            <div className="deploy-summary-grid">
+                              <SummaryField label="Memory limit" value={`${detailResources.memoryMb || 512} MB`} />
+                              <SummaryField label="CPU limit" value={`${detailResources.cpus || 1} CPU`} />
+                              <SummaryField label="Process limit" value={`${detailResources.pidsLimit || 100}`} />
+                              <SummaryField label="Rollout strategy" value={detail.strategy === 'canary' ? 'Canary' : 'Blue-green'} />
+                            </div>
+                            <div className="deploy-config-section">
+                              <p className="deploy-config-section-title">Replicas</p>
+                              <div className="deploy-inline-form">
+                                {[['min', 'Min'], ['max', 'Max'], ['desired', 'Desired']].map(([key, label]) => (
+                                  <div key={key} className="deploy-inline-field">
+                                    <label className="deploy-label" htmlFor={`scale-${key}`}>{label}</label>
+                                    <input
+                                      id={`scale-${key}`} type="number" min={1} max={3}
+                                      className="deploy-input deploy-number" value={scaleForm[key]}
+                                      onChange={(e) => setScaleForm((f) => ({ ...f, [key]: e.target.value }))}
+                                    />
+                                  </div>
+                                ))}
+                                <button type="button" className="deploy-btn-primary" disabled={opBusy} onClick={saveScaling}>
+                                  <Gauge className="w-4 h-4" /> {actionBusy === 'scale' ? 'Saving…' : 'Save scaling'}
+                                </button>
+                              </div>
+                              {detailScaling.lastError && <p className="deploy-banner-error">{detailScaling.lastError}</p>}
+                              <p className="deploy-field-hint">Autoscaling adds a replica under sustained high CPU and removes one after a sustained lull, within this server&apos;s capacity. Set min and max equal to turn it off.</p>
                             </div>
                           </section>
                         </>
@@ -871,6 +1119,75 @@ export default function DeploymentPage() {
                             </div>
                           ))}
 
+                          <div className="deploy-config-section">
+                            <p className="deploy-config-section-title">Rollout</p>
+                            <div className="deploy-toggle-row">
+                              {STRATEGIES.map(([key, label]) => (
+                                <button
+                                  key={key} type="button"
+                                  className={`deploy-env-btn ${strategy === key ? 'active' : ''}`}
+                                  onClick={() => setStrategy(key)}
+                                >{label}</button>
+                              ))}
+                            </div>
+                            <p className="deploy-field-hint">{STRATEGIES.find(([key]) => key === strategy)[2]}.</p>
+
+                            <div className="deploy-config-grid" style={{ marginTop: '0.75rem' }}>
+                              <div>
+                                <label className="deploy-label" htmlFor="deploy-min">Min replicas</label>
+                                <select
+                                  id="deploy-min" className="deploy-input" value={replicaMin}
+                                  onChange={(e) => {
+                                    const v = Number(e.target.value);
+                                    setReplicaMin(v);
+                                    if (replicaMax < v) setReplicaMax(v);
+                                  }}
+                                >
+                                  {[1, 2, 3].map((n) => <option key={n} value={n}>{n}</option>)}
+                                </select>
+                              </div>
+                              <div>
+                                <label className="deploy-label" htmlFor="deploy-max">Max replicas</label>
+                                <select id="deploy-max" className="deploy-input" value={replicaMax} onChange={(e) => setReplicaMax(Number(e.target.value))}>
+                                  {[1, 2, 3].filter((n) => n >= replicaMin).map((n) => <option key={n} value={n}>{n}</option>)}
+                                </select>
+                              </div>
+                              <div>
+                                <label className="deploy-label" htmlFor="deploy-mem">Memory limit</label>
+                                <select id="deploy-mem" className="deploy-input" value={memoryMb} onChange={(e) => setMemoryMb(Number(e.target.value))}>
+                                  {MEMORY_OPTIONS.map((m) => <option key={m} value={m}>{m} MB</option>)}
+                                </select>
+                              </div>
+                              <div>
+                                <label className="deploy-label" htmlFor="deploy-cpu">CPU limit</label>
+                                <select id="deploy-cpu" className="deploy-input" value={cpus} onChange={(e) => setCpus(Number(e.target.value))}>
+                                  {CPU_OPTIONS.map((c) => <option key={c} value={c}>{c} CPU</option>)}
+                                </select>
+                              </div>
+                            </div>
+
+                            <label className="deploy-label" htmlFor="deploy-pre">Pre-deploy command</label>
+                            <input
+                              id="deploy-pre" type="text" className="deploy-input" placeholder="npm run migrate"
+                              value={preDeploy} onChange={(e) => setPreDeploy(e.target.value)}
+                            />
+                            <p className="deploy-field-hint">Runs once in a temporary container before the new version starts. If it fails, the current version keeps serving.</p>
+
+                            <label className="deploy-label" htmlFor="deploy-post">Post-deploy command</label>
+                            <input
+                              id="deploy-post" type="text" className="deploy-input" placeholder="npm run warm-cache"
+                              value={postDeploy} onChange={(e) => setPostDeploy(e.target.value)}
+                            />
+                            <p className="deploy-field-hint">Runs after the new version is live. A failure is logged and does not roll the deployment back.</p>
+
+                            <label className="deploy-label" htmlFor="deploy-domains">Custom domains (optional)</label>
+                            <input
+                              id="deploy-domains" type="text" className="deploy-input" placeholder="shop.example.com, www.example.com"
+                              value={domainsText} onChange={(e) => setDomainsText(e.target.value)}
+                            />
+                            <p className="deploy-field-hint">Point an A record for each domain at this server before deploying. Certificates are issued automatically.</p>
+                          </div>
+
                           <div className="deploy-detected">
                             <p className="deploy-detected-title">Build settings detected</p>
                             <p>BuildrsHQ analyzed your repository and prefilled the recommended settings for {framework.toLowerCase()}</p>
@@ -896,6 +1213,10 @@ export default function DeploymentPage() {
                               <SummaryField label="Root Directory" value={rootDir} />
                               <SummaryField label="Build Command" value={buildCommand} />
                               <SummaryField label="Output Directory" value={outputDir} />
+                              <SummaryField label="Rollout" value={strategy === 'canary' ? 'Canary' : 'Blue-green'} />
+                              <SummaryField label="Replicas" value={`${replicaMin} to ${replicaMax}`} />
+                              <SummaryField label="Resources" value={`${memoryMb} MB · ${cpus} CPU`} />
+                              <SummaryField label="Custom Domains" value={parseDomains(domainsText).join(', ') || 'None'} />
                               <SummaryField label="Environment Variables" value={`${envVars.filter((e) => e.key.trim()).length} encrypted variables`} />
                               <SummaryField label="Commit" value="latest" />
                               <SummaryField label="URL" value={`${slugify(subdomain) || 'your-app'}.buildrshq.dev`} />
