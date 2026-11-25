@@ -529,7 +529,7 @@ export default function Index() {
           <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Pipelines / CI</p><span className="mkt-pill partial">Partial</span></div></div>
           <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Specs CRUD</p><span className="mkt-pill partial">Partial</span></div></div>
           <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Support tickets + dashboard</p><span className="mkt-pill partial">Partial</span></div></div>
-          <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">GitHub / Slack / Discord / Figma / Notion / MCP</p><span className="mkt-pill partial">Partial</span></div></div>
+          <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">GitHub / Slack / Discord / Figma / Notion / BYOM</p><span className="mkt-pill partial">Partial</span></div></div>
         </div>
       </section>
 

@@ -172,6 +172,19 @@ class AIService {
             return { success: false, error: 'AI request requires at least one user message.' };
         }
 
+        // Bring-Your-Own-Model: when the caller opted in and this user has a
+        // saved model, use it instead of the deployment's managed provider.
+        // `tryChat` returns null when nothing is configured, so the managed
+        // path below is unchanged for everyone else.
+        if (codeContext.useByom && codeContext.userId) {
+            const result = await require('./byomRuntime').tryChat(
+                codeContext.userId,
+                messages,
+                codeContext
+            );
+            if (result) return result;
+        }
+
         const requestedLocalProvider = ['ollama', 'lm-studio'].includes(codeContext.provider)
             ? codeContext.provider
             : null;

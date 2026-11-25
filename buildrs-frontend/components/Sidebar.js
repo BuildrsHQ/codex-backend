@@ -1,6 +1,8 @@
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { tierDisplayLabel, tierDisplayDetail } from '../lib/tier';
+import { tierDisplayLabel, tierDisplayDetail, resolveTier } from '../lib/tier';
+import { isDemoTourActive } from '../lib/api';
 import {
   LayoutDashboard,
   CheckSquare,
@@ -10,7 +12,7 @@ import {
   Settings,
   ShieldCheck,
   Rocket,
-  Server,
+  Cpu,
   FolderKanban,
   Edit3,
   FileText,
@@ -42,7 +44,7 @@ const NAV_SECTIONS = [
       { href: '/figma', label: 'Figma', icon: Figma },
       { href: '/ai-agents', label: 'AI Agent', icon: Sparkles },
       { href: '/specs', label: 'Specs', icon: FileText },
-      { href: '/mcp', label: 'MCP Server', icon: Server },
+      { href: '/byom', label: 'Bring Your Own Model', icon: Cpu, byom: true },
     ],
   },
   {
@@ -88,6 +90,15 @@ export default function Sidebar({
   // nav highlighting below calls string methods on it, so default it.
   const pathname = usePathname() || '';
 
+  // Bring Your Own Model is a Free/Developer feature. Compute after mount so the
+  // server render and first client render agree (avoids hydration drift); the
+  // backend still enforces the tier on every request.
+  const [byomAllowed, setByomAllowed] = useState(true);
+  useEffect(() => {
+    const tier = resolveTier(subscription, user?.subscription?.tier) || 'developer';
+    setByomAllowed(isDemoTourActive() || tier === 'developer');
+  }, [subscription, user]);
+
   return (
     <>
       <WorkspaceGlobalHeader
@@ -117,7 +128,7 @@ export default function Sidebar({
             <div key={section.label} className="mb-4">
               <div className="sidebar-nav-section text-[10px] tracking-wider text-zinc-500 font-semibold px-3 mb-1.5">{section.label}</div>
               <div className="flex flex-col gap-0.5">
-                {section.items.map((item) => {
+                {section.items.filter((item) => !item.byom || byomAllowed).map((item) => {
                   const Icon = item.icon;
                   const isActive = pathname === item.href
                     || (item.href !== '/dashboard' && pathname.startsWith(item.href + '/'))

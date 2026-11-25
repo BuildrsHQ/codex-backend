@@ -1139,6 +1139,10 @@ ${designGuidanceFor([message, codeContext?.currentFile?.name, codeContext?.curre
 
         const enhancedContext = {
             ...codeContext,
+            // Bring Your Own Model: if this user saved a model, aiService uses
+            // it for this chat instead of the deployment's managed provider.
+            userId: req.userId,
+            useByom: true,
             provider: selectedRouting?.provider || codeContext.provider,
             model: effectiveModel || codeContext.model,
             agentMode: enableActions,
