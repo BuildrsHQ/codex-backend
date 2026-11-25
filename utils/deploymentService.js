@@ -313,12 +313,20 @@ function frontendResult(dir) {
   const hasAngular = findIn(dk, 'angular.json');
   const hasSvelte = findIn(dk, 'svelte.config.js');
 
-  if (!hasNext && !hasVite && !hasVue && !hasAngular && !hasSvelte) return null;
+  // TypeScript frontend: tsconfig.json + .tsx entry but no framework config
+  const hasTsConfig = findIn(dk, 'tsconfig.json');
+  const hasTsEntry = findIn(dk, 'index.tsx') || findIn(dk, 'App.tsx') ||
+    findIn(dk, 'main.tsx') || findIn(dk, 'index.ts');
+
+  const isFrontend = hasNext || hasVite || hasVue || hasAngular || hasSvelte ||
+    (hasTsConfig && hasTsEntry);
+
+  if (!isFrontend) return null;
 
   // Determine build command
   const buildScript = (typeof scripts.build === 'string' && scripts.build.trim().length > 0)
     ? scripts.build.trim()
-    : 'npm run build';
+    : (hasTsConfig ? 'npx tsc --project tsconfig.json' : 'npm run build');
   const buildScriptParts = buildScript.split(/\s+/);
   const npmCmd = buildScriptParts[0];
   const buildArgs = buildScriptParts.slice(1).join(' ');
@@ -330,6 +338,7 @@ function frontendResult(dir) {
   else if (hasVue) outputDir = 'dist';
   else if (hasAngular) outputDir = 'dist';
   else if (hasSvelte) outputDir = 'build';
+  else if (hasTsConfig) outputDir = 'dist'; // tsc default outDir
 
   const locks = ['package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', 'pnpm-lock.yaml']
     .filter(n => findIn(dk, n));
@@ -1027,6 +1036,28 @@ CMD ["app"]
       inRoot('vite.config.js') || inRoot('vite.config.ts') ||
       inRoot('vue.config.js') || inRoot('angular.json') ||
       inRoot('svelte.config.js')) return frontendResult('');
+  // Frontend frameworks (Next.js, React/Vite, Vue, Angular, Svelte) have
+  // package.json + a config file but NO server entry point. They must be
+  // built (npm run build) and the build output served via nginx with SPA
+  // fallback, NOT treated as a Node server or raw static files.
+  if (inRoot('next.config.js') || inRoot('next.config.mjs') ||
+      inRoot('vite.config.js') || inRoot('vite.config.ts') ||
+      inRoot('vue.config.js') || inRoot('angular.json') ||
+      inRoot('svelte.config.js')) return frontendResult('');
+
+  // Frontend TypeScript projects have tsconfig.json + .tsx/.ts entry files
+  // but NO server entry point. They must be built (npx tsc or npm run build)
+  // and the build output served via nginx with SPA fallback.
+  if (inRoot('tsconfig.json')) {
+    const tsxEntry = entries.find(e =>
+      e.dirKey === '' &&
+      (e.name.endsWith('.tsx') || e.name.endsWith('.ts')) &&
+      (e.name === 'index.tsx' || e.name === 'index.ts' ||
+       e.name === 'App.tsx' || e.name === 'main.tsx' || e.name === 'main.ts')
+    );
+    if (tsxEntry) return frontendResult('');
+  }
+
   // TypeScript projects carry tsconfig.json; detect before package.json so a
   // project with both tsconfig.json + package.json is treated as TypeScript
   // (its source is .ts, not .js).
