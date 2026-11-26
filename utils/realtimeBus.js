@@ -10,6 +10,18 @@ function emitCollab(room, event, payload) {
     }
 }
 
+// Status of one agent run (queued -> running -> awaiting_review -> ...). Sent
+// on every transition so the AI Agents page updates without polling.
+function emitAgentExecutionStatus(userId, payload) {
+    if (_io && userId) {
+        _io.of('/collab').to(`agent:${userId}`).emit('agent:execution-status', {
+            userId: String(userId),
+            timestamp: new Date().toISOString(),
+            ...payload,
+        });
+    }
+}
+
 function emitSandbox(sandboxKey, event, payload) {
     if (_io) {
         _io.of('/collab').to(`sandbox:${sandboxKey}`).emit(event, payload);
@@ -158,4 +170,4 @@ function emitSubagentError(userId, payload) {
     return true;
 }
 
-module.exports = { setIO, emitCollab, emitSandbox, emitAgentProgress, emitDeploymentUpdate, emitNotification, emitNotificationRemoved, emitProfileUpdate, emitWorkspaceChange, emitSubagentSpawned, emitSubagentProgress, emitSubagentComplete, emitSubagentError, emitNotificationCount };
+module.exports = { setIO, emitCollab, emitSandbox, emitAgentProgress, emitAgentExecutionStatus, emitDeploymentUpdate, emitNotification, emitNotificationRemoved, emitProfileUpdate, emitWorkspaceChange, emitSubagentSpawned, emitSubagentProgress, emitSubagentComplete, emitSubagentError, emitNotificationCount };

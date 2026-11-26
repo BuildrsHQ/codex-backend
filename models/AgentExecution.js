@@ -96,6 +96,37 @@ agentExecutionSchema.index({ createdAt: -1 });
 // Stale-run reaper scans running executions by age once a minute.
 agentExecutionSchema.index({ status: 1, updatedAt: 1 });
 
+// Every status change is pushed to the owner's live sessions. Covers saves,
+// findOneAndUpdate and updateOne, so no call site has to remember to emit.
+const realtimeBus = require('../utils/realtimeBus');
+function broadcastStatus(userId, executionId, status) {
+  if (!userId || !executionId || !status) return;
+  realtimeBus.emitAgentExecutionStatus(String(userId), { executionId: String(executionId), status });
+}
+agentExecutionSchema.pre('save', function () {
+  this.$locals.statusChanged = this.isNew || this.isModified('status');
+});
+agentExecutionSchema.post('save', function (doc) {
+  if (doc.$locals && doc.$locals.statusChanged) broadcastStatus(doc.userId, doc._id, doc.status);
+});
+agentExecutionSchema.post('findOneAndUpdate', function (doc) {
+  if (!doc) return;
+  const update = this.getUpdate() || {};
+  const status = update.status ?? (update.$set && update.$set.status);
+  if (status) broadcastStatus(doc.userId, doc._id, status);
+});
+agentExecutionSchema.post('updateOne', function () {
+  const update = this.getUpdate() || {};
+  const status = update.status ?? (update.$set && update.$set.status);
+  const id = this.getFilter()._id;
+  // Only a single execution id; bulk filters (reaper sweeps) skip the push.
+  const isSingleId = id instanceof mongoose.Types.ObjectId || (typeof id === 'string' && /^[a-f\d]{24}$/i.test(id));
+  if (!status || !isSingleId) return;
+  this.model.findById(id).select('userId').lean()
+    .then((doc) => doc && broadcastStatus(doc.userId, id, status))
+    .catch(() => {});
+});
+
 agentExecutionSchema.post('save', function (doc) {
   const terminalStatuses = ['awaiting_review', 'awaiting_approval', 'approved', 'rejected', 'completed', 'failed'];
   if (!terminalStatuses.includes(doc.status)) return;

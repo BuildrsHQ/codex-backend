@@ -359,7 +359,9 @@ class AIService {
     }
 
     async callProvider(provider, messages, codeContext) {
-        switch (provider) {
+        // Legacy provider keys (gemini, groq, ...) are served through OpenRouter.
+        const resolved = PROVIDER_TO_OPENROUTER_PREFIX[provider] ? 'openrouter' : provider;
+        switch (resolved) {
             case 'openrouter':
                 return this.chatOpenRouter(messages, codeContext);
             default:

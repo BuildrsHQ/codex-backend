@@ -773,7 +773,10 @@ class AgentSocketHandler {
     };
 
     try {
-      const provider = metaValue(execution, 'provider') || 'gemini';
+      // The run's own provider when it has one; otherwise the deployment's
+      // resolved default (AI_PROVIDER / configured keys), never a hard-coded name.
+      const routing = aiRouterService.resolveRequestProvider(metaValue(execution, 'provider') || undefined);
+      const provider = routing.provider;
       const model = aiRouterService.normalizeModel(provider, metaValue(execution, 'model') || execution.model || null);
       await aiRouterService.validateModel(provider, model);
 

@@ -22,6 +22,7 @@ import AuthGuard from '../components/AuthGuard';
 import useAuthStore from '../store/authStore';
 import { useCurrentCompany } from '../hooks/useCurrentCompany';
 import { agentApi, apiFetch } from '../lib/api';
+import useAgentExecutionRealtime from '../lib/useAgentExecutionRealtime';
 import s from '../styles/AiAgents.module.css';
 
 const MODEL_PREFERENCE_KEY = 'buildrs-ai-model-preference';
@@ -49,6 +50,9 @@ const TONE_CLASS = {
 };
 
 const REVIEWABLE = ['awaiting_review', 'awaiting_approval'];
+// Runs the server is still working on. Review states wait on the user, so they
+// are not "running" for polling or the Running counts.
+const IN_PROGRESS = ['queued', 'idle', 'running', 'approving'];
 
 function statusMeta(status) {
   return STATUS_META[status] || { label: status || 'Unknown', tone: 'neutral' };
@@ -285,7 +289,7 @@ function CodeColumn({ title, lines, tone }) {
 function SessionRow({ execution, onOpen }) {
   const meta = statusMeta(execution.status);
   const progress = progressOf(execution);
-  const running = ['queued', 'running', 'approving'].includes(execution.status);
+  const running = IN_PROGRESS.includes(execution.status);
   return (
     <button type="button" className={s.sessionRow} onClick={() => onOpen(execution._id)}>
       <div>
@@ -511,7 +515,7 @@ function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onNe
   const [confirmCancel, setConfirmCancel] = useState(false);
   const meta = statusMeta(execution.status);
   const reviewable = REVIEWABLE.includes(execution.status);
-  const running = ['queued', 'running', 'approving'].includes(execution.status);
+  const running = IN_PROGRESS.includes(execution.status);
   // Stop is not offered while a merge is in flight (`approving`): cancelling
   // then would race the branch cleanup against the merge.
   const stoppable = ['queued', 'running'].includes(execution.status);
@@ -1058,11 +1062,24 @@ function AiAgentsPage() {
   const [model, setModel] = useState(null);
   const [showModelPicker, setShowModelPicker] = useState(false);
 
+  // Live status arrives over the socket (below). Polling is only the fallback:
+  // fast while work is in progress, slower while a run waits for review.
   useEffect(() => {
-    const running = sessions.some((session) => ['queued', 'running', 'approving'].includes(session.status));
-    const interval = setInterval(() => refreshSessions(), running ? 4000 : 15000);
+    const working = sessions.some((session) => IN_PROGRESS.includes(session.status));
+    const waiting = sessions.some((session) => REVIEWABLE.includes(session.status));
+    if (!working && !waiting) return undefined;
+    const interval = setInterval(() => refreshSessions(), working ? 4000 : 15000);
     return () => clearInterval(interval);
   }, [refreshSessions, sessions]);
+
+  useAgentExecutionRealtime(useCallback((update) => {
+    const id = String(update.executionId);
+    setSessions((prev) => prev.map((item) => (
+      String(item._id) === id ? { ...item, status: update.status } : item
+    )));
+    // Pull the full record too (summary, changed files, progress).
+    refreshSessions();
+  }, [refreshSessions]));
 
   useEffect(() => {
     try {
@@ -1088,7 +1105,7 @@ function AiAgentsPage() {
   );
 
   const stats = useMemo(() => {
-    const active = sessions.filter((item) => ['queued', 'running', 'approving'].includes(item.status)).length;
+    const active = sessions.filter((item) => IN_PROGRESS.includes(item.status)).length;
     const awaiting = sessions.filter((item) => REVIEWABLE.includes(item.status)).length;
     const merged = sessions.filter((item) => ['approved', 'completed'].includes(item.status)).length;
     return { total: sessions.length, active, awaiting, merged };
