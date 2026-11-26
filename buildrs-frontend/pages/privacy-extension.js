@@ -1,4 +1,5 @@
 import Head from 'next/head';
+import Link from 'next/link';
 
 const LAST_UPDATED = 'November 8, 2026';
 
@@ -12,7 +13,7 @@ export default function PrivacyExtension() {
       </Head>
 
       <main style={{ maxWidth: 740, margin: '0 auto', padding: '48px 24px 80px', fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif', color: '#d3dae4', background: '#0b1017', minHeight: '100vh' }}>
-        <a href="/" style={{ color: '#19d2db', fontSize: 13, textDecoration: 'none' }}>← Back to Buildrs</a>
+        <Link href="/" style={{ color: '#19d2db', fontSize: 13, textDecoration: 'none' }}>← Back to Buildrs</Link>
 
         <h1 style={{ marginTop: 32, fontSize: 28, fontWeight: 700, color: '#e5ebf2' }}>
           Buildrs Figma Helper — Privacy Policy

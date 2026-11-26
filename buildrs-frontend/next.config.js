@@ -1,4 +1,6 @@
 /** @type {import('next').NextConfig} */
+const path = require('path');
+
 // Strip trailing slashes and a trailing `/api` so a `NEXT_PUBLIC_API_URL` such
 // as `https://host/api` can't double the prefix into `/api/api/...` in rewrites.
 const API_ORIGIN = String(
@@ -11,6 +13,7 @@ const API_ORIGIN = String(
 
 const nextConfig = {
   reactStrictMode: true,
+  outputFileTracingRoot: path.join(__dirname),
   // Phase 3 — COOP/COEP cross-origin isolation (WebContainer requires this).
   async headers() {
     return [

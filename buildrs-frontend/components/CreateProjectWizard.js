@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { githubApi, integrationApi, projectApi } from '../lib/api';
 import {
   Check, Github, FileText, Code, Layout, Settings, Bot, X, Loader2,
@@ -527,9 +528,9 @@ export default function CreateProjectWizard({
                           <Github className="h-3 w-3" /> Connect GitHub
                         </button>
                       ) : (
-                        <a href="/integrations" className="inline-flex items-center gap-1 text-[10px] font-medium text-cyan-400 hover:text-cyan-300">
+                        <Link href="/integrations" className="inline-flex items-center gap-1 text-[10px] font-medium text-cyan-400 hover:text-cyan-300">
                           <Github className="h-3 w-3" /> Connect GitHub
-                        </a>
+                        </Link>
                       )}
                     </div>
                   ) : (

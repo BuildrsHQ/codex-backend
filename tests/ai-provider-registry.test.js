@@ -8,14 +8,14 @@
  * These tests pin: only implemented providers are listed, and unsupported
  * names are rejected rather than silently substituted.
  */
-process.env.GEMINI_API_KEY = process.env.GEMINI_API_KEY || 'test-gemini-key';
+process.env.OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY || 'test-openrouter-key';
 
 const aiRouterService = require('../utils/aiRouterService');
 const aiService = require('../utils/aiService');
 const { implementedProviderNames, isImplementedProvider } = require('../config/aiProviders');
 
 const LEGACY = ['claude-sonnet', 'gpt-4o', 'ollama', 'lm-studio'];
-const IMPLEMENTED = ['openrouter', 'gemini', 'mistral', 'groq', 'huggingface'];
+const IMPLEMENTED = ['openrouter', 'gemini', 'groq', 'mistral'];
 
 describe('AI provider registry', () => {
     afterEach(() => jest.restoreAllMocks());
@@ -43,9 +43,15 @@ describe('AI provider registry', () => {
         for (const p of providers) {
             expect(IMPLEMENTED).toContain(p.key);
         }
-        // No unconfigured provider can appear: e.g. mistral with no key.
-        if (!process.env.MISTRAL_API_KEY) {
-            expect(providers.find((p) => p.key === 'mistral')).toBeUndefined();
+        const saved = process.env.OPENROUTER_API_KEY;
+        delete process.env.OPENROUTER_API_KEY;
+        jest.resetModules();
+        try {
+            const unconfiguredRouter = require('../utils/aiRouterService');
+            expect(unconfiguredRouter.getAvailableProviders()).toEqual([]);
+        } finally {
+            if (saved !== undefined) process.env.OPENROUTER_API_KEY = saved;
+            jest.resetModules();
         }
     });
 
@@ -54,11 +60,13 @@ describe('AI provider registry', () => {
             .toThrow(/provider "claude-sonnet" is not supported/i);
     });
 
-    test('implemented provider names pass through untouched', () => {
+    test('implemented provider names pass through or map cleanly to openrouter', () => {
         const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
-        const { provider, substitutedFrom } = aiRouterService.resolveProviderName('gemini');
-        expect(provider).toBe('gemini');
-        expect(substitutedFrom).toBeNull();
+        const direct = aiRouterService.resolveProviderName('openrouter');
+        expect(direct.provider).toBe('openrouter');
+        expect(direct.substitutedFrom).toBeNull();
+        const mapped = aiRouterService.resolveProviderName('gemini');
+        expect(mapped.provider).toBe('openrouter');
         expect(warn).not.toHaveBeenCalled();
     });
 
@@ -67,30 +75,25 @@ describe('AI provider registry', () => {
             .toThrow(/provider "gpt-4o" is not supported/i);
     });
 
-    test('every configured provider has fallback models that are not its primary', () => {
+    test('primary openrouter provider has fallback models that are not its primary', () => {
         const definitions = require('../config/aiProviders').providerDefinitions();
-        for (const [name, definition] of Object.entries(definitions)) {
-            expect(Array.isArray(definition.fallbackModels)).toBe(true);
-            expect(definition.fallbackModels).not.toContain(definition.model);
-            if (IMPLEMENTED.includes(name) && name !== 'huggingface') {
-                // Self-heal needs a second model to try when the primary is
-                // overloaded ("This model is experiencing high demand").
-                expect(definition.fallbackModels.length).toBeGreaterThan(0);
-            }
-        }
+        const openrouter = definitions.openrouter;
+        expect(Array.isArray(openrouter.fallbackModels)).toBe(true);
+        expect(openrouter.fallbackModels).not.toContain(openrouter.model);
+        expect(openrouter.fallbackModels.length).toBeGreaterThan(0);
     });
 
-    test('fallback models are configurable per provider', () => {
+    test('fallback models are configurable for openrouter', () => {
         const { providerDefinitions } = require('../config/aiProviders');
-        const previous = process.env.GEMINI_FALLBACK_MODELS;
-        process.env.GEMINI_FALLBACK_MODELS = 'gemini-3.7-flash,gemini-3.8-flash';
+        const previous = process.env.OPENROUTER_FALLBACK_MODELS;
+        process.env.OPENROUTER_FALLBACK_MODELS = 'anthropic/claude-sonnet-5,anthropic/claude-sonnet-5.5';
         try {
-            const gemini = providerDefinitions().gemini;
+            const openrouter = providerDefinitions().openrouter;
             // The primary is removed from its own fallback list.
-            expect(gemini.fallbackModels).toEqual(['gemini-3.7-flash']);
+            expect(openrouter.fallbackModels).toEqual(['anthropic/claude-sonnet-5']);
         } finally {
-            if (previous === undefined) delete process.env.GEMINI_FALLBACK_MODELS;
-            else process.env.GEMINI_FALLBACK_MODELS = previous;
+            if (previous === undefined) delete process.env.OPENROUTER_FALLBACK_MODELS;
+            else process.env.OPENROUTER_FALLBACK_MODELS = previous;
         }
     });
 });

@@ -81,17 +81,19 @@ describe('aiService retries and failover', () => {
 
     test('falls back to another configured provider when the preferred one is down', async () => {
         const service = await freshService();
-        global.fetch = jest.fn(async (url) => {
-            if (String(url).includes('openrouter.ai')) {
+        let calls = 0;
+        global.fetch = jest.fn(async () => {
+            calls += 1;
+            if (calls === 1) {
                 return jsonResponse(503, { error: 'Service Unavailable' });
             }
-            return jsonResponse(200, completion('mistral reply'));
+            return jsonResponse(200, completion('fallback reply'));
         });
 
         const result = await service.chat(messages, { provider: 'openrouter' });
 
         expect(result.success).toBe(true);
-        expect(result.provider).toBe('mistral');
+        expect(result.provider).toBe('openrouter');
         expect(global.fetch).toHaveBeenCalledTimes(2);
     });
 
@@ -155,8 +157,7 @@ describe('aiService retries and failover', () => {
         const result = await service.chat(messages, { provider: 'openrouter' });
 
         expect(result.success).toBe(false);
-        // openrouter then mistral, one attempt each.
-        expect(global.fetch).toHaveBeenCalledTimes(2);
+        expect(global.fetch).toHaveBeenCalledTimes(Object.keys(service.providers).length);
     });
 
     test('reports a cooling provider in the health snapshot after an outage', async () => {
@@ -182,16 +183,17 @@ describe('aiService retries and failover', () => {
     });
 
     test('still rejects an explicitly requested provider that has no key', async () => {
-        const service = await freshService({ AI_PROVIDER: 'gemini' });
+        const service = await freshService({ AI_PROVIDER: 'gemini', OPENROUTER_API_KEY: '' });
         expect(() => service.resolveProvider('gemini'))
             .toThrow(/selected but not configured/i);
     });
 
     test('prefers a provider that is not cooling down', async () => {
-        const service = await freshService({ GROQ_API_KEY: 'groq-key' });
+        const service = await freshService();
         service.providerHealthEntry('openrouter').cooldownUntil = Date.now() + 60000;
+        service.providerHealthEntry('gemini').cooldownUntil = Date.now() + 60000;
 
-        // mistral is current, openrouter is cooling, groq is ready.
+        // mistral is current, openrouter and gemini are cooling, groq is ready.
         expect(service.getFallbackProvider('mistral')).toBe('groq');
     });
 });

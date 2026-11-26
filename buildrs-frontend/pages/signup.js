@@ -135,7 +135,7 @@ export default function SignUp() {
               What teams are saying
             </div>
             <blockquote className="quote-text">
-              "The AI pair programmer catches real bugs before they hit review. It's like having a senior engineer available 24/7."
+              &ldquo;The AI pair programmer catches real bugs before they hit review. It&apos;s like having a senior engineer available 24/7.&rdquo;
             </blockquote>
             <div className="quote-author">
               <div className="quote-avatar">EO</div>

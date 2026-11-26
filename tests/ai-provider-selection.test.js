@@ -1,5 +1,6 @@
 const AI_ENV_KEYS = [
   'AI_PROVIDER',
+  'OPENROUTER_API_KEY',
   'GEMINI_API_KEY',
   'MISTRAL_API_KEY',
   'GROQ_API_KEY',
@@ -33,66 +34,59 @@ describe('AI provider selection', () => {
     aiService = require('../utils/aiService');
   }
 
-  test('uses Groq automatically when it is the only configured cloud provider', () => {
-    process.env.GROQ_API_KEY = 'test-groq-key';
+  test('uses OpenRouter automatically when configured', () => {
+    process.env.OPENROUTER_API_KEY = 'test-openrouter-key';
     loadServices();
 
-    expect(aiRouterService.resolveProviderName().provider).toBe('groq');
-    expect(aiService.resolveProvider()).toBe('groq');
-    expect(aiRouterService.getAvailableProviders().map(({ key }) => key)).toEqual(['groq']);
+    expect(aiRouterService.resolveProviderName().provider).toBe('openrouter');
+    expect(aiService.resolveProvider()).toBe('openrouter');
+    expect(aiRouterService.getAvailableProviders().map(({ key }) => key)).toContain('openrouter');
   });
 
-  test('prefers explicit AI_PROVIDER when multiple providers are configured', () => {
+  test('maps legacy provider keys to openrouter when OPENROUTER_API_KEY is configured', () => {
     process.env.AI_PROVIDER = 'groq';
-    process.env.GEMINI_API_KEY = 'test-gemini-key';
-    process.env.GROQ_API_KEY = 'test-groq-key';
+    process.env.OPENROUTER_API_KEY = 'test-openrouter-key';
     loadServices();
 
-    expect(aiRouterService.resolveProviderName().provider).toBe('groq');
-    expect(aiService.resolveProvider()).toBe('groq');
+    expect(aiRouterService.resolveProviderName().provider).toBe('openrouter');
+    expect(aiService.resolveProvider()).toBe('openrouter');
   });
 
   test('per-request provider overrides AI_PROVIDER', () => {
     process.env.AI_PROVIDER = 'gemini';
-    process.env.GEMINI_API_KEY = 'test-gemini-key';
-    process.env.GROQ_API_KEY = 'test-groq-key';
+    process.env.OPENROUTER_API_KEY = 'test-openrouter-key';
     loadServices();
 
-    expect(aiRouterService.resolveProviderName('groq').provider).toBe('groq');
-    expect(aiService.resolveProvider('groq')).toBe('groq');
+    expect(aiRouterService.resolveProviderName('openrouter').provider).toBe('openrouter');
+    expect(aiService.resolveProvider('openrouter')).toBe('openrouter');
   });
 
-  test('does not fall back from the explicitly configured AI_PROVIDER after an upstream failure', async () => {
-    process.env.AI_PROVIDER = 'groq';
-    process.env.GEMINI_API_KEY = 'test-gemini-key';
-    process.env.GROQ_API_KEY = 'test-groq-key';
+  test('does not fall back when allowProviderFallback is explicitly false', async () => {
+    process.env.AI_PROVIDER = 'openrouter';
+    process.env.OPENROUTER_API_KEY = 'test-openrouter-key';
     loadServices();
-    const groqChat = jest.spyOn(aiService, 'chatGroq').mockRejectedValue(new Error('Groq unavailable'));
-    const geminiChat = jest.spyOn(aiService, 'chatGemini');
+    const orChat = jest.spyOn(aiService, 'chatOpenRouter').mockRejectedValue(new Error('OpenRouter unavailable'));
 
     const result = await aiService.chat([
       { role: 'user', content: 'hello' },
-    ]);
+    ], { provider: 'openrouter', allowProviderFallback: false, aiMaxRetries: 0 });
 
-    expect(result).toEqual({ success: false, error: 'Groq unavailable' });
-    expect(groqChat).toHaveBeenCalledTimes(1);
-    expect(geminiChat).not.toHaveBeenCalled();
+    expect(result).toEqual({ success: false, error: 'OpenRouter unavailable' });
+    expect(orChat).toHaveBeenCalledTimes(1);
   });
 
-  test('normalizes stale or provider-shaped model preferences to the configured model', async () => {
-    process.env.GROQ_API_KEY = 'test-groq-key';
+  test('normalizes stale or provider-shaped model preferences to null or configured model', async () => {
+    process.env.OPENROUTER_API_KEY = 'test-openrouter-key';
     loadServices();
 
-    const configured = aiRouterService.providers.groq.model;
-    expect(aiRouterService.normalizeModel('groq', 'groq')).toBeNull();
-    expect(aiRouterService.normalizeModel('groq', 'retired-model')).toBeNull();
-    expect(aiRouterService.normalizeModel('groq', configured)).toBe(configured);
-    await expect(aiRouterService.validateModel('groq', 'retired-model')).resolves.toBe(true);
+    const configured = aiRouterService.providers.openrouter.model;
+    expect(aiRouterService.normalizeModel('openrouter', 'openrouter')).toBeNull();
+    expect(aiRouterService.normalizeModel('openrouter', 'retired-model')).toBeNull();
+    expect(aiRouterService.normalizeModel('openrouter', configured)).toBe(configured);
+    await expect(aiRouterService.validateModel('openrouter', 'retired-model')).resolves.toBe(true);
   });
 
-  test('does not replace an unavailable explicit provider with another configured provider', () => {
-    process.env.GEMINI_API_KEY = 'test-gemini-key';
-    process.env.GROQ_API_KEY = 'test-groq-key';
+  test('rejects an unavailable requested provider instead of substituting', () => {
     loadServices();
 
     expect(() => aiRouterService.resolveProviderName('mistral'))

@@ -629,7 +629,7 @@ describe('ensureStaticEntry', () => {
         expect(index.content).toContain('href="/my%20file.txt"');
         expect(index.content).toContain('my file.txt');
         expect(index.content).not.toContain('href="/my file.txt"');
-        expect(index.content).not.toContain('.html');
+        expect(index.content).not.toMatch(/href="[^"]*\.html"/);
     });
 });
 

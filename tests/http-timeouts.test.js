@@ -121,9 +121,11 @@ describe('Resend transport', () => {
 
 describe('AI service fetches', () => {
     test('LLM calls carry an abort timeout', async () => {
-        process.env.GROQ_API_KEY = 'gsk_test_dummy';
+        process.env.OPENROUTER_API_KEY = 'or_test_dummy';
         global.fetch = jest.fn().mockResolvedValue({
             ok: true,
+            headers: { get: () => null },
+            text: async () => JSON.stringify({ choices: [{ message: { content: 'hello' } }] }),
             json: async () => ({ choices: [{ message: { content: 'hello' } }] }),
         });
 
@@ -132,7 +134,7 @@ describe('AI service fetches', () => {
             aiService = require('../utils/aiService');
         });
 
-        const result = await aiService.chatGroq([{ role: 'user', content: 'hi' }], {});
+        const result = await aiService.chatOpenRouter([{ role: 'user', content: 'hi' }], {});
 
         expect(result.success).toBe(true);
         const [, init] = global.fetch.mock.calls[0];

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Head from 'next/head';
+import Link from 'next/link';
 import Sidebar from '../components/Sidebar';
 import AuthGuard from '../components/AuthGuard';
 import useAuthStore from '../store/authStore';
@@ -627,7 +628,7 @@ export default function GitAndPullRequests() {
                   <div className="gitpr-state-icon"><Github /></div>
                   <h2>Connect GitHub to see pull requests</h2>
                   <p>Link your account to browse branches, review pull requests, and open new ones.</p>
-                  <a className="gitpr-btn is-primary" href="/integrations">Connect GitHub</a>
+                  <Link className="gitpr-btn is-primary" href="/integrations">Connect GitHub</Link>
                 </div>
               ) : connectedEmpty ? (
                 <div className="gitpr-state-card">

@@ -1,12 +1,6 @@
-const mockGenerateContent = jest.fn();
 const originalLocalPrivacyMode = process.env.LOCAL_PRIVACY_MODE;
 const originalLocalAiProvider = process.env.LOCAL_AI_PROVIDER;
-
-jest.mock('@google/generative-ai', () => ({
-  GoogleGenerativeAI: jest.fn(() => ({
-    getGenerativeModel: jest.fn(() => ({ generateContent: mockGenerateContent })),
-  })),
-}));
+const originalOpenRouterKey = process.env.OPENROUTER_API_KEY;
 
 jest.mock('../utils/githubService', () => ({
   listFiles: jest.fn(),
@@ -16,13 +10,23 @@ jest.mock('../utils/githubService', () => ({
   getCommits: jest.fn(),
 }));
 
+function mockJsonResponse(body) {
+  return {
+    ok: true,
+    status: 200,
+    headers: { get: () => 'application/json' },
+    text: async () => JSON.stringify(body),
+    json: async () => body,
+  };
+}
+
 describe('AI request reliability', () => {
   let aiService;
 
   beforeEach(() => {
     jest.resetModules();
-    mockGenerateContent.mockReset();
-    process.env.GEMINI_API_KEY = 'test-gemini-key';
+    process.env.OPENROUTER_API_KEY = 'test-openrouter-key';
+    delete process.env.GEMINI_API_KEY;
     delete process.env.GROQ_API_KEY;
     delete process.env.MISTRAL_API_KEY;
     delete process.env.HUGGINGFACE_API_KEY;
@@ -31,10 +35,13 @@ describe('AI request reliability', () => {
     delete process.env.LOCAL_AI_PROVIDER;
     aiService = require('../utils/aiService');
     jest.spyOn(console, 'log').mockImplementation(() => {});
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
     jest.spyOn(console, 'error').mockImplementation(() => {});
   });
 
   afterEach(() => {
+    if (originalOpenRouterKey === undefined) delete process.env.OPENROUTER_API_KEY;
+    else process.env.OPENROUTER_API_KEY = originalOpenRouterKey;
     if (originalLocalPrivacyMode === undefined) delete process.env.LOCAL_PRIVACY_MODE;
     else process.env.LOCAL_PRIVACY_MODE = originalLocalPrivacyMode;
     if (originalLocalAiProvider === undefined) delete process.env.LOCAL_AI_PROVIDER;
@@ -42,65 +49,52 @@ describe('AI request reliability', () => {
     jest.restoreAllMocks();
   });
 
-  test('constrains Groq GPT-OSS agent responses to the validated JSON action schema', async () => {
+  test('constrains OpenRouter agent reasoning responses to json_object format', async () => {
     const originalFetch = global.fetch;
-    global.fetch = jest.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ choices: [{ message: { content: '{"thought":"Read package metadata","goalAchieved":false,"action":{"tool":"read_file","parameters":"{\\"path\\":\\"package.json\\"}"}}' } }] }),
-    });
-    process.env.GROQ_API_KEY = 'test-groq-key';
+    global.fetch = jest.fn().mockResolvedValue(mockJsonResponse({
+      choices: [{
+        message: {
+          content: '{"thought":"Read package metadata","goalAchieved":false,"action":{"tool":"read_file","parameters":"{\\"path\\":\\"package.json\\"}"}}',
+        },
+      }],
+    }));
 
     try {
-      await aiService.chatGroq([{ role: 'user', content: 'Inspect package.json' }], {
+      await aiService.chatOpenRouter([{ role: 'user', content: 'Inspect package.json' }], {
         agentMode: true,
         agentReasoning: true,
-        model: 'openai/gpt-oss-120b',
+        model: 'anthropic/claude-haiku-5.5',
         availableTools: ['read_file', 'list_files'],
       });
 
       const requestBody = JSON.parse(global.fetch.mock.calls[0][1].body);
-      expect(requestBody.response_format).toMatchObject({
-        type: 'json_schema',
-        json_schema: {
-          name: 'agent_reasoning',
-          strict: true,
-          schema: expect.objectContaining({
-            properties: expect.objectContaining({
-              action: expect.objectContaining({
-                properties: expect.objectContaining({
-                  tool: { type: 'string', enum: ['read_file', 'list_files', 'none'] },
-                  parameters: { type: 'string' },
-                }),
-              }),
-            }),
-          }),
-        },
-      });
+      expect(requestBody.response_format).toEqual({ type: 'json_object' });
+      expect(requestBody.reasoning).toEqual({ effort: 'low' });
     } finally {
       global.fetch = originalFetch;
     }
   });
 
-  test('rejects native Groq tool calls instead of treating them as agent JSON', async () => {
+  test('reports empty response instead of treating native tool calls without content as agent JSON', async () => {
     const originalFetch = global.fetch;
-    global.fetch = jest.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        choices: [{
-          message: {
-            content: null,
-            tool_calls: [{ type: 'function', function: { name: 'read_file', arguments: '{"path":"package.json"}' } }],
-          },
-        }],
-      }),
-    });
+    global.fetch = jest.fn().mockResolvedValue(mockJsonResponse({
+      choices: [{
+        finish_reason: 'tool_calls',
+        message: {
+          content: null,
+          tool_calls: [{ type: 'function', function: { name: 'read_file', arguments: '{"path":"package.json"}' } }],
+        },
+      }],
+    }));
 
     try {
-      await expect(aiService.chatGroq([{ role: 'user', content: 'Inspect package metadata' }], {
+      const result = await aiService.chatOpenRouter([{ role: 'user', content: 'Inspect package metadata' }], {
         agentMode: true,
         agentReasoning: true,
         availableTools: ['read_file'],
-      })).rejects.toThrow('Groq returned a native tool call');
+      });
+      expect(result.success).toBe(false);
+      expect(result.emptyResponse).toBe(true);
     } finally {
       global.fetch = originalFetch;
     }
@@ -109,13 +103,12 @@ describe('AI request reliability', () => {
   test('keeps delegated file-change proposals as text instead of ReAct JSON', async () => {
     const originalFetch = global.fetch;
     const proposal = '### file: src/index.js\n```js\nmodule.exports = true;\n```';
-    global.fetch = jest.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ choices: [{ message: { content: proposal } }] }),
-    });
+    global.fetch = jest.fn().mockResolvedValue(mockJsonResponse({
+      choices: [{ message: { content: proposal } }],
+    }));
 
     try {
-      const result = await aiService.chatGroq([{ role: 'user', content: 'Implement the task' }], {
+      const result = await aiService.chatOpenRouter([{ role: 'user', content: 'Implement the task' }], {
         agentMode: true,
         instructions: 'Return a written plan and file-level proposed changes.',
       });
@@ -132,21 +125,14 @@ describe('AI request reliability', () => {
     }
   });
 
-  test('preserves system and assistant roles in OpenAI-compatible provider requests', async () => {
+  test('preserves system and assistant roles in OpenRouter provider requests', async () => {
     const originalFetch = global.fetch;
-    global.fetch = jest.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ choices: [{ message: { content: 'Answer' } }] }),
-    });
-    aiService.providers.groq = {
-      available: true,
-      apiKey: 'test-groq-key',
-      model: 'llama-3.3-70b-versatile',
-      endpoint: 'https://example.test/chat',
-    };
+    global.fetch = jest.fn().mockResolvedValue(mockJsonResponse({
+      choices: [{ message: { content: 'Answer' } }],
+    }));
 
     try {
-      await aiService.chatGroq([
+      await aiService.chatOpenRouter([
         { role: 'system', content: 'Follow project rules.' },
         { role: 'user', content: 'Question one' },
         { role: 'assistant', content: 'Prior answer' },
@@ -155,58 +141,64 @@ describe('AI request reliability', () => {
 
       const requestBody = JSON.parse(global.fetch.mock.calls[0][1].body);
       expect(requestBody.messages.map(({ role }) => role)).toEqual([
-        'system', 'system', 'user', 'assistant', 'user',
+        'system', 'user', 'assistant', 'user',
       ]);
-      expect(requestBody.messages[1].content).toContain('Follow project rules.');
-      expect(requestBody.messages[3].content).toBe('Prior answer');
+      expect(requestBody.messages[0].content).toContain('Follow project rules.');
+      expect(requestBody.messages[2].content).toBe('Prior answer');
     } finally {
       global.fetch = originalFetch;
     }
   });
 
-  test('keeps all conversation turns and system instructions for Hugging Face', async () => {
+  test('keeps all conversation turns and system instructions when called via chat', async () => {
     const originalFetch = global.fetch;
-    global.fetch = jest.fn().mockResolvedValue({
-      ok: true,
-      json: async () => [{ generated_text: 'Answer' }],
-    });
-    aiService.providers.huggingface = {
-      available: true,
-      apiKey: 'test-hf-key',
-      model: 'test/model',
-      endpoint: 'https://example.test/',
-    };
+    global.fetch = jest.fn().mockResolvedValue(mockJsonResponse({
+      choices: [{ message: { content: 'Answer' } }],
+    }));
 
     try {
-      await aiService.chatHuggingFace([
+      await aiService.chat([
         { role: 'system', content: 'Use the supplied project conventions.' },
         { role: 'user', content: 'First question' },
         { role: 'assistant', content: 'Earlier answer' },
         { role: 'user', content: 'Follow-up question' },
-      ], {});
+      ], { provider: 'openrouter' });
 
       const requestBody = JSON.parse(global.fetch.mock.calls[0][1].body);
-      expect(requestBody.inputs).toContain('Use the supplied project conventions.');
-      expect(requestBody.inputs).toContain('User: First question');
-      expect(requestBody.inputs).toContain('Assistant: Earlier answer');
-      expect(requestBody.inputs).toContain('User: Follow-up question');
+      expect(requestBody.messages[0].content).toContain('Use the supplied project conventions.');
+      expect(requestBody.messages.slice(1)).toEqual([
+        { role: 'user', content: 'First question' },
+        { role: 'assistant', content: 'Earlier answer' },
+        { role: 'user', content: 'Follow-up question' },
+      ]);
     } finally {
       global.fetch = originalFetch;
     }
   });
 
-  test('places Gemini system messages in system instructions, not conversation history', async () => {
-    mockGenerateContent.mockResolvedValue({ response: { text: () => 'Answer' } });
+  test('places system messages in the leading system block, not user/assistant history', async () => {
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn().mockResolvedValue(mockJsonResponse({
+      choices: [{ message: { content: 'Answer' } }],
+    }));
 
-    await aiService.chatGemini([
-      { role: 'system', content: 'Keep the response grounded in the repository.' },
-      { role: 'user', content: 'What does this code do?' },
-    ], {});
+    try {
+      await aiService.chatOpenRouter([
+        { role: 'system', content: 'Keep the response grounded in the repository.' },
+        { role: 'user', content: 'What does this code do?' },
+      ], {});
 
-    const prompt = mockGenerateContent.mock.calls[0][0];
-    expect(prompt).toContain('Keep the response grounded in the repository.');
-    expect(prompt).toContain('User: What does this code do?');
-    expect(prompt).not.toContain('Assistant: Keep the response grounded in the repository.');
+      const requestBody = JSON.parse(global.fetch.mock.calls[0][1].body);
+      expect(requestBody.messages[0]).toEqual({
+        role: 'system',
+        content: expect.stringContaining('Keep the response grounded in the repository.'),
+      });
+      expect(requestBody.messages.slice(1)).toEqual([
+        { role: 'user', content: 'What does this code do?' },
+      ]);
+    } finally {
+      global.fetch = originalFetch;
+    }
   });
 
   test('rejects malformed or empty conversations with an actionable error', async () => {
@@ -273,63 +265,79 @@ describe('AI request reliability', () => {
     });
   });
 
-  test('passes a bounded deadline to Gemini and includes source contents in agent context', async () => {
-    mockGenerateContent.mockResolvedValue({ response: { text: () => 'Implemented safely.' } });
-    const result = await aiService.chat([
-      { role: 'user', content: 'Update the handler' },
-    ], {
-      provider: 'gemini',
-      timeoutMs: 5000,
-      agentMode: true,
-      files: [{ path: 'src/handler.js', content: 'function handler() { return "old"; }' }],
-    });
+  test('passes a bounded deadline signal and includes source contents in agent context', async () => {
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn().mockResolvedValue(mockJsonResponse({
+      choices: [{ message: { content: 'Implemented safely.' } }],
+    }));
 
-    expect(result).toMatchObject({ success: true, content: 'Implemented safely.' });
-    expect(mockGenerateContent).toHaveBeenCalledWith(
-      expect.stringContaining('function handler() { return "old"; }'),
-      expect.objectContaining({
-        timeout: 5000,
-        signal: expect.any(AbortSignal),
-      })
-    );
+    try {
+      const result = await aiService.chat([
+        { role: 'user', content: 'Update the handler' },
+      ], {
+        provider: 'openrouter',
+        timeoutMs: 5000,
+        agentMode: true,
+        files: [{ path: 'src/handler.js', content: 'function handler() { return "old"; }' }],
+      });
+
+      expect(result).toMatchObject({ success: true, content: 'Implemented safely.' });
+      const [, init] = global.fetch.mock.calls[0];
+      expect(init.signal).toBeInstanceOf(AbortSignal);
+      expect(JSON.parse(init.body).messages[0].content).toContain('function handler() { return "old"; }');
+    } finally {
+      global.fetch = originalFetch;
+    }
   });
 
   test('reports provider failure instead of returning a fabricated success response', async () => {
-    mockGenerateContent.mockRejectedValue(new Error('upstream unavailable'));
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn().mockRejectedValue(new Error('upstream unavailable'));
 
-    const result = await aiService.chat([
-      { role: 'user', content: 'Implement the requested change' },
-    ], { provider: 'gemini', timeoutMs: 1000 });
+    try {
+      const result = await aiService.chat([
+        { role: 'user', content: 'Implement the requested change' },
+      ], { provider: 'openrouter', timeoutMs: 1000, allowProviderFallback: false, aiMaxRetries: 0 });
 
-    expect(result).toEqual({ success: false, error: 'upstream unavailable' });
-    expect(result.content).toBeUndefined();
+      expect(result).toEqual({ success: false, error: 'upstream unavailable' });
+      expect(result.content).toBeUndefined();
+    } finally {
+      global.fetch = originalFetch;
+    }
   });
 
-  test('does not silently switch providers after an explicitly selected provider fails', async () => {
-    aiService.providers.groq.available = true;
-    const groqChat = jest.spyOn(aiService, 'chatGroq').mockRejectedValue(new Error('Groq unavailable'));
-    const geminiChat = jest.spyOn(aiService, 'chatGemini');
+  test('does not silently fall back after an explicitly pinned provider fails', async () => {
+    const originalFetch = global.fetch;
+    const orChat = jest.spyOn(aiService, 'chatOpenRouter').mockRejectedValue(new Error('OpenRouter unavailable'));
 
-    const result = await aiService.chat([
-      { role: 'user', content: 'Implement the requested change' },
-    ], { provider: 'groq', timeoutMs: 1000 });
+    try {
+      const result = await aiService.chat([
+        { role: 'user', content: 'Implement the requested change' },
+      ], { provider: 'openrouter', timeoutMs: 1000, allowProviderFallback: false, aiMaxRetries: 0 });
 
-    expect(result).toEqual({ success: false, error: 'Groq unavailable' });
-    expect(groqChat).toHaveBeenCalledTimes(1);
-    expect(geminiChat).not.toHaveBeenCalled();
+      expect(result).toEqual({ success: false, error: 'OpenRouter unavailable' });
+      expect(orChat).toHaveBeenCalledTimes(1);
+    } finally {
+      global.fetch = originalFetch;
+    }
   });
 
   test('aborts a stalled provider request at the configured deadline', async () => {
-    mockGenerateContent.mockImplementation((prompt, { signal }) => new Promise((resolve, reject) => {
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn((_url, { signal }) => new Promise((_resolve, reject) => {
       signal.addEventListener('abort', () => reject(signal.reason), { once: true });
     }));
 
-    const result = await aiService.chat([
-      { role: 'user', content: 'Hello' },
-    ], { provider: 'gemini', timeoutMs: 25 });
+    try {
+      const result = await aiService.chat([
+        { role: 'user', content: 'Hello' },
+      ], { provider: 'openrouter', timeoutMs: 25, allowProviderFallback: false, aiMaxRetries: 0 });
 
-    expect(result.success).toBe(false);
-    expect(mockGenerateContent.mock.calls[0][1].signal.aborted).toBe(true);
+      expect(result.success).toBe(false);
+      expect(global.fetch.mock.calls[0][1].signal.aborted).toBe(true);
+    } finally {
+      global.fetch = originalFetch;
+    }
   });
 
   test('bounds included file context', () => {

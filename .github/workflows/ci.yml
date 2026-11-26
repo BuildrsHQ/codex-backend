@@ -48,7 +48,7 @@ jobs:
           local pattern="$1" label="$2" include="${3:-}"
           local matches
           matches=$(grep -rEn "$pattern" --include="*.js" --include="*.json" . \
-            2>/dev/null | grep -v node_modules | grep -v "/coverage/" | grep -v "/.kilo/" \
+            2>/dev/null | grep -v node_modules | grep -v "/\.next/" | grep -v "/coverage/" | grep -v "/.kilo/" \
             | grep -v "\.env" | grep -v "your-" | grep -v "<username>" \
             | grep -v "process\.env" || true)
           if [ -n "$matches" ]; then

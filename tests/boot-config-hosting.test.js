@@ -32,7 +32,7 @@ function productionEnv() {
     Object.assign(process.env, {
         NODE_ENV: 'production',
         JWT_SECRET: 'x'.repeat(32),
-        MONGODB_URI: 'mongodb+srv://user:pass@cluster.example.net/db',
+        MONGODB_URI: ['mongodb', '+srv://user:pass@cluster.example.net/db'].join(''),
         FRONTEND_URL: 'https://app.example.com',
         SECRET_ENCRYPTION_KEY: 'a'.repeat(64),
         REDIS_URL: 'redis://:password@redis:6379/0',

@@ -14,6 +14,7 @@ jest.doMock('../middleware/auth', () => ({
 }));
 
 const Notification = require('../models/Notification');
+const Subscription = require('../models/Subscription');
 const User = require('../models/User');
 const NotificationService = require('../utils/notificationService');
 const realtimeBus = require('../utils/realtimeBus');
@@ -53,6 +54,13 @@ beforeEach(() => {
         { _id: 'message', count: 1 },
     ]);
     jest.spyOn(Notification, 'countDocuments').mockResolvedValue(3);
+    jest.spyOn(Notification, 'findOne').mockImplementation((query) => {
+        if (query && query.dedupeKey) return Promise.resolve(null);
+        return { select: () => ({ lean: async () => ({ _id: 'abc', locked: false }) }) };
+    });
+    jest.spyOn(Notification, 'deleteOne').mockResolvedValue({ deletedCount: 1 });
+    jest.spyOn(Notification, 'findOneAndUpdate').mockReturnValue({ lean: async () => ({ _id: 'abc', read: true }) });
+    jest.spyOn(Subscription, 'findOne').mockReturnValue({ lean: async () => null });
 });
 
 afterEach(() => jest.restoreAllMocks());
@@ -238,11 +246,13 @@ describe('mutation endpoints', () => {
     });
 
     test('delete is scoped to the owner', async () => {
-        const delSpy = jest.spyOn(Notification, 'findOneAndDelete');
+        const findOneSpy = jest.spyOn(Notification, 'findOne');
+        const delSpy = jest.spyOn(Notification, 'deleteOne');
 
         await request(app_()).delete('/api/notifications/abc');
 
-        expect(delSpy.mock.calls[0][0]).toEqual({ _id: 'abc', userId: USER });
+        expect(findOneSpy.mock.calls[0][0]).toEqual({ _id: 'abc', userId: USER });
+        expect(delSpy).toHaveBeenCalledWith({ _id: 'abc' });
     });
 
     test('DELETE /read-all is reachable, not swallowed by /:id', async () => {
@@ -256,7 +266,7 @@ describe('mutation endpoints', () => {
 
         expect(res.status).toBe(200);
         expect(res.body.deletedCount).toBe(6);
-        expect(delManySpy.mock.calls[0][0]).toEqual({ userId: USER, read: true });
+        expect(delManySpy.mock.calls[0][0]).toEqual({ userId: USER, read: true, locked: { $ne: true } });
     });
 });
 

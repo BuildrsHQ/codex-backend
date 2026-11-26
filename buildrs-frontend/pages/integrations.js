@@ -408,7 +408,7 @@ export default function Integrations() {
                             </button>
                           </div>
                           <p className="int-pat-hint">
-                            Create one in Figma: Settings → Personal access tokens → 'file_content:read'. This lets Buildrs read your design files directly — no browser extension needed.
+                            Create one in Figma: Settings → Personal access tokens → &apos;file_content:read&apos;. This lets Buildrs read your design files directly — no browser extension needed.
                           </p>
                         </div>
                       )}

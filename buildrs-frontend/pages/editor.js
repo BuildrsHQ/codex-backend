@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/router';
 import Head from 'next/head';
+import Link from 'next/link';
 import { diffLines } from 'diff';
 import AuthGuard from '../components/AuthGuard';
 import Sidebar from '../components/Sidebar';
@@ -5578,7 +5579,7 @@ export default function Editor() {
                                         <div className="ed-stat" style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '0.6rem' }}>
                                           <Layers className="w-6 h-6" style={{ color: '#748194' }} />
                                           <span>No Figma files added yet</span>
-                                          <a href="/figma" className="btn-workspace btn-secondary">Add Figma file</a>
+                                          <Link href="/figma" className="btn-workspace btn-secondary">Add Figma file</Link>
                                         </div>
                                       ) : (
                                         <div style={{ overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
@@ -5805,7 +5806,7 @@ export default function Editor() {
                         <section className="ed-assistant-reading" aria-live="polite">
                           <div className="ed-assistant-reading-agent">AI Agent</div>
                           <h3>Reading your file...</h3>
-                          <p>I'm tracing the relevant code paths and matching them to your question.</p>
+                          <p>I&apos;m tracing the relevant code paths and matching them to your question.</p>
                           <div className="ed-assistant-reading-checks">
                             {aiCurrentFileIsPrivate
                               ? <span>Active file excluded for privacy</span>
@@ -5981,7 +5982,7 @@ export default function Editor() {
                     </div>
                   </div>
                   <div className="flex justify-end gap-3">
-                    <a href="/support" className="btn-workspace btn-secondary">Contact Support</a>
+                    <Link href="/support" className="btn-workspace btn-secondary">Contact Support</Link>
                     <button type="button" className="btn-workspace btn-primary" onClick={() => setAboutOpen(false)}>Got it</button>
                   </div>
                 </div>

@@ -20,7 +20,8 @@ describe('canonical billing migration facade', () => {
   test('frontend no longer calls legacy billing URL prefixes', () => {
     const files = [
       'buildrs-frontend/lib/api.js',
-      'buildrs-frontend/pages/checkout.js',
+      'buildrs-frontend/components/BillingPanel.js',
+      'buildrs-frontend/components/CheckoutModal.js',
       'buildrs-frontend/pages/payment-success.js',
     ];
     const legacyPrefix = /\/api\/(subscription|trial-billing|paystack-billing|flutterwave-billing)\//;

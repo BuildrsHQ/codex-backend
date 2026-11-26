@@ -622,43 +622,51 @@ describe('AI provider routing', () => {
     // utils/aiService.js exports a singleton instance, so exercise it directly
     // rather than constructing a class.
     async function freshService() {
-        process.env.GEMINI_API_KEY = 'g-key';
-        process.env.MISTRAL_API_KEY = 'm-key';
+        process.env.OPENROUTER_API_KEY = 'or-key';
         process.env.AI_PROVIDER = 'gemini';
         jest.resetModules();
         return require('../utils/aiService');
     }
 
-    it('honours a per-request provider instead of the process default', async () => {
+    it('honours a per-request provider and model instead of the process default', async () => {
         const service = await freshService();
-        service.chatGemini = async () => ({ success: true, content: 'gemini', picked: 'gemini' });
-        service.chatMistral = async () => ({ success: true, content: 'mistral', picked: 'mistral' });
+        service.chatOpenRouter = async (_msgs, ctx) => ({
+            success: true,
+            content: 'ok',
+            picked: ctx.model,
+        });
 
-        // Default is gemini, but the caller explicitly asked for mistral.
-        const res = await service.chat([{ role: 'user', content: 'hi' }], { provider: 'mistral' });
-        expect(res.picked).toBe('mistral');
+        // Default is gemini, but the caller explicitly asked for a specific model.
+        const res = await service.chat([{ role: 'user', content: 'hi' }], {
+            provider: 'mistral',
+            model: 'anthropic/claude-fable-5.2',
+        });
+        expect(res.picked).toBe('anthropic/claude-fable-5.2');
     });
 
     it('does not mutate the module singleton provider on fallback', async () => {
         const service = await freshService();
         const before = service.provider;
+        let attempts = 0;
 
-        service.chatGemini = async () => { throw new Error('boom'); };
-        service.chatMistral = async () => ({ picked: 'mistral' });
+        service.chatOpenRouter = async () => {
+            attempts += 1;
+            if (attempts === 1) throw new Error('boom');
+            return { success: true, content: 'recovered' };
+        };
 
-        await service.chat([{ role: 'user', content: 'hi' }], { provider: 'gemini' });
+        await service.chat([{ role: 'user', content: 'hi' }], { provider: 'gemini', aiMaxRetries: 0 });
         // A transient failure must not re-point every later request.
         expect(service.provider).toBe(before);
     });
 
     it('terminates instead of cycling when every provider fails', async () => {
         const service = await freshService();
-        service.chatGemini = async () => { throw new Error('g'); };
-        service.chatMistral = async () => { throw new Error('m'); };
+        service.chatOpenRouter = async () => { throw new Error('upstream down'); };
 
-        const res = await service.chat([{ role: 'user', content: 'hi' }], { provider: 'gemini' });
+        const res = await service.chat([{ role: 'user', content: 'hi' }], { provider: 'gemini', aiMaxRetries: 0 });
         expect(res.success).toBe(false);
-        expect(res.error).toMatch(/g|failed/i);
+        expect(res.error).toMatch(/upstream down|failed/i);
     });
 });
 

@@ -18,7 +18,8 @@ const TIER_PATH = path.resolve(FRONTEND, 'lib/tier.js');
 const PLANS_PATH = path.resolve(FRONTEND, 'lib/plans.js');
 const COPY_PATH = path.resolve(FRONTEND, 'lib/billingCopy.js');
 const SETTINGS_PATH = path.resolve(FRONTEND, 'pages/settings.js');
-const CHECKOUT_PATH = path.resolve(FRONTEND, 'pages/checkout.js');
+const BILLING_PANEL_PATH = path.resolve(FRONTEND, 'components/BillingPanel.js');
+const CHECKOUT_MODAL_PATH = path.resolve(FRONTEND, 'components/CheckoutModal.js');
 
 const read = (p) => fs.readFileSync(p, 'utf8');
 
@@ -299,7 +300,7 @@ describe('trialProgress', () => {
 });
 
 describe('settings billing tab wiring', () => {
-    const source = read(SETTINGS_PATH);
+    const source = read(BILLING_PANEL_PATH);
 
     test('renders the API-derived state rather than re-deriving it', () => {
         expect(source).toMatch(/data\.state/);
@@ -317,19 +318,17 @@ describe('settings billing tab wiring', () => {
         expect(source).not.toMatch(/subscription\.trialEnd\b/);
     });
 
-    // The account-deletion confirm is a different flow and is out of scope here;
-    // assert on the billing section only.
     test('no longer uses window.confirm for cancellation', () => {
-        const billing = source.slice(source.indexOf('function BillingConfirmDialog'), source.indexOf('export default function Settings'));
-        expect(billing).not.toMatch(/window\.confirm/);
-        expect(billing).toMatch(/role="alertdialog"/);
+        const dialog = source.slice(source.indexOf('function BillingConfirmDialog'), source.indexOf('export default function BillingPanel'));
+        expect(dialog).not.toMatch(/window\.confirm\s*\(/);
+        expect(dialog).toMatch(/role="alertdialog"/);
     });
 
     test('offers upgrade, cancel and downgrade paths', () => {
-        expect(source).toMatch(/Upgrade now/);
-        expect(source).toMatch(/Change plan/);
+        expect(source).toMatch(/Upgrade to/);
+        expect(source).toMatch(/Choose Plan/);
         expect(source).toMatch(/End trial/);
-        expect(source).toMatch(/Move to the Free plan/);
+        expect(source).toMatch(/Cancel plan/);
     });
 
     test('states the trial countdown to the user', () => {
@@ -351,21 +350,25 @@ describe('settings billing tab wiring', () => {
 });
 
 describe('checkout deep links', () => {
-    const source = read(CHECKOUT_PATH);
+    const panelSource = read(BILLING_PANEL_PATH);
+    const modalSource = read(CHECKOUT_MODAL_PATH);
 
     test('no longer duplicates the plan catalog', () => {
-        expect(source).toMatch(/from '\.\.\/lib\/plans'/);
-        expect(source).not.toMatch(/const PLANS = \[/);
+        expect(panelSource).toMatch(/from '\.\.\/lib\/plans'/);
+        expect(modalSource).toMatch(/from '\.\.\/lib\/plans'/);
+        expect(panelSource).not.toMatch(/const PLANS = \[/);
+        expect(modalSource).not.toMatch(/const PLANS = \[/);
     });
 
     test('accepts a plan and interval from the query string', () => {
-        expect(source).toMatch(/router\.query/);
-        expect(source).toMatch(/setSelectedPlan/);
-        expect(source).toMatch(/setYearly/);
+        expect(panelSource).toMatch(/router\.query/);
+        expect(panelSource).toMatch(/setCheckout/);
+        expect(modalSource).toMatch(/setSelectedPlan/);
+        expect(modalSource).toMatch(/setInterval/);
     });
 
     test('ignores an unknown plan instead of selecting nothing', () => {
-        expect(source).toMatch(/PLANS\.some/);
+        expect(panelSource).toMatch(/PLANS\.some/);
     });
 });
 

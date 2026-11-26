@@ -12,6 +12,7 @@ jest.doMock('../middleware/auth', () => ({
 }));
 
 const Notification = require('../models/Notification');
+const Subscription = require('../models/Subscription');
 const app = express();
 app.use(express.json());
 app.use('/api/notifications', require('../routes/notifications'));
@@ -30,8 +31,13 @@ describe('notification selection endpoints', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         jest.spyOn(Notification, 'find').mockImplementation(findChain);
+        jest.spyOn(Notification, 'findOne').mockImplementation((query) => {
+            if (query && query.dedupeKey) return Promise.resolve(null);
+            return { select: () => ({ lean: async () => ({ _id: 'abc', locked: false }) }) };
+        });
         jest.spyOn(Notification, 'aggregate').mockResolvedValue([]);
         jest.spyOn(Notification, 'countDocuments').mockResolvedValue(5);
+        jest.spyOn(Subscription, 'findOne').mockReturnValue({ lean: async () => null });
     });
 
     afterEach(() => jest.restoreAllMocks());
@@ -72,6 +78,7 @@ describe('notification selection endpoints', () => {
         expect(delSpy.mock.calls[0][0]).toEqual({
             userId: USER,
             _id: { $in: ['507f1f77bcf86cd7994390aa', '507f1f77bcf86cd7994390bb'] },
+            locked: { $ne: true },
         });
     });
 

@@ -165,7 +165,7 @@ export default function SignIn() {
           </div>
 
           <div className="testimonial">
-            <p>"BuildrsHQ is the only platform that actually understands what we're building — not just what we type."</p>
+            <p>&ldquo;BuildrsHQ is the only platform that actually understands what we&apos;re building — not just what we type.&rdquo;</p>
             <div className="testimonial-author">
               <div className="testimonial-avatar">ED</div>
               <div>

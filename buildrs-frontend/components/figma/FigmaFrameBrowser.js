@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { ArrowLeft, Code2, ExternalLink, ListPlus, Loader2, RefreshCw } from 'lucide-react';
 import { figmaApi } from '../../lib/api';
 import { figmaHelper } from '../../lib/figmaHelper';
@@ -89,7 +90,7 @@ export default function FigmaFrameBrowser({ fileKey, highlightNodeId, preparingT
         <div className="figma-frame-error" role="alert">
           <p>{error}</p>
           {(error.toLowerCase().includes('expired') || error.toLowerCase().includes('denied') || error.toLowerCase().includes('reconnect')) && (
-            <a href="/integrations" className="figma-frame-error-link">Go to integrations →</a>
+            <Link href="/integrations" className="figma-frame-error-link">Go to integrations →</Link>
           )}
         </div>
       ) : null}
