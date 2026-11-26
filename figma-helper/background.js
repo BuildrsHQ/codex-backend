@@ -8,6 +8,8 @@
  * session never leaves the browser, and the Buildrs JWT is only used to call
  * the Buildrs sync endpoint.
  */
+import { decodeSceneFrames } from './scene-decoder.js';
+
 const DEFAULTS = {
   apiBase: 'https://codex-backend-7utu.onrender.com',
   frontendBase: 'https://buildrshq.dev',
@@ -712,50 +714,6 @@ async function readCapturedSceneFromTab(tabId, fileKey, { waitMs = 22000 } = {})
   return lastSnapshot;
 }
 
-async function decodeSceneViaBackend(fileKey, fileName, frames, settings, nodeId = null) {
-  if (!settings?.authToken) {
-    throw new Error('Open Buildrs and sign in, then reload frames.');
-  }
-
-  let response;
-  for (let attempt = 1; attempt <= 2; attempt++) {
-    try {
-      response = await fetch(`${settings.apiBase}/api/figma/helper/decode-scene`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${settings.authToken}`,
-        },
-        body: JSON.stringify({ fileKey, fileName, frames, ...(nodeId ? { nodeId } : {}) }),
-      });
-    } catch (error) {
-      if (attempt < 2) {
-        await new Promise((r) => setTimeout(r, 1500));
-        continue;
-      }
-      throw new Error(`Could not reach Buildrs at ${settings.apiBase}.`);
-    }
-
-    if ((response.status === 502 || response.status === 503 || response.status === 504) && attempt < 2) {
-      await new Promise((r) => setTimeout(r, 1800));
-      continue;
-    }
-    break;
-  }
-
-  const data = await response.json().catch(() => ({}));
-  if (response.status === 401) {
-    await chrome.storage.local.remove('authToken');
-    throw new Error('Buildrs session expired. Refresh Buildrs and try again.');
-  }
-  if (!response.ok || !data.success || !Array.isArray(data.pages)) {
-    const err = new Error(data.message || `Could not decode Figma file (${response.status}).`);
-    err.code = data.code || null;
-    throw err;
-  }
-  return data;
-}
-
 const rawFramesCache = new Map();
 
 function cacheDecodedScene(fileKey, decoded, metaName = null, frames = null) {
@@ -776,7 +734,7 @@ function cacheDecodedScene(fileKey, decoded, metaName = null, frames = null) {
   return fileData;
 }
 
-async function captureAndDecodeInTab(tabId, fileKey, settings, { waitMs = 22000, nodeId = null } = {}) {
+async function captureAndDecodeInTab(tabId, fileKey, _settings, { waitMs = 22000, nodeId = null } = {}) {
   await waitForTabComplete(tabId, 45000);
   const capture = await readCapturedSceneFromTab(tabId, fileKey, { waitMs });
   if (!capture || !capture.frames?.length) {
@@ -799,7 +757,7 @@ async function captureAndDecodeInTab(tabId, fileKey, settings, { waitMs = 22000,
     if (metaInj?.result?.name) metaName = metaInj.result.name;
   } catch (_) { /* optional meta title */ }
 
-  const decoded = await decodeSceneViaBackend(fileKey, metaName, capture.frames, settings, nodeId);
+  const decoded = await decodeSceneFrames(capture.frames, { fileKey, fileName: metaName, nodeId });
   const fileData = cacheDecodedScene(fileKey, decoded, metaName, capture.frames);
   return { fileData, decoded };
 }
@@ -903,12 +861,15 @@ async function getNode(fileKey, nodeId) {
   const cached = nodeCache.get(cacheKey);
   if (cached && Date.now() - cached.at < NODE_CACHE_TTL_MS) return cached.data;
 
-  // Reuse captured WebSocket frames from rawFramesCache first to extract just this frame subtree.
+  // Reuse captured WebSocket frames from rawFramesCache first to extract just this frame subtree locally.
   const rawCached = rawFramesCache.get(fileKey);
   if (rawCached && Date.now() - rawCached.at < NODE_CACHE_TTL_MS && rawCached.frames?.length) {
     try {
-      const settings = await getSettings();
-      const decoded = await decodeSceneViaBackend(fileKey, rawCached.fileName, rawCached.frames, settings, normalizedId);
+      const decoded = await decodeSceneFrames(rawCached.frames, {
+        fileKey,
+        fileName: rawCached.fileName,
+        nodeId: normalizedId,
+      });
       if (decoded?.node) {
         const data = { fileName: decoded.file?.name || rawCached.fileName || null, node: decoded.node };
         nodeCache.set(cacheKey, { at: Date.now(), data });

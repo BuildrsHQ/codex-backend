@@ -1,4 +1,7 @@
 const zlib = require('zlib');
+const path = require('path');
+const { execFileSync } = require('child_process');
+const { pathToFileURL } = require('url');
 const kiwi = require('kiwi-schema');
 const express = require('express');
 const request = require('supertest');
@@ -182,7 +185,6 @@ describe('figmaSceneDecoder', () => {
       message Message { NodeChange[] nodeChanges = 1; }
     `);
     const schemaFrame = zlib.deflateSync(Buffer.from(kiwi.encodeBinarySchema(schemaDef))).toString('base64');
-    // Pre-compressed Zstd frame (magic 28 B5 2F FD) so fzstd is exercised on Node 18/20/26 alike.
     const zstdFrame = 'KLUv/SBEIQIAAQMBAAADAAREb2MAAAEAAQIAACEAAwEEWnN0ZCBQYWdlAAABAgUCAAFhAAMCBFpzdGQgRnJhbWUABYgAAJCIAAAsAAA=';
 
     const decoded = decodeSceneFrames([schemaFrame, zstdFrame], { fileKey: 'tnCiDorshTlhYYrFkhNpI1' });
@@ -226,6 +228,45 @@ describe('figmaSceneDecoder', () => {
       'Auth / Login',
       'Second',
     ]);
+  });
+
+  test('browser zero-eval compileSchemaNoEval matches kiwi-schema compileSchema identically', () => {
+    const kiwiBinaryUrl = pathToFileURL(
+      path.join(__dirname, '..', 'figma-helper', 'vendor', 'kiwi-binary.mjs')
+    ).href;
+    const { binarySchema, payloadBytes } = buildSyntheticContainer();
+    const expected = kiwi.compileSchema(kiwi.decodeBinarySchema(binarySchema)).decodeMessage(payloadBytes);
+
+    const script = `
+      import { decodeBinarySchema, compileSchemaNoEval } from ${JSON.stringify(kiwiBinaryUrl)};
+      const binarySchema = Uint8Array.from(Buffer.from(${JSON.stringify(Buffer.from(binarySchema).toString('base64'))}, 'base64'));
+      const payloadBytes = Uint8Array.from(Buffer.from(${JSON.stringify(Buffer.from(payloadBytes).toString('base64'))}, 'base64'));
+      const actual = compileSchemaNoEval(decodeBinarySchema(binarySchema)).decodeMessage(payloadBytes);
+      process.stdout.write(JSON.stringify(actual));
+    `;
+    const actual = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' }));
+    expect(actual).toEqual(expected);
+  });
+
+  test('browser scene-decoder decodes Zstd + fig-wire frames locally with DecompressionStream', () => {
+    const decoderUrl = pathToFileURL(
+      path.join(__dirname, '..', 'figma-helper', 'scene-decoder.js')
+    ).href;
+    const { containerBase64 } = buildSyntheticContainer({ tag: 'fig-wire', prefixBytes: [0x01, 0x00] });
+
+    const script = `
+      import { decodeSceneFrames } from ${JSON.stringify(decoderUrl)};
+      const decoded = await decodeSceneFrames([${JSON.stringify(containerBase64)}], {
+        fileKey: 'tnCiDorshTlhYYrFkhNpI1',
+        fileName: 'Browser Local UI',
+        nodeId: '1:2',
+      });
+      process.stdout.write(JSON.stringify(decoded));
+    `;
+    const decoded = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' }));
+    expect(decoded.file.name).toBe('Browser Local UI');
+    expect(decoded.pages[0].frames[0]).toMatchObject({ id: '1:2', name: 'Pricing', width: 1440, height: 900 });
+    expect(decoded.node).toMatchObject({ id: '1:2', name: 'Pricing', layoutMode: 'VERTICAL' });
   });
 });
 

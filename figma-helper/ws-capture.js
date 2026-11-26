@@ -11,8 +11,8 @@
   if (window.__buildrsWsCaptureInstalled) return;
   window.__buildrsWsCaptureInstalled = true;
 
-  const MAX_FRAMES_PER_FILE = 120;
-  const MAX_BYTES_PER_FILE = 12 * 1024 * 1024;
+  const MAX_FRAMES_PER_FILE = 250;
+  const MAX_BYTES_PER_FILE = 48 * 1024 * 1024;
   const NativeWebSocket = window.WebSocket;
   if (typeof NativeWebSocket !== 'function') return;
 

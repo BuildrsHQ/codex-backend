@@ -12,7 +12,7 @@
     "test:spec": "jest --testPathPattern='spec' --forceExit --detectOpenHandles",
     "check:ai": "node scripts/ai-model-check.js",
     "check:ai:live": "node scripts/ai-model-check.js --live",
-    "build:figma-helper": "mkdir -p buildrs-frontend/public/downloads && rm -f buildrs-frontend/public/downloads/buildrs-figma-helper.zip && cd figma-helper && zip -q -X -r ../buildrs-frontend/public/downloads/buildrs-figma-helper.zip manifest.json background.js content.js ws-capture.js popup.html popup.css popup.js options.html options.js README.md icons"
+    "build:figma-helper": "mkdir -p buildrs-frontend/public/downloads && rm -f buildrs-frontend/public/downloads/buildrs-figma-helper.zip && cd figma-helper && zip -q -X -r ../buildrs-frontend/public/downloads/buildrs-figma-helper.zip manifest.json background.js content.js ws-capture.js scene-decoder.js vendor popup.html popup.css popup.js options.html options.js README.md icons"
   },
   "keywords": [
     "authentication",
