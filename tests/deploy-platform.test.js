@@ -313,7 +313,7 @@ describe('framework detection regressions', () => {
         ]);
         expect(detected.runtime).toBe('frontend');
         expect(detected.dockerfile).toContain('RUN npm run build');
-        expect(detected.dockerfile).toContain('/app/.next');
+        expect(detected.dockerfile).toContain('next", "start"');
     });
 
     test('a TypeScript server with index.ts is not mistaken for a frontend', () => {

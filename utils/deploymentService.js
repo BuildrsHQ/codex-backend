@@ -887,9 +887,12 @@ function frontendResult(dir, { findIn, text }) {
     ? 'npm run build'
     : (hasTsConfig ? 'npx tsc --project tsconfig.json' : 'npm run build');
 
+  const nextConfigEntry = hasNext ? (findIn(dk, 'next.config.js') || findIn(dk, 'next.config.mjs')) : null;
+  const nextStaticExport = Boolean(nextConfigEntry) && /output\s*:\s*['"]export['"]/.test(text(nextConfigEntry));
+
   // Determine build output directory based on framework
   let outputDir = 'dist';
-  if (hasNext) outputDir = '.next';
+  if (hasNext) outputDir = nextStaticExport ? 'out' : '.next';
   else if (hasVite) outputDir = 'dist';
   else if (hasVue) outputDir = 'dist';
   else if (hasAngular) outputDir = 'dist';
@@ -901,6 +904,29 @@ function frontendResult(dir, { findIn, text }) {
   const copyLine = `COPY package.json${locks.length ? ' ' + locks.join(' ') : ''} ./`;
   const install = `RUN npm install --no-audit --no-fund`;
 
+  // Next.js server apps (SSR, API routes) cannot be served as static files:
+  // run `next start` on Node. Static exports and other frameworks are plain
+  // files served by nginx.
+  if (hasNext && !nextStaticExport) {
+    const dockerfile = `FROM node:20-alpine AS builder
+WORKDIR /app
+${copyLine}
+${install}
+COPY . .
+RUN ${buildCommand}
+FROM node:20-alpine
+WORKDIR /app
+ENV NODE_ENV=production PORT=3000
+COPY --from=builder /app ./
+EXPOSE 3000
+CMD ["npx", "next", "start", "-H", "0.0.0.0", "-p", "3000"]
+`;
+    return { runtime: 'frontend', exposePort: 3000, contextDir: dir || '.', dockerfile };
+  }
+
+  // The nginx base image ships its own index.html (the "Welcome to nginx"
+  // page). It is removed before the build output is copied, and a build with no
+  // index.html fails instead of quietly serving that page.
   const dockerfile = `FROM node:20-alpine AS builder
 WORKDIR /app
 ${copyLine}
@@ -908,7 +934,9 @@ ${install}
 COPY . .
 RUN ${buildCommand}
 FROM nginx:alpine
+RUN rm -rf /usr/share/nginx/html/*
 COPY --from=builder /app/${outputDir} /usr/share/nginx/html
+RUN test -f /usr/share/nginx/html/index.html || (echo "The build output (${outputDir}) has no index.html. Check the build output directory." >&2 && exit 1)
 RUN echo 'server { listen 80; root /usr/share/nginx/html; index index.html index.htm; location / { try_files \$uri \$uri/ /index.html; } }' > /etc/nginx/conf.d/default.conf
 EXPOSE 80
 `;
