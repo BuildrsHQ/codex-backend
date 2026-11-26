@@ -105,10 +105,23 @@ async function syncTrialNotification(userId) {
     const id = String(userId);
 
     try {
-        const [trial, existing] = await Promise.all([
-            activeTrial(id),
-            Notification.findOne({ userId: id, dedupeKey: DEDUPE_KEY }),
+        // Promise.all would leave the *second* rejection unhandled when both
+        // lookups fail (for example, no DB connection). allSettled consumes
+        // both, so a Mongo failure can never become an unhandled rejection.
+        // Wrap each lookup so a synchronous throw (e.g. a stubbed model without
+        // findOne) also becomes a rejection instead of orphaning the other
+        // already-created query.
+        const [trialResult, existingResult] = await Promise.allSettled([
+            Promise.resolve().then(() => activeTrial(id)),
+            Promise.resolve().then(() => Notification.findOne({ userId: id, dedupeKey: DEDUPE_KEY })),
         ]);
+        if (trialResult.status === 'rejected' || existingResult.status === 'rejected') {
+            const reason = trialResult.status === 'rejected' ? trialResult.reason : existingResult.reason;
+            console.error('[notifications] trial sync failed:', reason?.message || 'lookup failed');
+            return { created: false, removed: false, notification: null };
+        }
+        const trial = trialResult.value;
+        const existing = existingResult.value;
 
         if (!trial) {
             if (existing) {

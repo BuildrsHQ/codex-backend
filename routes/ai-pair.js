@@ -554,7 +554,7 @@ router.get('/executions', authenticateToken, async (req, res) => {
 
 router.post('/executions', authenticateToken, async (req, res) => {
     try {
-        const { sessionId, taskTitle, summary = '', approvalRequired = false } = req.body;
+        const { sessionId, taskTitle, summary = '' } = req.body;
 
         if (!sessionId) {
             return res.status(400).json({ success: false, message: 'sessionId is required' });
@@ -582,7 +582,8 @@ router.post('/executions', authenticateToken, async (req, res) => {
             taskTitle: taskTitle || 'Workspace task',
             summary,
             status: 'idle',
-            approvalRequired,
+            // Server-owned: approval is a policy decision, not client input.
+            approvalRequired: true,
             metadata: workspaceId ? { workspaceId } : {}
         });
 
@@ -627,7 +628,9 @@ router.patch('/executions/:executionId', authenticateToken, async (req, res) => 
             delete metadataUpdate.companyId;
         }
 
-        const editableFields = new Set(['taskTitle', 'summary', 'approvalRequired']);
+        // approvalRequired is deliberately not editable: the client used to be
+        // able to flip it on an existing run.
+        const editableFields = new Set(['taskTitle', 'summary']);
         Object.keys(update).forEach((key) => {
             if (key === 'metadata') {
                 if (metadataUpdate) execution.metadata = metadataUpdate;

@@ -334,7 +334,15 @@ async function provisionPipeline(sandbox, workdir) {
                     await sandbox.save();
                     emit(sandbox.sandboxKey, 'sandbox:status', { sandboxKey: sandbox.sandboxKey, status: 'installing' });
                     try {
-                        await runInContainer(['npm', 'install', '--no-audit', '--no-fund'], workdir, 180000);
+                        // --ignore-scripts: a cloned repo's preinstall/postinstall
+                        // hooks would otherwise run arbitrary shell in a
+                        // network-enabled container. Prefer the lockfile (npm ci)
+                        // and fall back to install only when there is none.
+                        const hasLock = fs.existsSync(path.join(workdir, 'package-lock.json'));
+                        const npmArgs = hasLock
+                            ? ['npm', 'ci', '--ignore-scripts', '--no-audit', '--no-fund']
+                            : ['npm', 'install', '--ignore-scripts', '--no-audit', '--no-fund'];
+                        await runInContainer(npmArgs, workdir, 180000);
                         installOk = true;
                     } catch (installErr) {
                         sandbox.logs = (sandbox.logs || '') + `\n[install] ${installErr.message}`;

@@ -9,7 +9,7 @@
  * Add a new image here (with a pinned tag) before using it in the sandbox.
  */
 
-const DEFAULT_SANDBOX_IMAGE = 'node:18-alpine';
+const DEFAULT_SANDBOX_IMAGE = 'node:22-alpine';
 
 const ALLOWED_SANDBOX_IMAGES = Object.freeze([
     // JavaScript / TypeScript

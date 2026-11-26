@@ -96,8 +96,12 @@ async createIsolatedContainer(userId, workspaceId, options = {}) {
           // Never run privileged
           Privileged: false,
 
-          // Filesystem security
-          ReadonlyRootfs: false, // Allow writes to /workspace
+          // Filesystem security: the rootfs is read-only; only the bind-mounted
+          // workspace and a small /tmp tmpfs are writable.
+          ReadonlyRootfs: true,
+          Tmpfs: {
+            '/tmp': 'rw,exec,nosuid,nodev,size=64m',
+          },
           Binds: [
             `/tmp/workspaces/${workspaceId}:/workspace:rw`
           ],
@@ -133,13 +137,16 @@ async createIsolatedContainer(userId, workspaceId, options = {}) {
     let container;
 
     try {
+      // Exec form only. A string was run through `/bin/sh -c`, so any caller
+      // that built it from user input turned this into shell injection.
+      if (!Array.isArray(cmd) || cmd.length === 0 || cmd.some((part) => typeof part !== 'string')) {
+        throw new Error('cmd must be a non-empty array of strings (exec form)');
+      }
       container = await this.createIsolatedContainer(userId, workspaceId);
 
       await container.start();
 
-      // NOTE: callers must pass cmd as a pre-built string; never interpolate
-      // raw user code here — callers already use exec-form/base64 per utils/sandboxExecutor.js.
-      const exec = await container.exec({ Cmd: ['/bin/sh', '-c', cmd], AttachStdout: true, AttachStderr: true });
+      const exec = await container.exec({ Cmd: cmd, AttachStdout: true, AttachStderr: true });
       const execStream = await exec.start({});
 
       let output = '';

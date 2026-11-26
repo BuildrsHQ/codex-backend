@@ -18,6 +18,7 @@ const os = require('os');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { hostVerifier } = require('./sshHostKey');
 
 const DEFAULT_TIMEOUT_MS = 15000;
 const COMPILE_TIMEOUT_MS = 30000;
@@ -515,8 +516,10 @@ function hasLocalDocker() {
  * production it must never be reachable, so it is opt-in and off by default.
  */
 function hostExecAllowed() {
-  if (process.env.IDE_ALLOW_HOST_EXEC === 'true') return true;
-  return process.env.NODE_ENV !== 'production';
+  // NODE_ENV is not an opt-in: staging, review apps and dev boxes all run
+  // with NODE_ENV=development and would otherwise execute user code on the
+  // host. Only the explicit flag enables it.
+  return process.env.IDE_ALLOW_HOST_EXEC === 'true';
 }
 
 function pickStrategy({ allowHost = true } = {}) {
@@ -617,6 +620,7 @@ function runOnVps(cmd, { stdinData, timeoutMs, onOutput }) {
         port: parseInt(process.env.DEPLOY_SSH_PORT || '22', 10),
         username: process.env.DEPLOY_SSH_USER || 'deployer',
         privateKey: key,
+        hostVerifier: hostVerifier('DEPLOY_SSH'),
         readyTimeout: 20000,
         keepaliveInterval: 15000,
       });

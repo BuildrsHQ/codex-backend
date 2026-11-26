@@ -305,13 +305,19 @@ describe('ideRunner — rateGate', () => {
 
 describe('ideRunner — execution (host strategy)', () => {
   let originalStrategy;
+  let originalHostFlag;
   beforeAll(() => {
     originalStrategy = process.env.IDE_EXEC_STRATEGY;
+    originalHostFlag = process.env.IDE_ALLOW_HOST_EXEC;
     process.env.IDE_EXEC_STRATEGY = 'host';
+    // Host execution is opt-in (M-1): these tests exercise that path on purpose.
+    process.env.IDE_ALLOW_HOST_EXEC = 'true';
   });
   afterAll(() => {
     if (originalStrategy === undefined) delete process.env.IDE_EXEC_STRATEGY;
     else process.env.IDE_EXEC_STRATEGY = originalStrategy;
+    if (originalHostFlag === undefined) delete process.env.IDE_ALLOW_HOST_EXEC;
+    else process.env.IDE_ALLOW_HOST_EXEC = originalHostFlag;
   });
 
   test('pickStrategy honors the override', () => {

@@ -37,7 +37,10 @@ class FlutterwaveAdapter extends PaymentAdapter {
 
   async verifyWebhook({ rawBody, signature }) {
     // Flutterwave signs with `verif-hash` == FLWSECK hash configured in dashboard.
-    const expected = process.env.FLUTTERWAVE_WEBHOOK_HASH || this._secret();
+    // Never fall back to the API secret key: that would send the secret key in
+    // every webhook header.
+    const expected = process.env.FLUTTERWAVE_WEBHOOK_HASH;
+    if (!expected) throw new Error('FLUTTERWAVE_WEBHOOK_HASH is not configured');
     const a = Buffer.from(String(signature || ''));
     const b = Buffer.from(String(expected));
     if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {

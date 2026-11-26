@@ -63,8 +63,12 @@ const supportRoutes = require('./routes/support');
 const notificationsRoutes = require('./routes/notifications');
 const debugRoomsRoutes = require('./routes/debug-rooms');
 const waitlistRoutes = require('./routes/waitlist');
+const { authenticateToken } = require('./middleware/auth');
 
 const app = express();
+// Remove a low-value framework fingerprint from all Express responses,
+// including early CORS and authentication errors.
+app.disable('x-powered-by');
 
 // ============================================================
 // Sentry error tracking — initialized before middleware so every
@@ -563,6 +567,14 @@ if (process.env.SENTRY_DSN) {
         console.log('⚠ Sentry errorHandler middleware unavailable — continuing without it');
     }
 }
+
+// API documentation includes the complete endpoint inventory. Keep it useful
+// for local development and tests, but require an authenticated account from
+// public production deployments.
+const requireDocsAccess = process.env.NODE_ENV === 'production'
+    ? authenticateToken
+    : (_req, _res, next) => next();
+app.use(['/api-docs', '/api/docs'], requireDocsAccess);
 
 // Swagger API Documentation
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpecs, {

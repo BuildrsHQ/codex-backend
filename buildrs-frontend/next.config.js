@@ -14,9 +14,29 @@ const API_ORIGIN = String(
 const nextConfig = {
   reactStrictMode: true,
   outputFileTracingRoot: path.join(__dirname),
+  // Do not advertise the framework in every frontend response.
+  poweredByHeader: false,
   // Phase 3 — COOP/COEP cross-origin isolation (WebContainer requires this).
   async headers() {
     return [
+      // These baseline headers apply to every frontend route, including the
+      // sign-in flow. The CSP is intentionally limited to frame protection
+      // for now: the app currently uses inline scripts/styles, so adding
+      // script-src/style-src restrictions here without nonces/hashes would
+      // break production pages.
+      {
+        source: '/:path*',
+        headers: [
+          { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
+          { key: 'X-Frame-Options', value: 'DENY' },
+          { key: 'Strict-Transport-Security', value: 'max-age=63072000' },
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+          // Camera/microphone remain same-origin because Meetings uses them;
+          // permissions not used by the app are disabled outright.
+          { key: 'Permissions-Policy', value: 'camera=(self), microphone=(self), geolocation=(), payment=(), usb=()' },
+        ],
+      },
       {
         source: '/workspace/:path*',
         headers: [

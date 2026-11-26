@@ -16,6 +16,7 @@
 const Deployment = require('../models/Deployment');
 const Company = require('../models/Company');
 const CodeFile = require('../models/CodeFile');
+const mongoose = require('mongoose');
 const LocalProject = require('../models/LocalProject');
 const TeamProject = require('../models/TeamProject');
 const AgentExecution = require('../models/AgentExecution');
@@ -32,7 +33,9 @@ function readInt(name, fallback) {
   return Number.isFinite(value) && value >= 0 ? value : fallback;
 }
 
-const ENABLED = process.env.DEPLOY_SELF_HEAL_ENABLED !== 'false';
+// Opt-in. Self-heal edits code and redeploys without a human watching, so it
+// must be enabled deliberately rather than by default.
+const ENABLED = process.env.DEPLOY_SELF_HEAL_ENABLED === 'true';
 const POLL_INTERVAL_MS = readInt('DEPLOY_SELF_HEAL_POLL_MS', 60 * 1000);
 const MAX_ATTEMPTS = Math.max(1, readInt('DEPLOY_SELF_HEAL_MAX_ATTEMPTS', 3));
 const LOOKBACK_MS = readInt('DEPLOY_SELF_HEAL_LOOKBACK_MS', 24 * 60 * 60 * 1000);
@@ -831,6 +834,36 @@ function buildHealingGoal(deployment, projectId, files = [], previewFiles = [], 
   return goal;
 }
 
+const SENSITIVE_INFRA_PATH = /(^Dockerfile$|^\.github\/|^\.env|^scripts\/|docker-compose|^\.dockerignore$|^Procfile$)/i;
+
+/**
+ * Find infrastructure files a self-heal run edited.
+ *
+ * Fails closed: an invalid project id or a lookup error returns
+ * `lookupFailed: true` so the caller requires approval instead of redeploying
+ * a repair whose blast radius could not be verified.
+ */
+async function detectSensitiveInfraFiles({ projectId, workspaceId, since, CodeFileModel = CodeFile } = {}) {
+  if (!projectId || !mongoose.isValidObjectId(projectId)) {
+    return { lookupFailed: true, files: [] };
+  }
+  try {
+    const candidates = await CodeFileModel.find({
+      company: workspaceId,
+      project: String(projectId),
+      updatedAt: { $gte: since || new Date(0) },
+      $or: [{ path: SENSITIVE_INFRA_PATH }, { name: SENSITIVE_INFRA_PATH }],
+    }).select('path name').lean();
+    const files = (Array.isArray(candidates) ? candidates : [])
+      .filter((file) => SENSITIVE_INFRA_PATH.test(String(file.path || file.name || '')))
+      .map((file) => file.path || file.name)
+      .slice(0, 10);
+    return { lookupFailed: false, files };
+  } catch (_) {
+    return { lookupFailed: true, files: [] };
+  }
+}
+
 async function runHealingAgent(deployment, { projectId, workspaceId, files = [], compact = false }) {
   // Feed the prompt the most relevant file bodies too, so the repair does not
   // depend on the model choosing to read them first. Bounded: a few files,
@@ -984,6 +1017,44 @@ async function runHealingAgent(deployment, { projectId, workspaceId, files = [],
       && CHANGING_TOOLS.has(iteration.action.tool)
     )
   );
+
+  // Infrastructure files are not something an unattended agent should rewrite
+  // and redeploy. If the repair touched one — or we could not verify whether it
+  // did — stop and leave it for a human.
+  if (changed) {
+    const { lookupFailed, files } = await detectSensitiveInfraFiles({
+      projectId,
+      workspaceId,
+      since: execution.createdAt || new Date(0),
+    });
+    if (lookupFailed || files.length) {
+      const summary = lookupFailed
+        ? 'Self-heal could not verify whether infrastructure files changed; approval required before redeploying.'
+        : `Self-heal edited infrastructure files: ${files.join(', ')}. Approval required before redeploying.`;
+      await AgentExecution.updateOne(
+        { _id: execution._id },
+        {
+          $set: {
+            status: 'awaiting_review',
+            approvalRequired: true,
+            summary,
+          },
+        }
+      ).catch(() => {});
+      appendLog(lookupFailed
+        ? 'Could not verify whether infrastructure files changed; waiting for approval.'
+        : `Repair touched infrastructure files (${files.join(', ')}); waiting for approval.`);
+      return {
+        success: false,
+        changed,
+        approvalRequired: true,
+        files,
+        summary,
+        error: null,
+        executionId: execution._id,
+      };
+    }
+  }
 
   // Self-heal edits live in CodeFile, not on disk, so the orchestrator's
   // per-iteration auto-validation is skipped. Verify the fix here instead:
@@ -1219,6 +1290,14 @@ async function processDeployment(deploymentId) {
           { _id: deployment._id },
           { $set: { env: entries } }
         ).catch(() => {});
+      }
+      if (agentResult.approvalRequired) {
+        return await markGaveUp(
+          deployment,
+          agentResult.summary || 'Deployment self-heal stopped: approval required before redeploying.',
+          agentResult.summary,
+          workspaceId
+        );
       }
       if (!agentResult.success) {
         if (isProviderConfigError(agentResult.error)) {
@@ -1486,6 +1565,7 @@ module.exports = {
   isErrorLine,
   buildFileManifest,
   resolveRepairWorkspaces,
+  detectSensitiveInfraFiles,
   isTokenLimitError,
   isProviderConfigError,
   // exported for tests
