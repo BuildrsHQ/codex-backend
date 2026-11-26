@@ -1,12 +1,20 @@
 const express = require('express');
 const { sendInternalError } = require('../utils/httpErrors');
 const router = express.Router();
-const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
+const stripeConfigured = Boolean(process.env.STRIPE_SECRET_KEY);
+const stripe = stripeConfigured ? require('stripe')(process.env.STRIPE_SECRET_KEY) : null;
 const { authenticateToken } = require('../middleware/auth');
 const Subscription = require('../models/Subscription');
 const User = require('../models/User');
 const BillingScheduler = require('../utils/billingScheduler');
 const { planAmount } = require('../utils/billingPricing');
+
+router.use((req, res, next) => {
+    if (!stripeConfigured) {
+        return res.status(503).json({ error: 'Stripe billing is not configured' });
+    }
+    next();
+});
 
 /**
  * @swagger

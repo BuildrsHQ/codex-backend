@@ -69,27 +69,29 @@ class BillingCron {
                 }
 
                 // Process Stripe charges
-                console.log('Processing Stripe billing cron...');
-                try {
-                    const stripeResults = await StripeBillingScheduler.processDueCharges();
-                    if (stripeResults.length > 0) {
-                        console.log(`✓ Processed ${stripeResults.length} Stripe charges`);
+                if (process.env.STRIPE_SECRET_KEY) {
+                    console.log('Processing Stripe billing cron...');
+                    try {
+                        const stripeResults = await StripeBillingScheduler.processDueCharges();
+                        if (stripeResults.length > 0) {
+                            console.log(`✓ Processed ${stripeResults.length} Stripe charges`);
+                        }
+                    } catch (error) {
+                        console.error('Stripe cron error (non-fatal):', error.message);
                     }
-                } catch (error) {
-                    console.error('Stripe cron error (non-fatal):', error.message);
-                }
 
-                // Reap rows stuck in `processing` (crashed mid-charge). Never
-                // retried blindly — reconciled against the provider first.
-                try {
-                    const reaped = await StripeBillingScheduler.reapStuckCharges();
-                    if (reaped.scanned > 0) {
-                        console.log(
-                            `✓ Billing reaper: ${reaped.completed} completed, ${reaped.failed} failed, ${reaped.pending} unresolved`
-                        );
+                    // Reap rows stuck in `processing` (crashed mid-charge). Never
+                    // retried blindly — reconciled against the provider first.
+                    try {
+                        const reaped = await StripeBillingScheduler.reapStuckCharges();
+                        if (reaped.scanned > 0) {
+                            console.log(
+                                `✓ Billing reaper: ${reaped.completed} completed, ${reaped.failed} failed, ${reaped.pending} unresolved`
+                            );
+                        }
+                    } catch (error) {
+                        console.error('Billing reaper error (non-fatal):', error.message);
                     }
-                } catch (error) {
-                    console.error('Billing reaper error (non-fatal):', error.message);
                 }
 
                 try {

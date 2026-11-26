@@ -503,6 +503,9 @@ subscriptionSchema.index({ status: 1, trialEndsAt: 1 });
 subscriptionSchema.index({ status: 1, 'creditPool.resetAt': 1 });
 subscriptionSchema.index({ status: 1, 'companyId': 1 });
 subscriptionSchema.statics.nextMonthlyReset = nextMonthlyReset;
+// The model is compiled above; statics assigned afterwards are not copied.
+// Mirror the helper so CreditPoolService can call Subscription.nextMonthlyReset.
+module.exports.nextMonthlyReset = nextMonthlyReset;
 
 subscriptionSchema.statics.tierConfigs = {
     developer: {

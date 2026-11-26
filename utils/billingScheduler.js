@@ -1,7 +1,9 @@
 const BillingSchedule = require('../models/BillingSchedule');
 const Subscription = require('../models/Subscription');
 const User = require('../models/User');
-const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
+const stripe = process.env.STRIPE_SECRET_KEY
+    ? require('stripe')(process.env.STRIPE_SECRET_KEY)
+    : null;
 const paystack = require('../config/paystack');
 const flutterwave = require('../config/flutterwave');
 const { planAmountCents } = require('../utils/billingPricing');
@@ -90,6 +92,9 @@ class BillingScheduler {
      * Process a scheduled charge
      */
     static async processCharge(scheduleId) {
+        if (!stripe) {
+            return { success: false, message: 'Stripe is not configured' };
+        }
         // Atomic claim: two ticks (or two instances) racing the same pending
         // row must not both charge the provider. Loser sees non-pending and
         // stands down. Stuck `processing` rows are never auto-reclaimed here —
@@ -338,6 +343,9 @@ class BillingScheduler {
     }
 
     static async reconcileStripeCharge(schedule) {
+        if (!stripe) {
+            throw new Error('Stripe is not configured');
+        }
         schedule.provider = 'stripe';
 
         if (schedule.stripePaymentIntentId) {
