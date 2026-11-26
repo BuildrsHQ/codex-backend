@@ -98,6 +98,10 @@ function main() {
     for (const ref of quoted(head)) state.images = state.images.filter(i => i !== ref);
   } else if (/^docker stats /.test(cmd)) {
     out = Object.keys(state.containers).map(n => n + ' 40.00%').join('\\n');
+  } else if (/mktemp /.test(cmd)) {
+    const [tpl] = quoted(cmd);
+    state.m = (state.m || 0) + 1;
+    out = String(tpl || '/dev/shm/buildrs-runenv/app-XXXX.env').replace(/X+/, 'm' + state.m) + '\\n';
   } else if (/^echo \\$HOME/.test(cmd)) {
     out = '/home/deployer';
   } else if (/wc -l/.test(cmd)) {
@@ -212,11 +216,11 @@ describe('first deploy', () => {
         const envWrite = commands().find(e => e.stdin && e.stdin.includes('API_TOKEN=hunter2-secret'));
         expect(envWrite).toBeDefined();
         expect(envWrite.cmd).toContain('umask 077');
-        expect(envWrite.cmd).toContain('/srv/deploy/.runenv/');
+        expect(envWrite.cmd).toContain('/dev/shm/buildrs-runenv/');
 
         // The env file is removed once the container exists.
         const runAt = indexOfCmd(/^docker run -d/);
-        const removeAt = indexOfCmd(/^rm -f '\/srv\/deploy\/\.runenv\//, runAt);
+        const removeAt = indexOfCmd(/^rm -f '\/dev\/shm\/buildrs-runenv\//, runAt);
         expect(runAt).toBeGreaterThan(-1);
         expect(removeAt).toBeGreaterThan(runAt);
     });

@@ -290,15 +290,16 @@ class AgentSocketHandler {
 
       this.executionLoop(execution, taskId, canonicalWorkspaceId, specId, provider, effectiveModel, effectiveLocalPrivacyMode, socket, refundCredit);
 
-      // Provision container worker if Docker is available (use updateOne so we
-      // never race execution.save() against executionLoop).
-      if (canonicalWorkspaceId) {
+      // Provision container worker if Docker is available. The worker id and
+      // agent branch are derived from taskId, so a task-less run has nothing
+      // to key the container on.
+      if (canonicalWorkspaceId && taskId) {
         try {
           const containerResult = await containerWorker.provisionWorker(
             taskId,
             socket.userId,
             canonicalWorkspaceId,
-            { specId, image: 'node:18-alpine' }
+            { specId, image: 'node:22-alpine' }
           );
           if (containerResult.success) {
             await AgentExecution.updateOne(

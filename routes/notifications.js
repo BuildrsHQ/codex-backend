@@ -7,6 +7,19 @@ const { emitNotificationCount } = require('../utils/realtimeBus');
 
 const currentUserId = (req) => req.userId || req.user?.userId || req.user?.id;
 
+// Never let a background trial sync turn a read into a 500 or an unhandled
+// rejection. Catch and log here, then serve the notifications that exist.
+function runTrialSync(userId) {
+    try {
+        return Promise.resolve(syncTrialNotification(userId)).catch((error) => {
+            console.error('[notifications] trial sync failed:', error.message);
+        });
+    } catch (error) {
+        console.error('[notifications] trial sync failed:', error.message);
+        return Promise.resolve();
+    }
+}
+
 const asyncRoute = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
 /**
@@ -49,7 +62,7 @@ router.get('/', auth, async (req, res) => {
         // The trial reminder is server-owned: reconcile it before reading so
         // the list is never missing it during a trial, and never keeps it
         // after one ends.
-        await syncTrialNotification(userId);
+        await runTrialSync(userId);
 
         const [notifications, count, byCategory, total] = await Promise.all([
             NotificationService.getNotifications(userId, {
@@ -113,7 +126,7 @@ router.get('/', auth, async (req, res) => {
 router.get('/unread-count', auth, async (req, res) => {
     try {
         const userId = currentUserId(req);
-        await syncTrialNotification(userId);
+        await runTrialSync(userId);
         const count = await NotificationService.getUnreadCount(userId);
 
         res.json({
@@ -495,3 +508,4 @@ router.delete('/:id', auth, async (req, res) => {
 });
 
 module.exports = router;
+module.exports.runTrialSync = runTrialSync;

@@ -199,7 +199,26 @@ module.exports = (io) => {
             return session;
         }
 
+        // Per-socket token bucket for high-frequency awareness events: one
+        // client could otherwise write every cursor move to Mongo and flood
+        // the database.
+        const AWARENESS_PER_SECOND = 20;
+        let awarenessTokens = AWARENESS_PER_SECOND;
+        let awarenessRefillAt = Date.now();
+        const allowAwarenessEvent = () => {
+            const now = Date.now();
+            awarenessTokens = Math.min(
+                AWARENESS_PER_SECOND,
+                awarenessTokens + ((now - awarenessRefillAt) / 1000) * AWARENESS_PER_SECOND
+            );
+            awarenessRefillAt = now;
+            if (awarenessTokens < 1) return false;
+            awarenessTokens -= 1;
+            return true;
+        };
+
         socket.on('awareness:cursor', async ({ sessionId, cursor }) => {
+            if (!allowAwarenessEvent()) return;
             const session = await updateSelf(sessionId, p => { p.cursor = cursor; });
             if (session) socket.to(`session:${sessionId}`).emit('awareness:cursor', {
                 userId: socket.userId, sessionId, cursor
@@ -207,6 +226,7 @@ module.exports = (io) => {
         });
 
         socket.on('awareness:hover', async ({ sessionId, cursor }) => {
+            if (!allowAwarenessEvent()) return;
             const session = await updateSelf(sessionId, p => { p.cursor = cursor; });
             if (session) socket.to(`session:${sessionId}`).emit('awareness:hover', {
                 userId: socket.userId, sessionId, cursor
@@ -214,6 +234,7 @@ module.exports = (io) => {
         });
 
         socket.on('awareness:typing', async ({ sessionId, typing }) => {
+            if (!allowAwarenessEvent()) return;
             const session = await updateSelf(sessionId, p => { p.typing = typing; });
             if (session) {
                 socket.to(`session:${sessionId}`).emit('awareness:typing', {

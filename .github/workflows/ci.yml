@@ -10,6 +10,9 @@ jobs:
   lint-and-test:
     runs-on: ubuntu-latest
     strategy:
+      # Let every Node version run to completion; a failure on 20.x must not
+      # cancel 18.x (and vice versa).
+      fail-fast: false
       matrix:
         node-version: [18.x, 20.x]
 
@@ -94,6 +97,15 @@ jobs:
         done < <(find routes middleware config utils models server scripts tests -type f -name '*.js' | sort)
         echo "✓ $count files passed syntax validation"
 
+    # Build before the test suite so a pre-existing test failure cannot skip
+    # the frontend build. The build only needs Node 20.
+    - name: Build frontend
+      if: matrix.node-version == '20.x'
+      run: npm run build --prefix buildrs-frontend
+      env:
+        NEXT_PUBLIC_API_URL: http://localhost:3000
+        NEXT_PUBLIC_SOCKET_URL: http://localhost:3000
+
     - name: Execute Test Suite
       run: npm run test:ci
       env:
@@ -102,13 +114,6 @@ jobs:
         # suite exercises the same code path as a real deployment.
         JWT_SECRET: ci-test-jwt-secret-must-be-at-least-32-chars
         MONGODB_URI: mongodb://localhost:27017/codex-inc-ci-test
-
-    - name: Build frontend
-      if: matrix.node-version == '20.x'
-      run: npm run build --prefix buildrs-frontend
-      env:
-        NEXT_PUBLIC_API_URL: http://localhost:3000
-        NEXT_PUBLIC_SOCKET_URL: http://localhost:3000
 
     - name: Upload coverage report
       if: always()

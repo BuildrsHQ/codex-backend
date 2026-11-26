@@ -144,10 +144,13 @@ describe('entitlementService — idempotent webhooks', () => {
   test('flutterwave webhook activates; replay rejected', async () => {
     const userId = oid('000000000000000000000003');
     await seed(userId);
+    // Flutterwave webhooks are verified with the dedicated webhook hash, not
+    // the API secret (M-11).
+    process.env.FLUTTERWAVE_WEBHOOK_HASH = 'flw-hash';
     process.env.FLUTTERWAVE_SECRET_KEY = 'flw-secret';
     const flw = getAdapter('flutterwave');
     const body = JSON.stringify({ id: 'evt9', event: 'charge.completed', data: { status: 'successful', tx_ref: 'tx9', amount: 565, currency: 'GHS', meta: { userId: String(userId), plan: 'pro_plus' }, customer: { email: 'a@b.c' } } });
-    const evt = await flw.verifyWebhook({ rawBody: Buffer.from(body), signature: 'flw-secret' });
+    const evt = await flw.verifyWebhook({ rawBody: Buffer.from(body), signature: 'flw-hash' });
     const applied = await svc.applyWebhookEvent({ ...evt, userId });
     expect(applied.entitlement.status).toBe('active');
     expect(applied.entitlement.plan).toBe('pro_plus');

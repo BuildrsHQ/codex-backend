@@ -16,6 +16,7 @@ jest.mock('../models/Notification', () => {
     return {
         ...actual,
         find: jest.fn(),
+        findOne: jest.fn(),
         insertMany: jest.fn(),
         countDocuments: jest.fn(),
         aggregate: jest.fn(),
@@ -23,6 +24,11 @@ jest.mock('../models/Notification', () => {
     };
 });
 jest.mock('../models/User', () => ({ find: jest.fn() }));
+// The trial sync is a side effect of the socket handler, not what this suite
+// tests. Keep it offline so it cannot wait on a real Subscription query.
+jest.mock('../models/Subscription', () => ({
+    findOne: jest.fn(() => ({ lean: async () => null })),
+}));
 
 const Notification = require('../models/Notification');
 const User = require('../models/User');

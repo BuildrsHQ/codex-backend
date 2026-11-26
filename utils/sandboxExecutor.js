@@ -20,7 +20,9 @@ const { DEFAULT_SANDBOX_IMAGE, resolveSandboxImage } = require('./sandboxImages'
  * in production. Set SANDBOX_ALLOW_HOST_EXEC=true to enable it locally.
  */
 function hostExecAllowed() {
-    return process.env.NODE_ENV !== 'production';
+    // Opt-in only. NODE_ENV !== 'production' let staging/review/dev boxes run
+    // user-submitted code on the application host.
+    return process.env.SANDBOX_ALLOW_HOST_EXEC === 'true';
 }
 
 /**
@@ -289,8 +291,8 @@ class SandboxExecutor {
      */
     getDockerImage(language) {
         const images = {
-            javascript: 'node:18-alpine',
-            js: 'node:18-alpine',
+            javascript: 'node:22-alpine',
+            js: 'node:22-alpine',
             python: 'python:3.11-alpine',
             java: 'openjdk:17-alpine',
             go: 'golang:1.21-alpine',

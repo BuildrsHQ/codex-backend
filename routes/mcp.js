@@ -30,6 +30,23 @@ function restoreRedacted(submitted, current) {
     return out;
 }
 
+// command/args/env decide what a runner executes. Any member could previously
+// set them, which is remote code execution for the whole company; restrict
+// them to owners and admins.
+function isCompanyAdmin(company, userId) {
+    if (!company || !userId) return false;
+    if (String(company.owner) === String(userId)) return true;
+    return (company.members || []).some((member) => (
+        String(member.user || member.userId) === String(userId)
+        && (member.role === 'owner' || member.role === 'admin')
+    ));
+}
+
+function touchesExecConfig({ command, args, env }) {
+    return Boolean(command) || (Array.isArray(args) && args.length > 0)
+        || (env && typeof env === 'object' && Object.keys(env).length > 0);
+}
+
 // Public shape: everything the UI needs, with secret VALUES stripped (keys
 // preserved so the edit form still lists them).
 function publicServer(s) {
@@ -101,6 +118,15 @@ router.post('/', authenticateToken, ensureCompanyMember, async (req, res) => {
                 return res.status(400).json({ success: false, message: `Invalid serverUrl: ${urlCheck.reason}` });
             }
         }
+        if (touchesExecConfig({ command, args, env })) {
+            const company = await Company.findById(companyId);
+            if (!isCompanyAdmin(company, req.userId)) {
+                return res.status(403).json({
+                    success: false,
+                    message: 'Only company owners or admins can set command, args or env on an MCP server',
+                });
+            }
+        }
         const server = await McpServer.create({
             company: companyId,
             createdBy: req.userId,
@@ -139,6 +165,12 @@ router.put('/:id', authenticateToken, async (req, res) => {
         if (!isOwner && !isMember) return res.status(403).json({ success: false, message: 'Permission denied' });
 
         const { name, transport, serverUrl, command, args, env, headers, enabled } = req.body;
+        if (touchesExecConfig({ command, args, env }) && !isCompanyAdmin(company, req.userId)) {
+            return res.status(403).json({
+                success: false,
+                message: 'Only company owners or admins can set command, args or env on an MCP server',
+            });
+        }
         if (name) server.name = name;
         if (transport) server.transport = transport;
         if (serverUrl !== undefined) server.serverUrl = serverUrl;
@@ -219,6 +251,10 @@ router.post('/:id/probe', authenticateToken, async (req, res) => {
                 const timeout = setTimeout(() => ctrl.abort(), 5000);
                 const res = await fetch(server.serverUrl, {
                     method: 'GET',
+                    // Do not follow redirects: urlSafety validated this hostname,
+                    // and a 3xx could point at 169.254.169.254 or an internal
+                    // service. A redirect is reported as reachable, not chased.
+                    redirect: 'manual',
                     signal: ctrl.signal,
                     headers: { Accept: '*/*', ...(server.headers || {}) },
                 });
