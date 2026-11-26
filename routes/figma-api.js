@@ -325,16 +325,18 @@ router.post('/helper/decode-scene', authenticateToken, (req, res) => {
     }
 
     try {
+        const nodeId = req.body?.nodeId ? (normalizeNodeId(req.body.nodeId) || String(req.body.nodeId).replace('-', ':')) : null;
         const decoded = decodeSceneFrames(frames, {
             fileKey,
             fileName: typeof req.body?.fileName === 'string' ? req.body.fileName : null,
+            nodeId,
         });
         return res.json({
             success: true,
             source: 'helper',
             file: decoded.file,
             pages: decoded.pages,
-            nodesById: decoded.nodesById,
+            ...(decoded.node ? { node: decoded.node } : {}),
         });
     } catch (error) {
         const status = error.code === 'NO_SCHEMA_PACKET' || error.code === 'NO_SCENE_NODES' ? 422 : 400;

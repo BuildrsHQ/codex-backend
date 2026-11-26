@@ -98,7 +98,6 @@ function readMagicHeader(bytes, offset = 0) {
   const tag = String.fromCharCode(...bytes.subarray(offset, offset + 8));
   if (tag !== 'fig-kiwi' && tag !== 'fig-wire') return null;
   const view = new DataView(bytes.buffer, bytes.byteOffset + offset, bytes.byteLength - offset);
-  const version = view.getUint32(8, true);
   let pos = 12;
   const chunks = [];
   while (pos + 4 <= view.byteLength) {
@@ -108,7 +107,7 @@ function readMagicHeader(bytes, offset = 0) {
     chunks.push(bytes.subarray(offset + pos, offset + pos + len));
     pos += len;
   }
-  return chunks.length ? { tag, version, chunks } : null;
+  return chunks.length ? { tag, chunks } : null;
 }
 
 /**
@@ -119,7 +118,6 @@ function extractCandidatePayloads(rawBytes, depth = 0) {
   if (!rawBytes || !rawBytes.length || depth > 2) return [];
   const results = [];
 
-  // 1. Container format (`fig-kiwi` / `fig-wire`) at offset 0..16
   const maxContainerScan = Math.min(16, Math.max(0, rawBytes.length - 12));
   for (let offset = 0; offset <= maxContainerScan; offset += 1) {
     const container = readMagicHeader(rawBytes, offset);
@@ -138,7 +136,6 @@ function extractCandidatePayloads(rawBytes, depth = 0) {
     }
   }
 
-  // 2. Compressed stream at offset 0 or preceded by a short header (e.g. 1..16 bytes)
   const decompressed0 = tryDecompress(rawBytes);
   if (decompressed0) {
     const nested = readMagicHeader(decompressed0, 0);
@@ -149,7 +146,7 @@ function extractCandidatePayloads(rawBytes, depth = 0) {
 
   const scanLimit = Math.min(24, Math.max(0, rawBytes.length - 4));
   for (let offset = 1; offset <= scanLimit; offset += 1) {
-    if (isZstdMagic(rawBytes, offset) || isZlibHeader(rawBytes, offset) || isGzipMagic(rawBytes, offset)) {
+    if (isZstdMagic(rawBytes, offset) || isZlibHeader(rawBytes, offset) || isGzipMagic(bytesSliceOrNull(rawBytes, offset), 0)) {
       const sliced = rawBytes.subarray(offset);
       const decompressed = tryDecompress(sliced);
       if (decompressed) {
@@ -164,9 +161,12 @@ function extractCandidatePayloads(rawBytes, depth = 0) {
     }
   }
 
-  // 3. Raw uncompressed Kiwi payload candidate
   results.push(rawBytes);
   return results;
+}
+
+function bytesSliceOrNull(bytes, offset) {
+  return bytes && offset < bytes.length ? bytes.subarray(offset) : null;
 }
 
 function tryDecodeBinarySchema(bytes) {
@@ -279,8 +279,7 @@ function normalizeNodeType(rawType) {
   return NODE_TYPE_ALIASES[upper] || upper;
 }
 
-function normalizeKiwiNode(raw, normalizedChildren = []) {
-  const id = formatGuid(raw.guid) || String(raw.id || '0:0');
+function normalizeKiwiNode(id, raw, normalizedChildren = []) {
   const type = normalizeNodeType(raw.type);
   const sizeX = Number(raw.size?.x ?? raw.absoluteBoundingBox?.width ?? 0) || 0;
   const sizeY = Number(raw.size?.y ?? raw.absoluteBoundingBox?.height ?? 0) || 0;
@@ -363,29 +362,7 @@ function normalizeKiwiNode(raw, normalizedChildren = []) {
   return node;
 }
 
-function trimSubtree(node, depth = 0, state = { count: 0 }) {
-  if (!node || depth > MAX_SUBTREE_DEPTH || state.count >= MAX_NODES_PER_SUBTREE) return null;
-  state.count += 1;
-  const out = { ...node };
-  delete out.children;
-  if (Array.isArray(node.children) && node.children.length && depth < MAX_SUBTREE_DEPTH) {
-    const trimmed = [];
-    for (const child of node.children.slice(0, 300)) {
-      const next = trimSubtree(child, depth + 1, state);
-      if (next) trimmed.push(next);
-      if (state.count >= MAX_NODES_PER_SUBTREE) break;
-    }
-    if (trimmed.length) out.children = trimmed;
-  }
-  return out;
-}
-
-/**
- * Reconstruct `{ file, pages, nodesById }` from flat Kiwi `nodeChanges`.
- */
-function buildSceneFromNodeChanges(nodeChanges, { fileKey, fileName = null } = {}) {
-  const mergedById = new Map();
-
+function mergeNodeChangesInto(mergedById, nodeChanges) {
   for (const nc of nodeChanges || []) {
     if (!nc || typeof nc !== 'object') continue;
     const id = formatGuid(nc.guid);
@@ -395,9 +372,11 @@ function buildSceneFromNodeChanges(nodeChanges, { fileKey, fileName = null } = {
       continue;
     }
     const prev = mergedById.get(id);
-    mergedById.set(id, prev ? { ...prev, ...nc } : { ...nc });
+    mergedById.set(id, prev ? Object.assign(prev, nc) : { ...nc });
   }
+}
 
+function indexMergedNodes(mergedById) {
   const childrenMap = new Map();
   let docNode = null;
   for (const [id, raw] of mergedById) {
@@ -414,25 +393,41 @@ function buildSceneFromNodeChanges(nodeChanges, { fileKey, fileName = null } = {
   for (const entries of childrenMap.values()) {
     entries.sort((a, b) => comparePositions(a.position, b.position));
   }
+  return { childrenMap, docNode };
+}
 
-  function materialize(id, depth = 0, visited = new Set()) {
-    if (depth > MAX_TREE_DEPTH || visited.has(id)) return null;
-    const raw = mergedById.get(id);
-    if (!raw) return null;
-    const nextVisited = new Set(visited);
-    nextVisited.add(id);
+function materializeSubtree(id, mergedById, childrenMap, state = { count: 0 }, depth = 0, visited = new Set()) {
+  if (depth > MAX_SUBTREE_DEPTH || depth > MAX_TREE_DEPTH || state.count >= MAX_NODES_PER_SUBTREE || visited.has(id)) {
+    return null;
+  }
+  const raw = mergedById.get(id);
+  if (!raw) return null;
 
+  state.count += 1;
+  visited.add(id);
+
+  const childNodes = [];
+  if (depth < MAX_SUBTREE_DEPTH && state.count < MAX_NODES_PER_SUBTREE) {
     const childEntries = childrenMap.get(id) || [];
-    const childNodes = [];
-    for (const entry of childEntries) {
-      const materialized = materialize(entry.id, depth + 1, nextVisited);
-      if (materialized) childNodes.push(materialized);
+    for (const entry of childEntries.slice(0, 300)) {
+      const child = materializeSubtree(entry.id, mergedById, childrenMap, state, depth + 1, visited);
+      if (child) childNodes.push(child);
+      if (state.count >= MAX_NODES_PER_SUBTREE) break;
     }
-    return normalizeKiwiNode(raw, childNodes);
   }
 
+  visited.delete(id);
+  return normalizeKiwiNode(id, raw, childNodes);
+}
+
+/**
+ * Reconstruct `{ file, pages, node? }` from merged Kiwi nodes.
+ * When `nodeId` is omitted, only pages & top-level frame metadata are built (fast, tiny).
+ * When `nodeId` is specified, only that single requested frame subtree is materialized.
+ */
+function buildSceneFromMergedMap(mergedById, { fileKey, fileName = null, nodeId = null } = {}) {
+  const { childrenMap, docNode } = indexMergedNodes(mergedById);
   const pages = [];
-  const nodesById = {};
 
   let canvasEntries = [];
   if (docNode) {
@@ -448,46 +443,51 @@ function buildSceneFromNodeChanges(nodeChanges, { fileKey, fileName = null } = {
     canvasEntries.sort((a, b) => comparePositions(a.position, b.position));
   }
 
-  for (const canvasEntry of canvasEntries) {
-    const canvasNode = materialize(canvasEntry.id, 1);
-    if (!canvasNode) continue;
-
-    const frames = [];
-    const pushFrameSummary = (node, sectionName = null) => {
-      frames.push({
-        id: node.id,
-        name: sectionName ? `${sectionName} / ${node.name}` : node.name,
-        type: node.type,
-        width: Math.round(node.absoluteBoundingBox?.width || 0),
-        height: Math.round(node.absoluteBoundingBox?.height || 0),
-        thumbnailUrl: null,
-      });
-      if (!nodesById[node.id]) {
-        const snapshotNode = trimSubtree(node);
-        if (snapshotNode) nodesById[node.id] = snapshotNode;
-      }
+  const toFrameSummary = (entry, sectionName = null) => {
+    const type = normalizeNodeType(entry.raw.type);
+    const name = String(entry.raw.name || 'Untitled');
+    return {
+      id: entry.id,
+      name: sectionName ? `${sectionName} / ${name}` : name,
+      type,
+      width: Math.round(Number(entry.raw.size?.x ?? entry.raw.absoluteBoundingBox?.width ?? 0) || 0),
+      height: Math.round(Number(entry.raw.size?.y ?? entry.raw.absoluteBoundingBox?.height ?? 0) || 0),
+      thumbnailUrl: null,
     };
+  };
 
-    for (const child of canvasNode.children || []) {
-      if (child.type === 'FRAME' || child.type === 'COMPONENT' || child.type === 'COMPONENT_SET') {
-        pushFrameSummary(child);
-      } else if (child.type === 'SECTION') {
-        pushFrameSummary(child);
-        for (const nested of child.children || []) {
-          if (nested.type === 'FRAME' || nested.type === 'COMPONENT' || nested.type === 'COMPONENT_SET') {
-            pushFrameSummary(nested, child.name);
+  for (const canvasEntry of canvasEntries) {
+    const frames = [];
+    const topEntries = childrenMap.get(canvasEntry.id) || [];
+    for (const child of topEntries) {
+      const type = normalizeNodeType(child.raw.type);
+      if (type === 'FRAME' || type === 'COMPONENT' || type === 'COMPONENT_SET') {
+        frames.push(toFrameSummary(child));
+      } else if (type === 'SECTION') {
+        frames.push(toFrameSummary(child));
+        const sectionName = String(child.raw.name || 'Section');
+        for (const nested of childrenMap.get(child.id) || []) {
+          const nestedType = normalizeNodeType(nested.raw.type);
+          if (nestedType === 'FRAME' || nestedType === 'COMPONENT' || nestedType === 'COMPONENT_SET') {
+            frames.push(toFrameSummary(nested, sectionName));
           }
         }
-      } else if (FRAME_LIKE_TYPES.has(child.type)) {
-        pushFrameSummary(child);
+      } else if (FRAME_LIKE_TYPES.has(type)) {
+        frames.push(toFrameSummary(child));
       }
     }
 
     pages.push({
-      id: canvasNode.id,
-      name: canvasNode.name,
+      id: canvasEntry.id,
+      name: String(canvasEntry.raw.name || 'Page'),
       frames,
     });
+  }
+
+  let requestedNode = null;
+  if (nodeId) {
+    const normalizedId = String(nodeId).replace('-', ':');
+    requestedNode = materializeSubtree(normalizedId, mergedById, childrenMap);
   }
 
   const resolvedName = (fileName && String(fileName).trim())
@@ -504,15 +504,21 @@ function buildSceneFromNodeChanges(nodeChanges, { fileKey, fileName = null } = {
       editorType: 'figma',
     },
     pages,
-    nodesById,
+    node: requestedNode,
   };
+}
+
+function buildSceneFromNodeChanges(nodeChanges, options = {}) {
+  const mergedById = new Map();
+  mergeNodeChangesInto(mergedById, nodeChanges);
+  return buildSceneFromMergedMap(mergedById, options);
 }
 
 /**
  * Decode captured Figma multiplayer WebSocket / `.fig` binary frames into
- * structured `{ file, pages, nodesById }`.
+ * structured `{ file, pages, node }`.
  */
-function decodeSceneFrames(rawFrames, { fileKey = null, fileName = null } = {}) {
+function decodeSceneFrames(rawFrames, { fileKey = null, fileName = null, nodeId = null } = {}) {
   const candidates = [];
   for (const frame of rawFrames || []) {
     const bytes = toUint8Array(frame);
@@ -537,29 +543,33 @@ function decodeSceneFrames(rawFrames, { fileKey = null, fileName = null } = {}) 
     throw error;
   }
 
-  const allNodeChanges = [];
+  const mergedById = new Map();
   let decodedPacketCount = 0;
+  let totalNodeChanges = 0;
+
   for (let i = 0; i < candidates.length; i += 1) {
     if (i === schemaCandidateIndex) continue;
     const msg = tryDecodeMessage(schemaInfo.compiled, candidates[i]);
+    candidates[i] = null;
     if (msg && Array.isArray(msg.nodeChanges) && msg.nodeChanges.length) {
       decodedPacketCount += 1;
-      allNodeChanges.push(...msg.nodeChanges);
+      totalNodeChanges += msg.nodeChanges.length;
+      mergeNodeChangesInto(mergedById, msg.nodeChanges);
     }
   }
 
-  if (!allNodeChanges.length) {
+  if (!totalNodeChanges) {
     const error = new Error('Captured Figma session did not include canvas node data yet.');
     error.code = 'NO_SCENE_NODES';
     throw error;
   }
 
-  const scene = buildSceneFromNodeChanges(allNodeChanges, { fileKey, fileName });
+  const scene = buildSceneFromMergedMap(mergedById, { fileKey, fileName, nodeId });
   return {
     ...scene,
     stats: {
       packetCount: decodedPacketCount,
-      nodeChangeCount: allNodeChanges.length,
+      nodeChangeCount: totalNodeChanges,
     },
   };
 }

@@ -712,23 +712,35 @@ async function readCapturedSceneFromTab(tabId, fileKey, { waitMs = 22000 } = {})
   return lastSnapshot;
 }
 
-async function decodeSceneViaBackend(fileKey, fileName, frames, settings) {
+async function decodeSceneViaBackend(fileKey, fileName, frames, settings, nodeId = null) {
   if (!settings?.authToken) {
     throw new Error('Open Buildrs and sign in, then reload frames.');
   }
 
   let response;
-  try {
-    response = await fetch(`${settings.apiBase}/api/figma/helper/decode-scene`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${settings.authToken}`,
-      },
-      body: JSON.stringify({ fileKey, fileName, frames }),
-    });
-  } catch (error) {
-    throw new Error(`Could not reach Buildrs at ${settings.apiBase}.`);
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      response = await fetch(`${settings.apiBase}/api/figma/helper/decode-scene`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${settings.authToken}`,
+        },
+        body: JSON.stringify({ fileKey, fileName, frames, ...(nodeId ? { nodeId } : {}) }),
+      });
+    } catch (error) {
+      if (attempt < 2) {
+        await new Promise((r) => setTimeout(r, 1500));
+        continue;
+      }
+      throw new Error(`Could not reach Buildrs at ${settings.apiBase}.`);
+    }
+
+    if ((response.status === 502 || response.status === 503 || response.status === 504) && attempt < 2) {
+      await new Promise((r) => setTimeout(r, 1800));
+      continue;
+    }
+    break;
   }
 
   const data = await response.json().catch(() => ({}));
@@ -744,7 +756,9 @@ async function decodeSceneViaBackend(fileKey, fileName, frames, settings) {
   return data;
 }
 
-function cacheDecodedScene(fileKey, decoded, metaName = null) {
+const rawFramesCache = new Map();
+
+function cacheDecodedScene(fileKey, decoded, metaName = null, frames = null) {
   const resolvedName = metaName || decoded.file?.name || 'Untitled file';
   const fileData = {
     name: resolvedName,
@@ -755,18 +769,14 @@ function cacheDecodedScene(fileKey, decoded, metaName = null) {
   fileCache.set(fileKey, { at: Date.now(), data: fileData });
   if (fileCache.size > 15) fileCache.delete(fileCache.keys().next().value);
 
-  const nodesById = decoded.nodesById || {};
-  for (const [id, node] of Object.entries(nodesById)) {
-    if (!node) continue;
-    const normalizedId = String(id).replace('-', ':');
-    const payload = { fileName: resolvedName, node };
-    nodeCache.set(`${fileKey}:${normalizedId}`, { at: Date.now(), data: payload });
-    if (nodeCache.size > 60) nodeCache.delete(nodeCache.keys().next().value);
+  if (Array.isArray(frames) && frames.length) {
+    rawFramesCache.set(fileKey, { at: Date.now(), fileName: resolvedName, frames });
+    if (rawFramesCache.size > 6) rawFramesCache.delete(rawFramesCache.keys().next().value);
   }
   return fileData;
 }
 
-async function captureAndDecodeInTab(tabId, fileKey, settings, { waitMs = 22000 } = {}) {
+async function captureAndDecodeInTab(tabId, fileKey, settings, { waitMs = 22000, nodeId = null } = {}) {
   await waitForTabComplete(tabId, 45000);
   const capture = await readCapturedSceneFromTab(tabId, fileKey, { waitMs });
   if (!capture || !capture.frames?.length) {
@@ -789,12 +799,13 @@ async function captureAndDecodeInTab(tabId, fileKey, settings, { waitMs = 22000 
     if (metaInj?.result?.name) metaName = metaInj.result.name;
   } catch (_) { /* optional meta title */ }
 
-  const decoded = await decodeSceneViaBackend(fileKey, metaName, capture.frames, settings);
-  return cacheDecodedScene(fileKey, decoded, metaName);
+  const decoded = await decodeSceneViaBackend(fileKey, metaName, capture.frames, settings, nodeId);
+  const fileData = cacheDecodedScene(fileKey, decoded, metaName, capture.frames);
+  return { fileData, decoded };
 }
 
-async function getFile(fileKey, { bypassCache = false } = {}) {
-  if (!bypassCache) {
+async function getFile(fileKey, { bypassCache = false, nodeId = null } = {}) {
+  if (!bypassCache && !nodeId) {
     const cached = fileCache.get(fileKey);
     if (cached && Date.now() - cached.at < FILE_CACHE_TTL_MS) return cached.data;
   }
@@ -814,7 +825,8 @@ async function getFile(fileKey, { bypassCache = false } = {}) {
     }
     if (snap && snap.frames?.length) {
       try {
-        return await captureAndDecodeInTab(existingTab.id, fileKey, settings, { waitMs: 4000 });
+        const result = await captureAndDecodeInTab(existingTab.id, fileKey, settings, { waitMs: 4000, nodeId });
+        return nodeId ? result : result.fileData;
       } catch (err) {
         console.warn('Helper: Existing tab capture incomplete, opening clean session tab:', err.message);
       }
@@ -830,7 +842,8 @@ async function getFile(fileKey, { bypassCache = false } = {}) {
   if (!tab?.id) throw new Error('Could not open Figma in this browser.');
 
   try {
-    return await captureAndDecodeInTab(tab.id, fileKey, settings, { waitMs: 24000 });
+    const result = await captureAndDecodeInTab(tab.id, fileKey, settings, { waitMs: 24000, nodeId });
+    return nodeId ? result : result.fileData;
   } finally {
     chrome.tabs.remove(tab.id, () => void chrome.runtime.lastError);
   }
@@ -890,39 +903,30 @@ async function getNode(fileKey, nodeId) {
   const cached = nodeCache.get(cacheKey);
   if (cached && Date.now() - cached.at < NODE_CACHE_TTL_MS) return cached.data;
 
-  // Decode the full file scene (which populates nodeCache for every frame and section).
-  await getFile(fileKey, { bypassCache: true });
-  const populated = nodeCache.get(cacheKey);
-  if (populated) return populated.data;
-
-  const { tab, created } = await getFigmaTab(fileKey);
-  if (!tab?.id) throw new Error('Could not open Figma in this browser.');
-
-  try {
-    await waitForTabComplete(tab.id, 45000);
-    let injection;
+  // Reuse captured WebSocket frames from rawFramesCache first to extract just this frame subtree.
+  const rawCached = rawFramesCache.get(fileKey);
+  if (rawCached && Date.now() - rawCached.at < NODE_CACHE_TTL_MS && rawCached.frames?.length) {
     try {
-      [injection] = await chrome.scripting.executeScript({
-        target: { tabId: tab.id },
-        func: fetchNodeInPage,
-        args: [fileKey, normalizedId],
-      });
-    } catch (error) {
-      throw new Error('Could not read Figma. Reload the Buildrs Figma Helper at chrome://extensions, then try again.');
-    }
+      const settings = await getSettings();
+      const decoded = await decodeSceneViaBackend(fileKey, rawCached.fileName, rawCached.frames, settings, normalizedId);
+      if (decoded?.node) {
+        const data = { fileName: decoded.file?.name || rawCached.fileName || null, node: decoded.node };
+        nodeCache.set(cacheKey, { at: Date.now(), data });
+        if (nodeCache.size > 60) nodeCache.delete(nodeCache.keys().next().value);
+        return data;
+      }
+    } catch (_) { /* fall through to live capture */ }
+  }
 
-    const result = injection?.result;
-    if (!result || !result.ok || !result.node) {
-      throw new Error(result?.error || 'Could not find that frame in the captured Figma design.');
-    }
-
-    const data = { fileName: result.fileName || null, node: result.node };
+  const { decoded, fileData } = await getFile(fileKey, { bypassCache: true, nodeId: normalizedId });
+  if (decoded?.node) {
+    const data = { fileName: fileData?.name || decoded.file?.name || null, node: decoded.node };
     nodeCache.set(cacheKey, { at: Date.now(), data });
     if (nodeCache.size > 60) nodeCache.delete(nodeCache.keys().next().value);
     return data;
-  } finally {
-    if (created && tab.id) chrome.tabs.remove(tab.id, () => void chrome.runtime.lastError);
   }
+
+  throw new Error('Could not find that frame in the captured Figma design.');
 }
 
 async function handleAuth(message) {

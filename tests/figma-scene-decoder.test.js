@@ -134,6 +134,7 @@ describe('figmaSceneDecoder', () => {
     const decoded = decodeSceneFrames([containerBase64], {
       fileKey: 'tnCiDorshTlhYYrFkhNpI1',
       fileName: 'Marketing Site',
+      nodeId: '1:2',
     });
 
     expect(decoded.file).toEqual(expect.objectContaining({
@@ -149,7 +150,7 @@ describe('figmaSceneDecoder', () => {
         ],
       },
     ]);
-    expect(decoded.nodesById['1:2']).toEqual(expect.objectContaining({
+    expect(decoded.node).toEqual(expect.objectContaining({
       id: '1:2',
       type: 'FRAME',
       name: 'Pricing',
@@ -233,17 +234,17 @@ describe('POST /api/figma/helper/decode-scene', () => {
   app.use(express.json({ limit: '5mb' }));
   app.use('/api/figma', figmaRouter);
 
-  test('returns decoded pages and node subtrees without calling Figma REST API', async () => {
+  test('returns decoded pages and requested node subtree without calling Figma REST API', async () => {
     const { containerBase64 } = buildSyntheticContainer({ tag: 'fig-kiwi' });
     const response = await request(app)
       .post('/api/figma/helper/decode-scene')
-      .send({ fileKey: 'tnCiDorshTlhYYrFkhNpI1', fileName: 'App UI', frames: [containerBase64] });
+      .send({ fileKey: 'tnCiDorshTlhYYrFkhNpI1', fileName: 'App UI', nodeId: '1-2', frames: [containerBase64] });
 
     expect(response.status).toBe(200);
     expect(response.body.success).toBe(true);
     expect(response.body.source).toBe('helper');
     expect(response.body.pages[0].frames[0]).toMatchObject({ id: '1:2', name: 'Pricing', width: 1440, height: 900 });
-    expect(response.body.nodesById['1:2']).toMatchObject({ id: '1:2', name: 'Pricing' });
+    expect(response.body.node).toMatchObject({ id: '1:2', name: 'Pricing' });
   });
 
   test('rejects invalid file key cleanly', async () => {
