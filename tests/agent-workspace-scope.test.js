@@ -55,6 +55,8 @@ jest.mock('../models/AgentExecution', () => {
       create: jest.fn(),
       findOne: jest.fn(),
       findOneAndUpdate: jest.fn(),
+      updateOne: jest.fn(),
+      findById: jest.fn(),
       findByIdAndUpdate: jest.fn(),
       deleteOne: jest.fn(),
     }
@@ -564,6 +566,32 @@ describe('agent-v1 workspace authorization', () => {
 
     expect(res.status).toBe(404);
     expect(sddVerificationService.verifySpec).not.toHaveBeenCalled();
+  });
+});
+
+describe('failed run retry', () => {
+  test('retries the original task without requiring a new instruction', async () => {
+    const failed = execution({ status: 'failed', taskTitle: 'Original task', summary: 'no changes', metadata: {} });
+    AgentExecution.findOne.mockResolvedValue(failed);
+    AgentExecution.updateOne.mockResolvedValue({ acknowledged: true });
+    AgentExecution.findById.mockImplementation(() => ({ select: () => ({ lean: async () => ({ status: 'running' }) }) }));
+    CreditPoolService.deductCredits.mockResolvedValue({ success: true, remaining: 9 });
+    AgentExecution.findOne.mockResolvedValue(failed);
+
+    const res = await request(app)
+      .post('/api/v1/agent/tweak')
+      .send({ executionId: EXEC_A });
+
+    expect(res.status).toBe(200);
+    expect(AgentExecution.updateOne).toHaveBeenCalledWith(
+      expect.objectContaining({ _id: EXEC_A }),
+      expect.objectContaining({ $set: expect.objectContaining({ status: 'running', tweaks: [] }) })
+    );
+    // The original task is not overwritten by a retry instruction.
+    expect(failed.taskTitle).toBe('Original task');
+    // The old hard-coded minimax model is not used on a retry.
+    expect(failed.tweakModelUsed).not.toBe('minimax/minimax-m3.1-flash');
+    expect(CreditPoolService.deductCredits).toHaveBeenCalledTimes(1);
   });
 });
 

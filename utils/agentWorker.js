@@ -151,8 +151,7 @@ async function runAgent() {
     });
     const codeFiles = await loadCodeFiles(workspaceId, projectId, snapshot.codebaseSnapshot?.files || []);
     if (codeFiles.length === 0) {
-      const message = 'No files were found for this project, so the agent is working without repository context. Open the project so its files are synced, then delegate again if the result is wrong.';
-      postProgress({ status: 'running', phase: 'context_assembly', message });
+      throw new Error('No project files were found. Open the project so its files are synced, then retry the run.');
     }
     const project = await loadProject(execution, task, projectId);
 

@@ -509,7 +509,7 @@ function StartSession({ initialTitle, model, company, onBack, onStarted, onOpenM
   );
 }
 
-function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onNewSession, busy, notice, error, onApprove, onReject, onCancel }) {
+function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onNewSession, busy, notice, error, onApprove, onReject, onCancel, onRetry }) {
   const [selectedPath, setSelectedPath] = useState('');
   const [confirmReject, setConfirmReject] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -592,6 +592,11 @@ function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onNe
           {stoppable && (
             <button type="button" className={s.buttonDanger} onClick={() => setConfirmCancel(true)} disabled={busy}>
               <X size={15} /> Stop Session
+            </button>
+          )}
+          {execution.status === 'failed' && (
+            <button type="button" className={s.buttonPrimary} onClick={onRetry} disabled={busy}>
+              {busy ? <Loader2 size={16} className={s.spinner} /> : <RefreshCw size={15} />} Retry
             </button>
           )}
           {!reviewable && (merged || rejected || cancelled) && (
@@ -771,7 +776,7 @@ function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onNe
                     : meta.label === 'Merged'
                       ? 'Changes were merged into the base branch.'
                       : execution.status === 'failed'
-                        ? 'The run failed. Check the output above and start a new session.'
+                        ? 'The run failed. Check the output above, then retry. The agent will reload the latest project files and run the original task again.'
                         : 'No further action is available for this session.'}
             </span>
           </div>
@@ -1173,6 +1178,21 @@ function AiAgentsPage() {
     }
   }, [session, refreshSessions]);
 
+  const retrySession = useCallback(async () => {
+    if (!session) return;
+    setBusy(true);
+    setActionError('');
+    try {
+      await agentApi.retry(session._id);
+      setNotice('Retry started. The agent is loading the latest project files.');
+      await refreshSessions();
+    } catch (err) {
+      setActionError(err.message || 'The retry could not be started.');
+    } finally {
+      setBusy(false);
+    }
+  }, [session, refreshSessions]);
+
   const submitTweak = useCallback(async (instruction) => {
     if (!session) return;
     setBusy(true);
@@ -1262,6 +1282,7 @@ function AiAgentsPage() {
           onBack={() => router.push('/ai-agents')}
           onTweak={() => router.push({ pathname: '/ai-agents', query: { session: session._id, view: 'tweak' } })}
           onRefresh={() => refreshSessions()}
+          onRetry={retrySession}
           onNewSession={() => router.push('/ai-agents?view=start')}
           busy={busy}
           notice={notice}

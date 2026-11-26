@@ -684,6 +684,12 @@ export const agentApi = {
       // Route requires `instruction`; taskId is accepted but unused there.
       body: JSON.stringify({ executionId, taskId, instruction: feedback }),
     }),
+  // Retry a failed run with its original task and the latest project files.
+  retry: (executionId) =>
+    apiFetch('/api/v1/agent/tweak', {
+      method: 'POST',
+      body: JSON.stringify({ executionId }),
+    }),
   cancel: (executionId) =>
     apiFetch('/api/v1/agent/cancel', {
       method: 'POST',

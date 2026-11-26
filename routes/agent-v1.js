@@ -916,30 +916,32 @@ router.post('/tweak', authenticateToken, async (req, res) => {
   let creditCharged = false;
   try {
     const { executionId, instruction, modelTier } = req.body;
-    if (!instruction?.trim()) return res.status(400).json({ success: false, message: 'Instruction is required' });
+    const feedback = String(instruction || '').trim();
     const execution = await AgentExecution.findOne({ _id: executionId, userId: req.userId });
     if (!execution) return res.status(404).json({ success: false, message: 'Session not found' });
     if (!['awaiting_review', 'awaiting_approval', 'failed'].includes(execution.status)) return res.status(409).json({ success: false, message: 'Session cannot be resumed in its current state' });
+    // A failed run can be retried with its original task. An instruction is
+    // only required when changing a run that is awaiting review.
+    if (execution.status !== 'failed' && !feedback) {
+      return res.status(400).json({ success: false, message: 'Instruction is required' });
+    }
 
     const workspaceAccess = await resolveExecutionWorkspace(execution, req.userId);
     if (!workspaceAccess.ok) {
       return res.status(403).json({ success: false, message: workspaceAccess.reason || 'Workspace access denied' });
     }
-    const workspaceId = workspaceAccess.workspaceId;
+    // Personal runs store no workspace id. Their user id is the file scope,
+    // so use it on retry to reload current files instead of an old snapshot.
+    const workspaceId = workspaceAccess.workspaceId || req.userId;
 
-    // Cost-prioritized model selection for tweaks:
-    // - cheap: use minimax/minimax-m3.1-flash (lowest token cost, good for simple tweaks)
-    // - standard: use the original execution's provider/model
-    // - premium: use the original execution's provider/model (explicit user choice)
-    // Default to cheap for tweaks to avoid burning big token credits on simple follow-ups.
-    const tier = modelTier && ['cheap', 'standard', 'premium'].includes(modelTier) ? modelTier : 'cheap';
-    const cheapModel = 'minimax/minimax-m3.1-flash';
-    const useCheapModel = tier === 'cheap';
-    const tweakProvider = useCheapModel ? 'openrouter' : (metaValue(execution, 'provider') || 'openrouter');
-    const tweakModel = useCheapModel ? cheapModel : aiRouterService.normalizeModel(metaValue(execution, 'provider') || 'openrouter', metaValue(execution, 'model') || execution.model || null);
-
-    const creditCost = useCheapModel
-      ? Math.floor(AGENT_JOB_CREDIT_COST * 0.4) // ~40% of full cost for cheap tier
+    // Retry the original run's model by default. A hard-coded cheap model is
+    // not configured on the server, so it could fail before the worker started.
+    // Callers can still explicitly ask for the standard model tier.
+    const tier = modelTier && ['cheap', 'standard', 'premium'].includes(modelTier) ? modelTier : 'standard';
+    const tweakProvider = metaValue(execution, 'provider') || undefined;
+    const tweakModel = aiRouterService.normalizeModel(tweakProvider || 'openrouter', metaValue(execution, 'model') || execution.model || null);
+    const creditCost = tier === 'cheap'
+      ? Math.floor(AGENT_JOB_CREDIT_COST * 0.4)
       : AGENT_JOB_CREDIT_COST;
     const credit = await CreditPoolService.deductCredits(req.userId, creditCost);
     if (!credit.success) {
@@ -953,55 +955,72 @@ router.post('/tweak', authenticateToken, async (req, res) => {
     }
     creditCharged = true;
 
-    execution.tweaks.push({ instruction: instruction.trim(), addedAt: new Date(), modelTier: tier });
-    trimToLast(execution.tweaks, MAX_TWEAKS);
+    if (feedback) {
+      execution.tweaks.push({ instruction: feedback, addedAt: new Date(), modelTier: tier });
+      trimToLast(execution.tweaks, MAX_TWEAKS);
+    }
     execution.retryCount = (execution.retryCount || 0) + 1;
+    // Conditional update: the worker may already have saved this run. The old
+    // document save failed with a version error and silently lost the retry.
+    await AgentExecution.updateOne(
+      { _id: execution._id, status: { $in: ['awaiting_review', 'awaiting_approval', 'failed'] } },
+      {
+        $set: {
+          status: 'running', startedAt: new Date(), completedAt: null, summary: null,
+          // Retry with no feedback: use the original task, not the last tweak.
+          tweaks: feedback ? execution.tweaks : [], retryCount: execution.retryCount,
+          tweakModelTier: tier, tweakModelUsed: tweakModel,
+        },
+        ...(feedback ? { $push: { terminalLog: { timestamp: new Date(), type: 'follow_up', message: feedback } } } : {}),
+      }
+    );
     execution.status = 'running';
-    execution.startedAt = new Date();
-    execution.completedAt = null;
-    execution.terminalLog.push({ timestamp: new Date(), type: 'follow_up', message: instruction.trim() });
-    trimToLast(execution.terminalLog, MAX_AGENT_LOG);
-    execution.tweakModelTier = tier;
-    execution.tweakModelUsed = tweakModel;
-    await execution.save();
     const specIds = metaValue(execution, 'specIds') || [];
     const localPrivacyMode = metaValue(execution, 'localPrivacyMode') || false;
     const targetTaskId = execution.taskId?.toString() || metaValue(execution, 'taskId') || null;
     const projectId = resolveProjectId({ execution });
     spawnAgentWorker(execution._id.toString(), targetTaskId, workspaceId, projectId, specIds, tweakProvider, tweakModel, localPrivacyMode)
-      .then(async () => {
-        if (await executionWasCancelled(execution._id)) return;
-        execution.status = 'awaiting_review';
-        execution.completedAt = new Date();
-        await execution.save();
-        if (targetTaskId) {
-          await LocalTask.findOneAndUpdate({ _id: targetTaskId, userId: req.userId }, {
-            'agentExecution.status': 'awaiting_approval',
-            'agentExecution.error': '',
-            $push: { 'agentExecution.logs': { timestamp: new Date(), message: 'Agent follow-up completed; changes are ready for review' } },
-            updatedAt: new Date(),
-          }).catch((error) => console.error('[agent] could not sync tweak task:', error.message));
+      .then(
+        async () => {
+          if (await executionWasCancelled(execution._id)) return;
+          await AgentExecution.updateOne(
+            { _id: execution._id, status: { $in: ['queued', 'idle', 'running'] } },
+            { $set: { status: 'awaiting_review', completedAt: new Date() } }
+          );
+          if (targetTaskId) {
+            await LocalTask.findOneAndUpdate({ _id: targetTaskId, userId: req.userId }, {
+              'agentExecution.status': 'awaiting_approval',
+              'agentExecution.error': '',
+              $push: { 'agentExecution.logs': { timestamp: new Date(), message: 'Agent follow-up completed; changes are ready for review' } },
+              updatedAt: new Date(),
+            }).catch((error) => console.error('[agent] could not sync tweak task:', error.message));
+          }
+        },
+        async (error) => {
+          if (await executionWasCancelled(execution._id)) return;
+          const message = error.message || 'Agent follow-up failed';
+          if (creditCharged) {
+            creditCharged = false;
+            await refundAgentCredit(req.userId);
+          }
+          await AgentExecution.updateOne(
+            { _id: execution._id, status: { $in: ['queued', 'idle', 'running'] } },
+            {
+              $set: { status: 'failed', completedAt: new Date(), summary: message },
+              $push: { terminalLog: { timestamp: new Date(), type: 'error', message } },
+            }
+          );
+          if (targetTaskId) {
+            await LocalTask.findByIdAndUpdate(targetTaskId, {
+              'agentExecution.status': 'failed',
+              'agentExecution.error': message,
+              $push: { 'agentExecution.logs': { timestamp: new Date(), message: `Agent follow-up failed: ${message}` } },
+              updatedAt: new Date(),
+            }).catch((taskError) => console.error('[agent] could not sync tweak failure:', taskError.message));
+          }
         }
-      })
-      .catch(async (error) => {
-        if (await executionWasCancelled(execution._id)) return;
-        execution.status = 'failed';
-        execution.completedAt = new Date();
-        execution.terminalLog.push({ timestamp: new Date(), type: 'error', message: error.message });
-        await execution.save();
-        if (targetTaskId) {
-          await LocalTask.findOneAndUpdate({ _id: targetTaskId, userId: req.userId }, {
-            'agentExecution.status': 'failed',
-            'agentExecution.error': error.message,
-            $push: { 'agentExecution.logs': { timestamp: new Date(), message: `Agent follow-up failed: ${error.message}` } },
-            updatedAt: new Date(),
-          }).catch((taskError) => console.error('[agent] could not sync tweak failure:', taskError.message));
-        }
-        if (creditCharged) {
-          creditCharged = false;
-          await refundAgentCredit(req.userId);
-        }
-      });
+      );
+
     res.json({ success: true, execution, tweakModelTier: tier, tweakModelUsed: tweakModel });
   } catch (error) {
     if (creditCharged) {

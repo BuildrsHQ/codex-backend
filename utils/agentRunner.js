@@ -304,6 +304,8 @@ function buildAgentContext({
     '',
     'HOW TO WORK',
     '- Read the supplied relevant files and the repository manifest before deciding where changes belong.',
+    '- Only the listed files contain source content. Do not invent imports, exports or paths for files whose contents were not supplied.',
+    '- If a file is truncated or a dependency is missing, make the smallest safe change using what is shown and record the assumption in your plan.',
     '- Reuse existing imports, helpers, naming, styling, and API conventions. Do not invent a parallel implementation when an existing file can be edited.',
     '- If the task references a project, screen, endpoint, model, or flow, locate its existing implementation in the manifest first.',
     '- Make the smallest coherent set of changes that fully implements the request. It is better to change one real file correctly than to describe ten hypothetical ones.',

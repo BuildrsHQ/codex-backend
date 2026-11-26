@@ -39,17 +39,18 @@ jest.mock('../models/AgentExecution', () => ({
 }));
 jest.mock('../models/LocalProject', () => ({ findById: jest.fn(() => ({ lean: async () => null })) }));
 jest.mock('../models/LocalTask', () => ({ findById: jest.fn(() => ({ lean: async () => null })) }));
-jest.mock('../models/CodeFile', () => ({ find: jest.fn(() => ({ select: () => ({ lean: async () => [] }) })) }));
+jest.mock('../models/CodeFile', () => ({ find: jest.fn(() => ({ select: () => ({ lean: async () => [{ path: 'index.js', name: 'index.js', language: 'javascript', content: 'x' }] }) })) }));
 jest.mock('../models/SpecModel', () => ({ find: jest.fn(() => ({ lean: async () => [] })) }));
 
 function freshExecution() {
   const doc = {
     _id: 'exec-1',
+    taskTitle: 'Original task',
     status: 'running',
     logs: [],
     terminalLog: [],
     metadata: new Map(),
-    contextSnapshot: {},
+    contextSnapshot: { codebaseSnapshot: { files: [{ path: 'index.js', name: 'index.js', language: 'javascript', content: 'x' }] } },
     save: jest.fn(async () => doc),
   };
   return doc;
