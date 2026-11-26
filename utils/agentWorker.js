@@ -12,12 +12,10 @@ const SpecModel = require('../models/SpecModel');
 const { slicedPush, trimToLast, MAX_AGENT_LOG } = require('./retention');
 const { connectWorkerDatabase } = require('./agentWorkerDatabase');
 const { projectFileQuery, resolveProjectId } = require('./fileScope');
+const { agentAiCallTimeoutMs } = require('./agentTimeouts');
 const { executionId, taskId, workspaceId, projectId: workerProjectId, specIds = [], provider, model, localPrivacyMode } = workerData;
 
-const AI_TIMEOUT_MS = (() => {
-  const configured = Number(process.env.AGENT_AI_TIMEOUT_MS);
-  return Number.isFinite(configured) && configured > 0 ? configured : 900000;
-})();
+const AI_TIMEOUT_MS = agentAiCallTimeoutMs();
 
 function postProgress(payload) {
   parentPort.postMessage({

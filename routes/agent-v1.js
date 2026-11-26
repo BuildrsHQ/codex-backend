@@ -21,6 +21,7 @@ const { userCanAccessProject, userCanAccessSpec, resolveAccessibleSpecs } = requ
 const { assertWorkspaceAccess } = require('../utils/workspaceAuth');
 const { ensurePersonalWorkspace } = require('../utils/personalWorkspace');
 const realtimeBus = require('../utils/realtimeBus');
+const { agentRunTimeoutMs } = require('../utils/agentTimeouts');
 const { Worker } = require('worker_threads');
 const path = require('path');
 const aiRouterService = require('../utils/aiRouterService');
@@ -107,7 +108,7 @@ async function executionWasCancelled(executionId) {
   }
 }
 
-function spawnAgentWorker(executionId, taskId, workspaceId, projectId, specIds, provider, model, localPrivacyMode, timeoutMs = 900000) {
+function spawnAgentWorker(executionId, taskId, workspaceId, projectId, specIds, provider, model, localPrivacyMode, timeoutMs = agentRunTimeoutMs()) {
   return new Promise((resolve, reject) => {
     let settled = false;
     const workerPath = path.join(__dirname, '../utils/agentWorker.js');
@@ -555,22 +556,28 @@ router.post('/delegate', agentDelegateLimiter, authenticateToken, enforceConcurr
       provider,
       effectiveModel,
       localPrivacyMode,
-      1800000 // 30 minutes
+      agentRunTimeoutMs()
     );
     workerStarted = true;
 
-    workerPromise.then(async (result) => {
-      if (await executionWasCancelled(execution._id)) return;
-      const planOnly = Boolean(result?.planOnly);
-      execution.status = 'awaiting_review';
-      execution.completedAt = new Date();
-      execution.logs.push({
-        timestamp: new Date(),
-        message: planOnly
-          ? 'Agent returned a plan without file changes, awaiting approval'
-          : 'Agent execution completed, awaiting approval',
-      });
-      await execution.save();
+    // Completion and failure are conditional writes on the run's current state.
+    // The worker saves the run too, so a save of this request's copy would
+    // fail with a version error and lose the outcome (and the credit refund).
+    const onWorkerComplete = async (result) => {
+      await AgentExecution.updateOne(
+        { _id: execution._id, status: { $in: ['queued', 'idle', 'running'] } },
+        {
+          $set: { status: 'awaiting_review', completedAt: new Date() },
+          $push: {
+            logs: {
+              timestamp: new Date(),
+              message: result?.planOnly
+                ? 'Agent returned a plan without file changes, awaiting approval'
+                : 'Agent execution completed, awaiting approval',
+            },
+          },
+        }
+      );
       if (task) {
         await LocalTask.findOneAndUpdate({ _id: task._id, userId: req.userId, agentSessionId: execution._id }, {
           'agentExecution.status': 'awaiting_approval',
@@ -578,7 +585,7 @@ router.post('/delegate', agentDelegateLimiter, authenticateToken, enforceConcurr
           $push: {
             'agentExecution.logs': {
               timestamp: new Date(),
-              message: planOnly
+              message: result?.planOnly
                 ? 'Agent returned a plan without file changes; review it or continue with feedback'
                 : 'Agent completed; changes are ready for review',
             },
@@ -590,15 +597,25 @@ router.post('/delegate', agentDelegateLimiter, authenticateToken, enforceConcurr
           cacheInvalidator.invalidateForTask(task._id);
         } catch (e) { /* ignore */ }
       }
-    }).catch(async (err) => {
+    };
+    const onWorkerFailed = async (err) => {
+      // A cancelled run is settled by the cancel route, which handles its credit.
       if (await executionWasCancelled(execution._id)) return;
+      if (creditCharged) {
+        creditCharged = false;
+        await refundAgentCredit(req.userId);
+      }
       const failureMessage = err.message || 'Agent execution failed without an error message';
-      execution.status = 'failed';
-      execution.completedAt = new Date();
-      execution.summary = failureMessage;
-      execution.terminalLog.push({ timestamp: new Date(), type: 'error', message: failureMessage });
-      execution.logs.push({ timestamp: new Date(), message: `Agent worker error: ${failureMessage}` });
-      await execution.save();
+      await AgentExecution.updateOne(
+        { _id: execution._id, status: { $in: ['queued', 'idle', 'running'] } },
+        {
+          $set: { status: 'failed', completedAt: new Date(), summary: failureMessage },
+          $push: {
+            terminalLog: { timestamp: new Date(), type: 'error', message: failureMessage },
+            logs: { timestamp: new Date(), message: `Agent worker error: ${failureMessage}` },
+          },
+        }
+      );
       if (task) {
         await LocalTask.findOneAndUpdate({ _id: task._id, userId: req.userId, agentSessionId: execution._id }, {
           'agentExecution.status': 'failed',
@@ -611,11 +628,17 @@ router.post('/delegate', agentDelegateLimiter, authenticateToken, enforceConcurr
           cacheInvalidator.invalidateForTask(task._id);
         } catch (e) { /* ignore */ }
       }
-      if (creditCharged) {
-        creditCharged = false;
-        await refundAgentCredit(req.userId);
-      }
-    });
+    };
+    // Each outcome has its own handler: an error while recording success must
+    // not run the failure path and mark a finished run as failed.
+    workerPromise.then(
+      (result) => onWorkerComplete(result).catch((error) => {
+        console.error('[agent] could not record completion:', error.message);
+      }),
+      (err) => onWorkerFailed(err).catch((error) => {
+        console.error('[agent] could not record failure:', error.message);
+      })
+    );
 
     res.status(202).json({
       success: true,

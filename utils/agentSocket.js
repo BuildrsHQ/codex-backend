@@ -11,6 +11,7 @@ const agentChangeSet = require('./agentChangeSet');
 const agentRunner = require('./agentRunner');
 const agentApprovalService = require('./agentApprovalService');
 const realtimeBus = require('./realtimeBus');
+const { agentAiCallTimeoutMs } = require('./agentTimeouts');
 const gitService = require('./gitService');
 const CodeFile = require('../models/CodeFile');
 const terminalService = require('./terminalService');
@@ -472,6 +473,7 @@ class AgentSocketHandler {
         provider,
         model,
         localPrivacyMode,
+        timeoutMs: agentAiCallTimeoutMs(),
         onAttempt: ({ attempt, maxAttempts }) => emitProgress(
           attempt === 1
             ? 'Agent is generating the implementation...'
