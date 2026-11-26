@@ -48,7 +48,7 @@ jobs:
         echo "=== Scanning for hardcoded secrets ==="
         fail=0
         check() {
-          local pattern="$1" label="$2" include="${3:-}"
+          local pattern="$1" label="$2"
           local matches
           matches=$(grep -rEn "$pattern" --include="*.js" --include="*.json" . \
             2>/dev/null | grep -v node_modules | grep -v "/\.next/" | grep -v "/coverage/" | grep -v "/.kilo/" \
