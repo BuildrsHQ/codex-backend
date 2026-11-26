@@ -28,8 +28,9 @@ export default function FigmaCodePanel({ fileKey, frame, onClose }) {
       // stores this node as a snapshot before generating. If the helper isn't
       // there, the backend falls back to the saved PAT/token.
       let design = null;
+      let helperError = null;
       try {
-        if (await figmaHelper.available()) {
+        if (await figmaHelper.available({ force: true })) {
           const frameData = await figmaHelper.getNode(fileKey, frame.id);
           if (frameData?.node) {
             design = {
@@ -39,22 +40,27 @@ export default function FigmaCodePanel({ fileKey, frame, onClose }) {
             };
           }
         }
-      } catch (helperError) {
-        console.warn('Could not read this frame with the helper:', helperError.message);
+      } catch (error) {
+        helperError = error;
+        console.warn('Could not read this frame with the helper:', error.message);
       }
 
-      const data = await figmaApi.generateCode({
-        fileKey,
-        nodeId: frame.id,
-        target,
-        prompt,
-        node: design?.node,
-        nodeName: design?.nodeName,
-        fileName: design?.fileName,
-      });
-      if (!data.success) throw new Error(data.message || 'Code generation failed');
-      setResult(data);
-      setActiveFile(0);
+      try {
+        const data = await figmaApi.generateCode({
+          fileKey,
+          nodeId: frame.id,
+          target,
+          prompt,
+          node: design?.node,
+          nodeName: design?.nodeName,
+          fileName: design?.fileName,
+        });
+        if (!data.success) throw new Error(data.message || 'Code generation failed');
+        setResult(data);
+        setActiveFile(0);
+      } catch (backendError) {
+        throw helperError || backendError;
+      }
     } catch (generateError) {
       setError(generateError.message || 'Code generation failed');
     } finally {

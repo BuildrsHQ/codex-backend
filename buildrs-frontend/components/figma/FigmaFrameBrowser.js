@@ -32,14 +32,13 @@ export default function FigmaFrameBrowser({ fileKey, highlightNodeId, preparingT
       setPageId(pageWithTarget?.id || null);
     };
 
-    // The helper reads Figma with the user's own signed-in tab, so it works
-    // with no OAuth file scope. The backend is the fallback for people who
-    // saved a Personal Access Token instead.
+    // Only the Buildrs Figma Helper extension reads frame trees via the user's
+    // signed-in figma.com session (never Figma OAuth). Backend lookup is strictly
+    // limited to saved helper snapshots or an explicit Personal Access Token.
     const load = async () => {
       let helperError = null;
-      // Force a check: a stale negative result from before the content script
-      // loaded must not send this file to the backend-only path.
-      if (await figmaHelper.available({ force: true })) {
+      const helperReady = await figmaHelper.available({ force: true });
+      if (helperReady) {
         try {
           applyResult(await figmaHelper.getFile(fileKey), 'helper');
           return;
@@ -49,13 +48,19 @@ export default function FigmaFrameBrowser({ fileKey, highlightNodeId, preparingT
       }
 
       try {
-        const result = await figmaApi.getFrames(fileKey);
+        const result = await figmaApi.getFrames(fileKey, { noOAuth: true });
         if (!result.success) throw new Error(result.message || 'Could not load this file');
-        applyResult(result, 'api');
+        applyResult(result, result.source || 'api');
       } catch (backendError) {
         if (!active) return;
-        const message = backendError.message || 'Could not load this file';
-        setError(helperError ? `${message} ${helperError.message}` : message);
+        if (helperError) {
+          setError(helperError.message || 'Could not read that file from your Figma tab.');
+        } else {
+          setError(
+            backendError.message
+              || 'Could not load frames. Make sure the Buildrs Figma Helper extension is installed and a signed-in figma.com tab is open.'
+          );
+        }
       }
     };
 

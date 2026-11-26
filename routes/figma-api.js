@@ -375,12 +375,28 @@ router.get('/files/:fileKey/frames', authenticateToken, async (req, res) => {
         };
     };
 
-    try {
-        const integration = await getFigmaIntegration(req.userId);
+    const noOAuth = req.query.noOAuth === '1' || req.query.helper === '1';
 
+    try {
+        if (noOAuth) {
+            const snapshotFallback = await loadSavedSnapshotPages().catch(() => null);
+            if (snapshotFallback) return res.json(snapshotFallback);
+        }
+
+        const integration = await getFigmaIntegration(req.userId);
+        const patToken = integration.metadata?.get?.('personalAccessToken');
+        if (noOAuth && !patToken) {
+            return res.status(400).json({
+                success: false,
+                code: 'HELPER_REQUIRED',
+                message: 'Frames are loaded by the Buildrs Figma Helper extension. Install/reload the extension and keep a signed-in figma.com tab open (or add a Personal Access Token in Integrations).',
+            });
+        }
+
+        const apiToken = noOAuth ? patToken : integration.getFigmaToken();
         let file;
         try {
-            file = await figmaAPI(integration.getFigmaToken(), `/files/${encodeURIComponent(fileKey)}?depth=2`);
+            file = await figmaAPI(apiToken, `/files/${encodeURIComponent(fileKey)}?depth=2`);
         } catch (error) {
             const snapshotFallback = await loadSavedSnapshotPages().catch(() => null);
             if (snapshotFallback) return res.json(snapshotFallback);
@@ -393,7 +409,7 @@ router.get('/files/:fileKey/frames', authenticateToken, async (req, res) => {
         if (req.query.thumbnails !== '0') {
             const frameIds = pages.flatMap((page) => page.frames.map((frame) => frame.id)).slice(0, 50);
             try {
-                const images = await getNodeImageUrls(integration.getFigmaToken(), fileKey, frameIds, { scale: 0.5 });
+                const images = await getNodeImageUrls(apiToken, fileKey, frameIds, { scale: 0.5 });
                 pages.forEach((page) => page.frames.forEach((frame) => {
                     frame.thumbnailUrl = images[frame.id] || null;
                 }));

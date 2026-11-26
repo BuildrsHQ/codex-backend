@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Loader2, X } from 'lucide-react';
 import { figmaApi } from '../../lib/api';
+import { figmaHelper } from '../../lib/figmaHelper';
 
 export const EMPTY_FIGMA_LINK = { fileKey: '', fileName: '', nodeId: '', nodeName: '' };
 
@@ -34,10 +35,28 @@ export default function FigmaFramePicker({ value = EMPTY_FIGMA_LINK, onChange, d
     let active = true;
     setFramesLoading(true);
     setError('');
-    figmaApi.getFrames(value.fileKey, { thumbnails: false })
-      .then((result) => active && setPages(result.pages || []))
-      .catch((loadError) => active && setError(loadError.message || 'Could not load frames'))
-      .finally(() => active && setFramesLoading(false));
+
+    const loadFrames = async () => {
+      let helperError = null;
+      if (await figmaHelper.available({ force: true })) {
+        try {
+          const helperResult = await figmaHelper.getFile(value.fileKey);
+          if (active) setPages(helperResult.pages || []);
+          return;
+        } catch (err) {
+          helperError = err;
+        }
+      }
+
+      try {
+        const result = await figmaApi.getFrames(value.fileKey, { thumbnails: false, noOAuth: true });
+        if (active) setPages(result.pages || []);
+      } catch (loadError) {
+        if (active) setError(helperError?.message || loadError.message || 'Could not load frames');
+      }
+    };
+
+    loadFrames().finally(() => active && setFramesLoading(false));
     return () => { active = false; };
   }, [value.fileKey]);
 

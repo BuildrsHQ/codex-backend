@@ -551,8 +551,13 @@ export const discordApi = {
 
 export const figmaApi = {
   listFiles: (options = {}) => apiFetch('/api/figma/files', { noCache: true, ...options }),
-  getFrames: (fileKey, { thumbnails = true, ...options } = {}) =>
-    apiFetch(`/api/figma/files/${encodeURIComponent(fileKey)}/frames${thumbnails ? '' : '?thumbnails=0'}`, { timeoutMs: 45000, noCache: true, ...options }),
+  getFrames: (fileKey, { thumbnails = true, noOAuth = true, ...options } = {}) => {
+    const params = new URLSearchParams();
+    if (!thumbnails) params.set('thumbnails', '0');
+    if (noOAuth) params.set('noOAuth', '1');
+    const qs = params.toString();
+    return apiFetch(`/api/figma/files/${encodeURIComponent(fileKey)}/frames${qs ? `?${qs}` : ''}`, { timeoutMs: 45000, noCache: true, ...options });
+  },
   generateCode: ({ fileKey, nodeId, target = 'react', prompt = '', node, nodeName, fileName }) =>
     apiFetch('/api/design-code/generate', {
       method: 'POST',

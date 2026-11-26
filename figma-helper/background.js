@@ -83,12 +83,16 @@ function waitForTabComplete(tabId, timeoutMs = 25000) {
 async function getFigmaTab(fileKey = null) {
   const tabs = await chrome.tabs.query({ url: ['https://www.figma.com/*', 'https://figma.com/*'] });
   if (tabs.length) {
+    const isWww = (tab) => typeof tab.url === 'string' && tab.url.startsWith('https://www.figma.com/');
     if (fileKey) {
       const needle = `/${fileKey}`;
-      const matching = tabs.find((tab) => typeof tab.url === 'string' && tab.url.includes(needle));
+      const matching = tabs.find((tab) => typeof tab.url === 'string' && tab.url.includes(needle) && isWww(tab))
+        || tabs.find((tab) => typeof tab.url === 'string' && tab.url.includes(needle));
       if (matching) return { tab: matching, created: false };
     }
-    return { tab: tabs.find((tab) => tab.active) || tabs[0], created: false };
+    const wwwTabs = tabs.filter(isWww);
+    const pool = wwwTabs.length ? wwwTabs : tabs;
+    return { tab: pool.find((tab) => tab.active) || pool[0], created: false };
   }
   const initialUrl = fileKey
     ? `https://www.figma.com/design/${encodeURIComponent(fileKey)}`
@@ -100,153 +104,190 @@ async function getFigmaTab(fileKey = null) {
 // Runs inside the figma.com tab. Same-origin fetch means the request carries
 // the user's existing Figma cookies; nothing is copied out of the page.
 async function fetchRecentFilesInPage(url) {
-  const headers = { accept: 'application/json', 'x-csrf-bypass': 'yes' };
-  const tsid = document.cookie.match(/(?:^|;\s*)tsid=([^;]+)/);
-  if (tsid) headers.tsid = decodeURIComponent(tsid[1]);
-
-  let response = await fetch(url, { credentials: 'include', headers });
-  let text = await response.text();
-  if (!response.ok) {
-    response = await fetch(url, { credentials: 'include' });
-    text = await response.text();
-  }
-
-  let json = null;
   try {
-    json = JSON.parse(text);
-  } catch (error) {
-    json = null;
-  }
-  return {
-    ok: response.ok,
-    status: response.status,
-    json,
-    sample: text.slice(0, 300),
-  };
-}
+    const target = new URL(url);
+    const origin = window.location.hostname.endsWith('figma.com') ? window.location.origin : target.origin;
+    const sameOriginUrl = `${origin}${target.pathname}${target.search}`;
 
-// Recursively search a parsed JSON value for a Figma DOCUMENT root node.
-// Figma's web API wraps the document at varying depths and keys; walking the
-// object tree directly is more robust than guessing shallow paths.
-function findDocumentNode(value, depth = 0) {
-  if (depth > 12) return null;
-  if (value && typeof value === 'object') {
-    if (value.type === 'DOCUMENT' && Array.isArray(value.children)) return value;
-    if (value.document && typeof value.document === 'object') {
-      const found = findDocumentNode(value.document, depth + 1);
-      if (found) return found;
-    }
-    if (value.file && typeof value.file === 'object') {
-      const found = findDocumentNode(value.file, depth + 1);
-      if (found) return found;
-    }
-    if (value.meta && typeof value.meta === 'object') {
-      const found = findDocumentNode(value.meta, depth + 1);
-      if (found) return found;
-    }
-    if (value.result && typeof value.result === 'object') {
-      const found = findDocumentNode(value.result, depth + 1);
-      if (found) return found;
-    }
-    if (value.data && typeof value.data === 'object') {
-      const found = findDocumentNode(value.data, depth + 1);
-      if (found) return found;
-    }
-    for (const key of Object.keys(value)) {
-      const found = findDocumentNode(value[key], depth + 1);
-      if (found) return found;
-    }
-  }
-  return null;
-}
+    const headers = { accept: 'application/json', 'x-csrf-bypass': 'yes' };
+    const tsid = document.cookie.match(/(?:^|;\s*)tsid=([^;]+)/);
+    if (tsid) headers.tsid = decodeURIComponent(tsid[1]);
 
-async function fetchFileInPage(fileKey) {
-  const headers = { accept: 'application/json', 'x-csrf-bypass': 'yes' };
-  const tsid = document.cookie.match(/(?:^|;\s*)tsid=([^;]+)/);
-  if (tsid) headers.tsid = decodeURIComponent(tsid[1]);
-
-  async function tryFetch(url) {
-    let response;
-    try {
-      response = await fetch(url, { credentials: 'include', headers });
-      if (!response.ok) {
-        response = await fetch(url, { credentials: 'include' });
-      }
-    } catch (error) {
-      return { ok: false, status: 0, json: null, sample: String(error?.message || '') };
+    let response = await fetch(sameOriginUrl, { credentials: 'include', headers });
+    let text = await response.text();
+    if (!response.ok) {
+      response = await fetch(sameOriginUrl, { credentials: 'include' });
+      text = await response.text();
     }
-
-    let text = '';
-    try { text = await response.text(); } catch { return { ok: false, status: response.status, json: null, sample: '' }; }
 
     let json = null;
-    try { json = JSON.parse(text); } catch { json = null; }
-    const effectiveStatus = (json && typeof json.status === 'number' && json.status >= 400) ? json.status : response.status;
+    try {
+      json = JSON.parse(text);
+    } catch (error) {
+      json = null;
+    }
     return {
-      ok: response.ok && !(json && typeof json.status === 'number' && json.status >= 400),
-      status: effectiveStatus,
+      ok: response.ok,
+      status: response.status,
       json,
       sample: text.slice(0, 300),
     };
-  }
-
-  let lastStatus = 0;
-  let lastSample = '';
-  let lastJson = null;
-
-  for (const depth of [2, 1, null]) {
-    const url = depth
-      ? `https://www.figma.com/api/files/${encodeURIComponent(fileKey)}?depth=${depth}`
-      : `https://www.figma.com/api/files/${encodeURIComponent(fileKey)}`;
-
-    const attempt = await tryFetch(url);
-    if (attempt.status) lastStatus = attempt.status;
-    if (attempt.sample) lastSample = attempt.sample;
-    if (attempt.json) lastJson = attempt.json;
-
-    if (!attempt.ok) {
-      if (attempt.status === 401 || attempt.status === 403) {
-        return { ok: false, status: attempt.status, json: attempt.json, sample: attempt.sample, document: null };
-      }
-      continue;
-    }
-
-    const doc = findDocumentNode(attempt.json);
-    if (doc) {
-      return {
-        ok: true,
-        status: attempt.status,
-        json: attempt.json,
-        sample: attempt.sample,
-        document: doc,
-      };
-    }
-  }
-
-  const metaAttempt = await tryFetch(`https://www.figma.com/api/files/${encodeURIComponent(fileKey)}/meta`);
-  if (metaAttempt.ok && metaAttempt.json) {
-    const doc = findDocumentNode(metaAttempt.json);
-    if (doc) {
-      return { ok: true, status: metaAttempt.status, json: metaAttempt.json, sample: metaAttempt.sample, document: doc };
-    }
+  } catch (error) {
     return {
       ok: false,
-      status: metaAttempt.status || lastStatus,
-      noDocument: true,
-      json: metaAttempt.json,
-      sample: metaAttempt.sample,
-      document: null,
+      status: 0,
+      json: null,
+      sample: String(error?.message || error || ''),
+      error: error?.message || 'Could not query Figma recent files in tab.',
     };
   }
+}
 
-  return {
-    ok: false,
-    status: lastStatus || metaAttempt.status || 0,
-    noDocument: Boolean(lastJson),
-    json: lastJson,
-    sample: lastSample,
-    document: null,
-  };
+async function fetchFileInPage(fileKey) {
+  // Helper defined INSIDE fetchFileInPage because chrome.scripting.executeScript
+  // only serializes this function's own body into the figma.com tab.
+  function findDocumentNode(value, depth = 0) {
+    if (depth > 12) return null;
+    if (value && typeof value === 'object') {
+      if (value.type === 'DOCUMENT' && Array.isArray(value.children)) return value;
+      if (Array.isArray(value.pages) && value.pages.some((p) => p && typeof p === 'object' && Array.isArray(p.children))) {
+        return {
+          type: 'DOCUMENT',
+          children: value.pages.map((p) => ({
+            id: p.id || p.node_id || p.name || '0:1',
+            type: 'CANVAS',
+            name: p.name || 'Page',
+            children: p.children || [],
+          })),
+        };
+      }
+      if (value.document && typeof value.document === 'object') {
+        const found = findDocumentNode(value.document, depth + 1);
+        if (found) return found;
+      }
+      if (value.file && typeof value.file === 'object') {
+        const found = findDocumentNode(value.file, depth + 1);
+        if (found) return found;
+      }
+      if (value.meta && typeof value.meta === 'object') {
+        const found = findDocumentNode(value.meta, depth + 1);
+        if (found) return found;
+      }
+      if (value.result && typeof value.result === 'object') {
+        const found = findDocumentNode(value.result, depth + 1);
+        if (found) return found;
+      }
+      if (value.data && typeof value.data === 'object') {
+        const found = findDocumentNode(value.data, depth + 1);
+        if (found) return found;
+      }
+      for (const key of Object.keys(value)) {
+        const found = findDocumentNode(value[key], depth + 1);
+        if (found) return found;
+      }
+    }
+    return null;
+  }
+
+  try {
+    const apiOrigin = window.location.hostname.endsWith('figma.com') ? window.location.origin : 'https://www.figma.com';
+    const headers = { accept: 'application/json', 'x-csrf-bypass': 'yes' };
+    const tsid = document.cookie.match(/(?:^|;\s*)tsid=([^;]+)/);
+    if (tsid) headers.tsid = decodeURIComponent(tsid[1]);
+
+    async function tryFetch(url) {
+      let response;
+      try {
+        response = await fetch(url, { credentials: 'include', headers });
+        if (!response.ok) {
+          response = await fetch(url, { credentials: 'include' });
+        }
+      } catch (error) {
+        return { ok: false, status: 0, json: null, sample: String(error?.message || '') };
+      }
+
+      let text = '';
+      try { text = await response.text(); } catch { return { ok: false, status: response.status, json: null, sample: '' }; }
+
+      let json = null;
+      try { json = JSON.parse(text); } catch { json = null; }
+      const effectiveStatus = (json && typeof json.status === 'number' && json.status >= 400) ? json.status : response.status;
+      return {
+        ok: response.ok && !(json && typeof json.status === 'number' && json.status >= 400),
+        status: effectiveStatus,
+        json,
+        sample: text.slice(0, 300),
+      };
+    }
+
+    let lastStatus = 0;
+    let lastSample = '';
+    let lastJson = null;
+
+    for (const depth of [2, 1, null]) {
+      const url = depth
+        ? `${apiOrigin}/api/files/${encodeURIComponent(fileKey)}?depth=${depth}`
+        : `${apiOrigin}/api/files/${encodeURIComponent(fileKey)}`;
+
+      const attempt = await tryFetch(url);
+      if (attempt.status) lastStatus = attempt.status;
+      if (attempt.sample) lastSample = attempt.sample;
+      if (attempt.json) lastJson = attempt.json;
+
+      if (!attempt.ok) {
+        if (attempt.status === 401 || attempt.status === 403) {
+          return { ok: false, status: attempt.status, json: attempt.json, sample: attempt.sample, document: null };
+        }
+        continue;
+      }
+
+      const doc = findDocumentNode(attempt.json);
+      if (doc) {
+        return {
+          ok: true,
+          status: attempt.status,
+          json: attempt.json,
+          sample: attempt.sample,
+          document: doc,
+        };
+      }
+    }
+
+    const metaAttempt = await tryFetch(`${apiOrigin}/api/files/${encodeURIComponent(fileKey)}/meta`);
+    if (metaAttempt.ok && metaAttempt.json) {
+      const doc = findDocumentNode(metaAttempt.json);
+      if (doc) {
+        return { ok: true, status: metaAttempt.status, json: metaAttempt.json, sample: metaAttempt.sample, document: doc };
+      }
+      return {
+        ok: false,
+        status: metaAttempt.status || lastStatus,
+        noDocument: true,
+        json: metaAttempt.json,
+        sample: metaAttempt.sample,
+        document: null,
+      };
+    }
+
+    return {
+      ok: false,
+      status: lastStatus || metaAttempt.status || 0,
+      noDocument: Boolean(lastJson),
+      json: lastJson,
+      sample: lastSample,
+      document: null,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      status: 0,
+      noDocument: false,
+      json: null,
+      sample: String(error?.message || error || ''),
+      document: null,
+      error: error?.message || 'Unexpected error reading Figma file in tab.',
+    };
+  }
 }
 
 /**
@@ -255,6 +296,7 @@ async function fetchFileInPage(fileKey) {
  * hand it to an agent without any OAuth file scope.
  */
 async function fetchNodeInPage(fileKey, nodeId) {
+  const apiOrigin = window.location.hostname.endsWith('figma.com') ? window.location.origin : 'https://www.figma.com';
   const headers = { accept: 'application/json', 'x-csrf-bypass': 'yes' };
   const tsid = document.cookie.match(/(?:^|;\s*)tsid=([^;]+)/);
   if (tsid) headers.tsid = decodeURIComponent(tsid[1]);
@@ -349,12 +391,12 @@ async function fetchNodeInPage(fileKey, nodeId) {
   // 1. Node-scoped endpoint, mirroring the REST `/files/:key/nodes` shape.
   try {
     let response = await fetch(
-      `https://www.figma.com/api/files/${encodeURIComponent(fileKey)}/nodes?ids=${encodeURIComponent(nodeId)}`,
+      `${apiOrigin}/api/files/${encodeURIComponent(fileKey)}/nodes?ids=${encodeURIComponent(nodeId)}`,
       { credentials: 'include', headers }
     );
     if (!response.ok) {
       response = await fetch(
-        `https://www.figma.com/api/files/${encodeURIComponent(fileKey)}/nodes?ids=${encodeURIComponent(nodeId)}`,
+        `${apiOrigin}/api/files/${encodeURIComponent(fileKey)}/nodes?ids=${encodeURIComponent(nodeId)}`,
         { credentials: 'include' }
       );
     }
@@ -376,12 +418,12 @@ async function fetchNodeInPage(fileKey, nodeId) {
   let finalStatus = 0;
   try {
     let response = await fetch(
-      `https://www.figma.com/api/files/${encodeURIComponent(fileKey)}`,
+      `${apiOrigin}/api/files/${encodeURIComponent(fileKey)}`,
       { credentials: 'include', headers }
     );
     if (!response.ok) {
       response = await fetch(
-        `https://www.figma.com/api/files/${encodeURIComponent(fileKey)}`,
+        `${apiOrigin}/api/files/${encodeURIComponent(fileKey)}`,
         { credentials: 'include' }
       );
     }
@@ -434,7 +476,7 @@ function mapRecentFiles(payload) {
 }
 
 async function readFigmaRecentFiles() {
-  const { tab, created } = await getFigmaTab(fileKey);
+  const { tab, created } = await getFigmaTab();
   if (!tab?.id) throw new Error('Could not open Figma in this browser.');
 
   try {
@@ -591,17 +633,17 @@ async function getFile(fileKey) {
     const result = injection?.result;
     if (!result) throw new Error('Figma did not respond. Make sure you are signed in to figma.com, then try again.');
     if (!result.ok) {
-      console.error('Helper: Figma returned error', result.status, result.sample);
+      console.error('Helper: Figma returned error', result.status, result.error || result.sample);
       if (result.status === 401) {
         throw new Error('Figma session is not signed in. Open figma.com, sign in, then try again.');
       }
       if (result.status === 403) {
-        throw new Error('Figma denied direct browser read for this file. Add a Figma Personal Access Token in Buildrs Integrations to inspect all frames.');
+        throw new Error('Figma denied direct browser read for this file. Open it in your signed-in figma.com tab (or add a Figma Personal Access Token in Buildrs Integrations).');
       }
       if (result.noDocument || result.status === 404 || result.status === 0) {
-        throw new Error('Figma does not expose frame trees on this web session without an API token. Add a Figma Personal Access Token in Buildrs Integrations (or reconnect with file_content:read) to browse frames.');
+        throw new Error(result.error || 'Could not read frame tree from your Figma browser session. Make sure you are signed in to figma.com and have access to this file (or add a Figma Personal Access Token in Buildrs Integrations).');
       }
-      throw new Error(`Figma returned ${result.status}.`);
+      throw new Error(result.error || `Figma returned ${result.status}.`);
     }
 
     const file = result.json;
