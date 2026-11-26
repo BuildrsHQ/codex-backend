@@ -721,6 +721,7 @@ export default function Editor() {
   const [aboutOpen, setAboutOpen] = useState(false);
   const dropdownRef = useRef(null);
   const terminalRef = useRef(null);
+  const tabsScrollRef = useRef(null);
   const editorRef = useRef(null);
   const decorationsRef = useRef(null);
   const fileKeyCacheRef = useRef(new WeakMap());
@@ -733,6 +734,8 @@ export default function Editor() {
   const termSessionRef = useRef(null);
   const termRef = useRef(null);
   const aiSessionRef = useRef(null);
+  const aiRequestSeqRef = useRef(0);
+  const prevWorkspaceIdRef = useRef(null);
   const {
     selectedCompany,
     hasCompany,
@@ -765,6 +768,89 @@ export default function Editor() {
   const [expandedFolders, setExpandedFolders] = useState({});
   const [fileFilter, setFileFilter] = useState('');
   const [commitMsg, setCommitMsg] = useState('');
+
+  const resetEditorScopeState = useCallback(() => {
+    fileLoadSequenceRef.current += 1;
+    pendingRestoreRef.current = null;
+    selectedFileRef.current = null;
+    openContentsRef.current = {};
+    openOriginalsRef.current = {};
+    remoteBaselineRef.current = {};
+    failedLoadsRef.current = {};
+    parkedRef.current = {};
+    if (persistTimerRef.current) {
+      clearTimeout(persistTimerRef.current);
+      persistTimerRef.current = null;
+    }
+
+    setSelectedFile(null);
+    setOpenFiles([]);
+    setContent('');
+    setFileLoading(false);
+    setFiles([]);
+    setRepoPending([]);
+    setRepoStaged(new Set());
+    setExpandedFolders({});
+    setFileFilter('');
+    setInlineCreate(null);
+    setCursorPos({ line: 1, col: 1 });
+    setProblemList([]);
+    setExternalProblems([]);
+    setOutputLines([]);
+    setDiffOpen(false);
+    setDiffFile(null);
+    setDiffData(null);
+    setSearchQuery('');
+
+    aiRequestSeqRef.current += 1;
+    aiSessionRef.current = null;
+    setAiMessages([]);
+    setAiInput('');
+    setAiLoading(false);
+    clearAgentPoll();
+    setAgentExecution(null);
+    setTweaking(false);
+    setTweakFeedback('');
+    setStatus(null);
+  }, [clearAgentPoll]);
+
+  const switchEditorScope = useCallback(({ project = null, repo = null } = {}) => {
+    const nextProjId = project ? String(project._id || project.id || '') : '';
+    const curProjId = selectedProject ? String(selectedProject._id || selectedProject.id || '') : '';
+    const nextRepoKey = repo ? String(repo.fullName || repo.id || repo.name || '') : '';
+    const curRepoKey = selectedRepo ? String(selectedRepo.fullName || selectedRepo.id || selectedRepo.name || '') : '';
+
+    setShowProjectSelector(false);
+    if (nextProjId === curProjId && nextRepoKey === curRepoKey) {
+      return;
+    }
+
+    resetEditorScopeState();
+    setSelectedProject(project);
+    setSelectedRepo(repo);
+    try {
+      editorDrafts.saveSession({
+        contents: {},
+        parked: {},
+        openFiles: [],
+        selectedKey: null,
+        repo,
+        projectId: project?._id || project?.id || null,
+      });
+    } catch (_) { /* ignore */ }
+  }, [resetEditorScopeState, selectedProject, selectedRepo]);
+
+  useEffect(() => {
+    if (!workspaceId) return;
+    if (prevWorkspaceIdRef.current && prevWorkspaceIdRef.current !== workspaceId) {
+      resetEditorScopeState();
+      setSelectedProject(null);
+      setSelectedRepo(null);
+      loadFiles(workspaceId);
+    }
+    prevWorkspaceIdRef.current = workspaceId;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workspaceId, resetEditorScopeState]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1137,10 +1223,8 @@ export default function Editor() {
     }
     const currentId = String(selectedProject?._id || selectedProject?.id || '');
     if (currentId === directProjectId) return;
-    pendingRestoreRef.current = null;
-    setSelectedRepo(null);
-    setSelectedProject(target);
-  }, [directProjectId, projects, selectedProject?._id, selectedProject?.id]);
+    switchEditorScope({ project: target, repo: null });
+  }, [directProjectId, projects, selectedProject?._id, selectedProject?.id, switchEditorScope]);
 
   // Finish restoring a previous session once its inputs arrive.
   useEffect(() => {
@@ -1770,6 +1854,7 @@ export default function Editor() {
       }
 
       setGithubRepos((prev) => [createdRepo, ...prev.filter((repo) => (repo.fullName || `${repo.owner}/${repo.name}`) !== (createdRepo.fullName || `${createdRepo.owner}/${createdRepo.name}`))]);
+      resetEditorScopeState();
       setSelectedRepo(createdRepo);
       setSelectedProject(null);
       setShowProjectSelector(false);
@@ -2200,12 +2285,14 @@ export default function Editor() {
     e?.preventDefault();
     const input = String(prompt || '').trim();
     if (!input) return;
+    const reqSeq = aiRequestSeqRef.current;
     const userMsg = { role: 'user', content: input };
     setAiMessages((prev) => [...prev, userMsg]);
     setAiInput('');
     setAiLoading(true);
     try {
       const session = await ensureAiSession();
+      if (reqSeq !== aiRequestSeqRef.current) return;
       // Only pass companyId if there's an actual team workspace
       const companyId = selectedCompany?._id || null;
       // Never ship secrets to the model: .env* files are stripped from AI
@@ -2259,6 +2346,7 @@ export default function Editor() {
           },
         }),
       });
+      if (reqSeq !== aiRequestSeqRef.current) return;
       const responseText = typeof data.message?.content === 'string'
         ? data.message.content
         : typeof data.message === 'string'
@@ -2270,9 +2358,10 @@ export default function Editor() {
       }
       setAiMessages((prev) => [...prev, { role: 'assistant', content: reply }]);
     } catch (err) {
+      if (reqSeq !== aiRequestSeqRef.current) return;
       setAiMessages((prev) => [...prev, { role: 'assistant', content: `Error: ${err.message}` }]);
     } finally {
-      setAiLoading(false);
+      if (reqSeq === aiRequestSeqRef.current) setAiLoading(false);
     }
   }
 
@@ -2357,7 +2446,9 @@ export default function Editor() {
 
   const openFile = useCallback((file) => {
     const fileKey = getFileKey(file);
-    setOpenFiles((prev) => (prev.some((f) => getFileKey(f) === fileKey) ? prev : [...prev, { ...file, _id: fileKey, id: fileKey }]));
+    setOpenFiles((prev) => (prev.some((f) => getFileKey(f) === fileKey)
+      ? prev.map((f) => (getFileKey(f) === fileKey ? { ...f, ...file, _id: fileKey, id: fileKey } : f))
+      : [...prev, { ...file, _id: fileKey, id: fileKey }]));
   }, [getFileKey]);
 
   function selectFile(file) {
@@ -4044,7 +4135,34 @@ export default function Editor() {
       })
       .sort((a, b) => b.score - a.score || a.index - b.index)[0]?.name || '';
   }, [content, latestAiQuestion, aiCurrentFileIsPrivate]);
-  const filePathSegs = selectedFile ? String(selectedFile.path || selectedFile.name || '').split('/').filter(Boolean) : [];
+  const activeFileRecord = useMemo(() => {
+    if (!selectedFile) return null;
+    const selKey = getFileKey(selectedFile);
+    const selId = selectedFile._id || selectedFile.id;
+    const allKnown = selectedRepo && !selectedProject && repoPending.length
+      ? [...files, ...repoPending]
+      : files;
+    const liveMatch = (allKnown || []).find((f) => {
+      if (selId && (f._id || f.id) && String(f._id || f.id) === String(selId)) return true;
+      const fKey = getFileKey(f);
+      return Boolean(selKey && fKey && fKey === selKey);
+    });
+    return liveMatch ? { ...selectedFile, ...liveMatch } : selectedFile;
+  }, [files, repoPending, selectedFile, selectedRepo, selectedProject, getFileKey]);
+
+  const activeFullPath = activeFileRecord
+    ? (activeFileRecord.fullPath || activeFileRecord._fullPath || fileFullPath(activeFileRecord))
+    : '';
+  const filePathSegs = activeFullPath ? String(activeFullPath).split('/').filter(Boolean) : [];
+
+  useEffect(() => {
+    const container = tabsScrollRef.current;
+    if (!container || !selectedFile) return;
+    const activeTab = container.querySelector('[data-active-tab="true"]');
+    if (activeTab && typeof activeTab.scrollIntoView === 'function') {
+      activeTab.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+    }
+  }, [selectedFile, openFiles.length]);
   const showWelcomeExplorer = !selectedFile && !selectedProject && !selectedRepo && files.length === 0 && !inlineCreate;
   const filteredProjects = useMemo(() => {
     const query = projectSearch.trim().toLowerCase();
@@ -4069,11 +4187,7 @@ export default function Editor() {
   };
   const selectProjectForEditor = (project) => {
     requestScopeSwitch(() => {
-      pendingRestoreRef.current = null;
-      setSelectedRepo(null);
-      setSelectedProject(project);
-      setSelectedFile(null);
-      setContent('');
+      switchEditorScope({ project, repo: null });
       setProjectPickerOpen(false);
     });
   };
@@ -4205,7 +4319,7 @@ export default function Editor() {
                             </button>
                             {showProjectSelector && (
                               <div className="ed-drop">
-                                <button type="button" className="ed-drop-item" onClick={() => requestScopeSwitch(() => { setSelectedProject(null); setSelectedRepo(null); setShowProjectSelector(false); })}>
+                                <button type="button" className="ed-drop-item" onClick={() => requestScopeSwitch(() => switchEditorScope({ project: null, repo: null }))}>
                                   <FolderOpen className="w-3.5 h-3.5" /> Workspace Files
                                 </button>
                                 {(workspaceId || selectedProject) && (
@@ -4215,13 +4329,13 @@ export default function Editor() {
                                 )}
                                 {projects.length > 0 && <div className="ed-drop-section">Projects</div>}
                                 {projects.map((p) => (
-                                  <button key={p._id || p.id} type="button" className="ed-drop-item" onClick={() => requestScopeSwitch(() => { setSelectedProject(p); setSelectedRepo(null); setShowProjectSelector(false); })}>
+                                  <button key={p._id || p.id} type="button" className="ed-drop-item" onClick={() => requestScopeSwitch(() => switchEditorScope({ project: p, repo: null }))}>
                                     <Folder className="w-3.5 h-3.5" /> {p.name}
                                   </button>
                                 ))}
                                 {githubRepos.length > 0 && <div className="ed-drop-section">GitHub Repos</div>}
                                 {githubRepos.map((r) => (
-                                  <button key={r.id || r.fullName} type="button" className="ed-drop-item" onClick={() => requestScopeSwitch(() => { setSelectedRepo(r); setSelectedProject(null); setShowProjectSelector(false); })}>
+                                  <button key={r.id || r.fullName} type="button" className="ed-drop-item" onClick={() => requestScopeSwitch(() => switchEditorScope({ project: null, repo: r }))}>
                                     <GitBranch className="w-3.5 h-3.5" /> {r.fullName || r.name}
                                   </button>
                                 ))}
@@ -5085,34 +5199,50 @@ export default function Editor() {
                 ) : (
                   <>
                     <div className="ed-tabsbar">
-                      {!selectedFile && <div className="ed-welcome-tab">Welcome</div>}
-                      {openFiles.map((f) => {
-                        const fileKey = getFileKey(f);
-                        const isActive = getFileKey(selectedFile) === fileKey;
-                        const fDirty = isDirtyKey(fileKey);
-                        return (
-                          <div key={fileKey} className={`ed-tabhead ${isActive ? 'is-active' : ''}`} onClick={() => selectFile(f)} role="button">
-                            {getLanguageGlyph(f.name)}
-                            <span className="ed-tabname">{f.name}</span>
-                            {fDirty ? <span className="ed-tabdirty" /> : null}
-                            <button type="button" className="ed-tabclose" onClick={(e) => closeTab(f, e)} title="Close (⌘W)">
-                              <X className="w-3 h-3" />
-                            </button>
-                          </div>
-                        );
-                      })}
-                      <div className="ed-tabsbar-right">
-                        {selectedFile && (
-                          <>
-                            <button type="button" className="btn-workspace btn-secondary" onClick={() => handleDelete(selectedFile)} title="Delete file" style={{ color: '#ec1414' }}>
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                            <button type="button" className="btn-workspace btn-primary" onClick={handleSave} disabled={saving || !dirty}>
-                              <Save className="w-3.5 h-3.5" />{saving ? 'Saving...' : 'Save'}
-                            </button>
-                          </>
-                        )}
+                      <div
+                        ref={tabsScrollRef}
+                        className="ed-tabs-scroll"
+                        onWheel={(e) => {
+                          const el = tabsScrollRef.current;
+                          if (!el || el.scrollWidth <= el.clientWidth) return;
+                          if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                            el.scrollLeft += e.deltaY;
+                          }
+                        }}
+                      >
+                        {!selectedFile && <div className="ed-welcome-tab">Welcome</div>}
+                        {openFiles.map((f) => {
+                          const fileKey = getFileKey(f);
+                          const isActive = getFileKey(selectedFile) === fileKey;
+                          const fDirty = isDirtyKey(fileKey);
+                          return (
+                            <div
+                              key={fileKey}
+                              data-active-tab={isActive ? 'true' : undefined}
+                              className={`ed-tabhead ${isActive ? 'is-active' : ''}`}
+                              onClick={() => selectFile(f)}
+                              role="button"
+                            >
+                              {getLanguageGlyph(f.name)}
+                              <span className="ed-tabname">{f.name}</span>
+                              {fDirty ? <span className="ed-tabdirty" /> : null}
+                              <button type="button" className="ed-tabclose" onClick={(e) => closeTab(f, e)} title="Close (⌘W)">
+                                <X className="w-3 h-3" />
+                              </button>
+                            </div>
+                          );
+                        })}
                       </div>
+                      {selectedFile && (
+                        <div className="ed-tabsbar-right">
+                          <button type="button" className="btn-workspace btn-secondary" onClick={() => handleDelete(selectedFile)} title="Delete file" style={{ color: '#ec1414' }}>
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                          <button type="button" className="btn-workspace btn-primary" onClick={handleSave} disabled={saving || !dirty}>
+                            <Save className="w-3.5 h-3.5" />{saving ? 'Saving...' : 'Save'}
+                          </button>
+                        </div>
+                      )}
                     </div>
 
                     <div className="ed-breadcrumb">
