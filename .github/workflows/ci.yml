@@ -149,3 +149,15 @@ jobs:
           exit 1
         fi
         echo "✓ No .env files tracked"
+
+  docker-smoke:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+    - name: Checkout repository
+      # Pinned by commit SHA (tag: actions/checkout@v4).
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+    - name: Build and run both images
+      run: bash scripts/docker-smoke.sh
+
