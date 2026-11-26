@@ -327,7 +327,7 @@ const appCors = cors({
 // The helper's sync route authenticates with a bearer token only, so it is
 // safe to answer extension (and any-origin) preflights without credentials.
 app.use((req, res, next) => (
-    req.path === '/api/figma/files/sync'
+    req.path === '/api/figma/files/sync' || req.path === '/api/figma/helper/decode-scene'
         ? figmaHelperCors(req, res, next)
         : appCors(req, res, next)
 ));
@@ -339,9 +339,9 @@ app.use([
     '/api/deployments',
     '/api/github-advanced',
 ], express.json({ limit: process.env.DEPLOY_BODY_LIMIT || '256mb' }));
-// Figma design snapshots carry a whole frame's node tree (layout, fills,
-// text) from the browser helper; the global 100kb default would 413 them.
-app.use(['/api/figma/snapshots', '/api/design-code'], express.json({ limit: '20mb' }));
+// Figma design snapshots & helper binary scene captures carry whole frames
+// from the browser helper; the global 100kb default would 413 them.
+app.use(['/api/figma/snapshots', '/api/design-code', '/api/figma/helper/decode-scene'], express.json({ limit: '35mb' }));
 app.use(express.json({
     // Phase 3 — capture exact raw bytes for payment webhook signature
     // verification (Stripe/Paystack/Flutterwave). express.json() consumes the

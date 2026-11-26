@@ -12,7 +12,7 @@
     "test:spec": "jest --testPathPattern='spec' --forceExit --detectOpenHandles",
     "check:ai": "node scripts/ai-model-check.js",
     "check:ai:live": "node scripts/ai-model-check.js --live",
-    "build:figma-helper": "mkdir -p buildrs-frontend/public/downloads && rm -f buildrs-frontend/public/downloads/buildrs-figma-helper.zip && cd figma-helper && zip -q -X -r ../buildrs-frontend/public/downloads/buildrs-figma-helper.zip manifest.json background.js content.js popup.html popup.css popup.js options.html options.js README.md icons"
+    "build:figma-helper": "mkdir -p buildrs-frontend/public/downloads && rm -f buildrs-frontend/public/downloads/buildrs-figma-helper.zip && cd figma-helper && zip -q -X -r ../buildrs-frontend/public/downloads/buildrs-figma-helper.zip manifest.json background.js content.js ws-capture.js popup.html popup.css popup.js options.html options.js README.md icons"
   },
   "keywords": [
     "authentication",
@@ -38,8 +38,10 @@
     "express": "^4.18.2",
     "express-rate-limit": "^7.1.5",
     "express-session": "^1.17.3",
+    "fzstd": "^0.1.1",
     "ioredis": "^6.0.0",
     "jsonwebtoken": "^9.0.2",
+    "kiwi-schema": "^0.5.0",
     "lib0": "^0.2.97",
     "lru-cache": "^10.4.3",
     "meilisearch": "^0.38.0",
