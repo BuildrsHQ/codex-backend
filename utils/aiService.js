@@ -44,6 +44,171 @@ function messageText(message) {
     return '';
 }
 
+function reasoningTextOf(message) {
+    if (!message) return '';
+    if (typeof message.reasoning === 'string' && message.reasoning) return message.reasoning;
+    if (Array.isArray(message.reasoning_details)) {
+        return message.reasoning_details
+            .map((part) => (typeof part === 'string' ? part : (typeof part?.text === 'string' ? part.text : '')))
+            .join('');
+    }
+    return '';
+}
+
+function createThoughtEmitter(onThought) {
+    if (typeof onThought !== 'function') return null;
+    let reasoningBuf = '';
+    let contentLineBuf = '';
+    let insideFence = false;
+    let lastEmitAt = 0;
+    const seenMarkers = new Set();
+
+    const safeEmit = (type, text) => {
+        const cleaned = String(text || '').replace(/\s+/g, ' ').trim();
+        if (!cleaned) return;
+        const clipped = cleaned.length > 240 ? `${cleaned.slice(0, 237)}...` : cleaned;
+        try {
+            onThought({ type, message: clipped });
+            lastEmitAt = Date.now();
+        } catch (_) {
+            // Stream observers must never abort model generation.
+        }
+    };
+
+    const flushReasoning = (force = false) => {
+        const trimmed = reasoningBuf.trim();
+        if (!trimmed) return;
+        const now = Date.now();
+        const hasBoundary = /\n\n|[.!?]\s+$/.test(reasoningBuf);
+        if (!force && trimmed.length < 60 && !hasBoundary) return;
+        if (!force && now - lastEmitAt < 650 && trimmed.length < 200) return;
+        reasoningBuf = '';
+        safeEmit('thinking', trimmed);
+    };
+
+    const processContentLine = (line) => {
+        const trimmed = line.trim();
+        if (!trimmed) return;
+        if (trimmed.startsWith('```')) {
+            insideFence = !insideFence;
+            return;
+        }
+        const fileMatch = trimmed.match(/^(?:#{1,6}\s*)?(?:file|path|filename|filepath|target)\s*[:=]\s*(.+)$/i);
+        if (fileMatch) {
+            const target = fileMatch[1].trim().replace(/^["'`]+|["'`]+$/g, '');
+            if (target && !seenMarkers.has(target)) {
+                seenMarkers.add(target);
+                safeEmit('writing', `Drafting ${target}...`);
+            }
+            return;
+        }
+        const deleteMatch = trimmed.match(/^(?:#{1,6}\s*)?(?:delete|remove)\s*[:=]\s*(.+)$/i);
+        if (deleteMatch) {
+            const target = deleteMatch[1].trim().replace(/^["'`]+|["'`]+$/g, '');
+            if (target && !seenMarkers.has(`del:${target}`)) {
+                seenMarkers.add(`del:${target}`);
+                safeEmit('writing', `Removing ${target}...`);
+            }
+            return;
+        }
+        if (insideFence) return;
+        const cleanHeading = trimmed.replace(/^#{1,6}\s*/, '').trim();
+        if (cleanHeading.length >= 12) {
+            safeEmit('planning', cleanHeading);
+        }
+    };
+
+    return {
+        pushReasoning(chunk) {
+            if (!chunk) return;
+            reasoningBuf += chunk;
+            flushReasoning(false);
+        },
+        pushContent(chunk) {
+            if (!chunk) return;
+            flushReasoning(true);
+            contentLineBuf += chunk;
+            const lines = contentLineBuf.split('\n');
+            contentLineBuf = lines.pop() ?? '';
+            for (const line of lines) processContentLine(line);
+        },
+        flush() {
+            flushReasoning(true);
+            if (contentLineBuf.trim()) {
+                processContentLine(contentLineBuf);
+                contentLineBuf = '';
+            }
+        },
+    };
+}
+
+async function readOpenRouterStream(response, onThought) {
+    const emitter = createThoughtEmitter(onThought);
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let content = '';
+    let reasoning = '';
+    let finishReason = null;
+    let streamError = null;
+
+    const handleEventLine = (rawLine) => {
+        const line = rawLine.trim();
+        if (!line || line.startsWith(':') || !line.startsWith('data:')) return;
+        const payload = line.slice(5).trim();
+        if (!payload || payload === '[DONE]') return;
+        let parsed;
+        try {
+            parsed = JSON.parse(payload);
+        } catch (_) {
+            return;
+        }
+        if (parsed?.error && !parsed.choices) {
+            streamError = parsed.error;
+            return;
+        }
+        const choice = parsed?.choices?.[0];
+        if (!choice) return;
+        if (choice.finish_reason) finishReason = choice.finish_reason;
+        const delta = choice.delta || choice.message || {};
+        const rChunk = reasoningTextOf(delta);
+        if (rChunk) {
+            reasoning += rChunk;
+            emitter?.pushReasoning(rChunk);
+        }
+        const cChunk = messageText(delta);
+        if (cChunk) {
+            content += cChunk;
+            emitter?.pushContent(cChunk);
+        }
+    };
+
+    try {
+        while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split('\n');
+            buffer = lines.pop() ?? '';
+            for (const line of lines) handleEventLine(line);
+        }
+        buffer += decoder.decode();
+        if (buffer.trim()) handleEventLine(buffer);
+    } finally {
+        emitter?.flush();
+    }
+
+    if (streamError && !content.trim()) {
+        return { error: streamError };
+    }
+    return {
+        choices: [{
+            finish_reason: finishReason,
+            message: { content, reasoning },
+        }],
+    };
+}
+
 async function providerHttpError(name, response) {
     let detail = '';
     try {
@@ -312,6 +477,8 @@ class AIService {
 
         for (let modelIndex = 0; modelIndex < models.length; modelIndex += 1) {
             const model = models[modelIndex];
+            let modelContext = { ...requestContext };
+            let reasoningExpanded = false;
             for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
                 const remainingMs = deadline - Date.now();
                 if (remainingMs <= 0) {
@@ -320,7 +487,7 @@ class AIService {
 
                 try {
                     const result = await this.callProvider(provider, messages, {
-                        ...requestContext,
+                        ...modelContext,
                         model,
                     });
                     if (result && result.success === false) {
@@ -328,6 +495,8 @@ class AIService {
                         // throwing still carry a retryable message/status.
                         const failure = new Error(result.error || `${config.name} request failed`);
                         if (result.emptyResponse) failure.isEmptyResponse = true;
+                        if (result.finishReason) failure.finishReason = result.finishReason;
+                        if (result.reasoningOnly) failure.reasoningOnly = true;
                         throw failure;
                     }
                     if (!result?.success || typeof result.content !== 'string' || !result.content.trim()) {
@@ -343,6 +512,28 @@ class AIService {
                     // The caller must fix a key or the prompt size; retrying
                     // here only burns the deployment's repair budget.
                     if (info.kind === 'auth' || info.kind === 'token_limit') throw error;
+
+                    // When a reasoning model spends the entire max_tokens budget
+                    // thinking and returns no answer text (finish_reason=length),
+                    // retry once with a larger budget and lower reasoning effort.
+                    const truncatedByReasoning = Boolean(
+                        error.isEmptyResponse && (error.reasoningOnly || error.finishReason === 'length')
+                    );
+                    if (truncatedByReasoning && !reasoningExpanded && attempt < maxAttempts) {
+                        const currentMax = resolveMaxTokens(modelContext, parseInt(process.env.AI_MAX_TOKENS) || 8192);
+                        const nextMax = Math.min(32768, Math.max(currentMax * 2, 16384));
+                        modelContext = {
+                            ...modelContext,
+                            maxTokens: nextMax,
+                            reasoning: { effort: 'low' },
+                        };
+                        reasoningExpanded = true;
+                        console.warn(
+                            `[ai] ${provider}/${model} exhausted max_tokens (${currentMax}) on reasoning; ` +
+                            `retrying with maxTokens=${nextMax} and reasoning.effort=low`
+                        );
+                        continue;
+                    }
 
                     const hasNextModel = modelIndex < models.length - 1;
                     const retrySameModel = info.retryable && !error.isEmptyResponse && attempt < maxAttempts;
@@ -504,13 +695,21 @@ Please:
         const responseFormat = isAgentReasoning
             ? { type: 'json_object' }
             : undefined;
+        const reasoningConfig = codeContext.reasoning && typeof codeContext.reasoning === 'object'
+            ? codeContext.reasoning
+            : codeContext.reasoningEffort
+                ? { effort: codeContext.reasoningEffort }
+                : (isAgentReasoning ? { effort: 'low' } : null);
 
+        const wantsStream = typeof codeContext.onThought === 'function';
         const body = {
             model: codeContext.model || config.model,
             messages: systemContent ? [{ role: 'system', content: systemContent }, ...conversation] : conversation,
             max_tokens: resolveMaxTokens(codeContext, parseInt(process.env.AI_MAX_TOKENS) || 8192),
             temperature: parseFloat(process.env.AI_TEMPERATURE) || 0.7,
+            ...(wantsStream ? { stream: true } : {}),
             ...(responseFormat ? { response_format: responseFormat } : {}),
+            ...(reasoningConfig ? { reasoning: reasoningConfig } : {}),
         };
 
         const response = await fetch(config.endpoint, {
@@ -527,7 +726,11 @@ Please:
             throw await providerHttpError('OpenRouter', response);
         }
 
-        const data = await response.json();
+        const contentType = String(response.headers?.get?.('content-type') || '').toLowerCase();
+        const isEventStream = wantsStream && response.body?.getReader && !contentType.includes('application/json');
+        const data = isEventStream
+            ? await readOpenRouterStream(response, codeContext.onThought)
+            : await response.json();
         // OpenRouter can answer 200 with an error body when the upstream model
         // fails. That is a failure with a real cause, not an empty answer.
         if (data?.error && !data.choices) {
@@ -537,7 +740,8 @@ Please:
         const choice = data.choices?.[0];
         const text = messageText(choice?.message);
         if (!text.trim()) {
-            const reasoningOnly = typeof choice?.message?.reasoning === 'string' && choice.message.reasoning.trim().length > 0;
+            const hasReasoningDetails = Array.isArray(choice?.message?.reasoning_details) && choice.message.reasoning_details.length > 0;
+            const reasoningOnly = (typeof choice?.message?.reasoning === 'string' && choice.message.reasoning.trim().length > 0) || hasReasoningDetails;
             const reason = [
                 `model ${body.model}`,
                 choice?.finish_reason ? `finish reason ${choice.finish_reason}` : 'no finish reason',
@@ -545,7 +749,14 @@ Please:
             ].filter(Boolean).join(', ');
             // Reported as a failed result so the caller retries or falls back
             // with the cause attached instead of a bare "empty response".
-            return { success: false, emptyResponse: true, error: `OpenRouter returned no answer text (${reason})`, provider: 'openrouter' };
+            return {
+                success: false,
+                emptyResponse: true,
+                finishReason: choice?.finish_reason || null,
+                reasoningOnly,
+                error: `OpenRouter returned no answer text (${reason})`,
+                provider: 'openrouter',
+            };
         }
 
         return {

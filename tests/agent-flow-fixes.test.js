@@ -174,7 +174,12 @@ describe('agent-v1 worker progress, termination, and concurrency guards', () => 
       expect.objectContaining({
         $set: expect.objectContaining({ updatedAt: expect.any(Date) }),
         $push: expect.objectContaining({
-          terminalLog: expect.objectContaining({ type: 'generation', message: 'Generating...' }),
+          terminalLog: expect.objectContaining({
+            $each: expect.arrayContaining([
+              expect.objectContaining({ type: 'generation', message: 'Generating...' }),
+            ]),
+            $slice: expect.any(Number),
+          }),
         }),
       })
     );

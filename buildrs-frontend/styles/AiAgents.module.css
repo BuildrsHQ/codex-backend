@@ -668,6 +668,22 @@
   overflow-wrap: anywhere;
 }
 
+.terminalThought { color: #8ea9b8; font-style: italic; }
+.terminalPlan { color: #cbe4ee; }
+.terminalBadge {
+  display: inline-block;
+  margin-right: 8px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #12dce5;
+  background: rgba(18, 220, 229, 0.12);
+  border: 1px solid rgba(18, 220, 229, 0.25);
+}
 .terminalError { color: #ff8189; }
 .terminalSuccess { color: #12dce5; }
 .terminalWarn { color: #e5b84a; }

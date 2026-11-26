@@ -158,6 +158,11 @@ async function runAgent() {
         }
         : {}),
     };
+    postProgress({
+      status: 'running',
+      phase: 'context_assembly',
+      message: 'Loading project files and preparing branch...',
+    });
     const projectId = resolveProjectId({
       projectId: workerProjectId || snapshot.projectId || null,
       task,
@@ -225,10 +230,17 @@ async function runAgent() {
       model,
     });
 
+    const selectedNames = (codeContext.files || [])
+      .map((file) => agentChangeSet.normalizeFullPath(file))
+      .filter(Boolean)
+      .slice(0, 6);
+    const filePreview = selectedNames.length
+      ? `: ${selectedNames.join(', ')}${codeContext.files.length > selectedNames.length ? ', ...' : ''}`
+      : '';
     postProgress({
       status: 'running',
       phase: 'context_assembly',
-      message: `Assembling context (${codeContext.files.length} relevant file(s), ${codeContext.fileManifest.total} in manifest)...`,
+      message: `Assembled context (${codeContext.files.length} relevant file(s) out of ${codeContext.fileManifest.total})${filePreview}`,
     });
 
     const result = await agentRunner.requestChangeSet({
@@ -243,8 +255,13 @@ async function runAgent() {
         status: 'running',
         phase: 'generation',
         message: attempt === 1
-          ? 'Agent is generating the implementation...'
-          : `Agent response had no applicable changes; retrying (${attempt}/${maxAttempts})...`,
+          ? `Analyzing task and generating changes (${model || provider || 'default model'})...`
+          : `Response had no applicable changes; refining output (${attempt}/${maxAttempts})...`,
+      }),
+      onThought: ({ type, message }) => postProgress({
+        status: 'running',
+        phase: type || 'thinking',
+        message,
       }),
     });
 

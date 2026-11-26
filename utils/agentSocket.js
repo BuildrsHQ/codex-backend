@@ -460,16 +460,17 @@ class AgentSocketHandler {
         model,
       });
 
-      const emitProgress = (message) => {
+      const emitProgress = (message, phase = 'progress') => {
         realtimeBus.emitAgentProgress(socket.userId, {
           type: 'progress',
           executionId: execution._id,
           status: 'running',
+          phase,
           message,
         });
-        socket.emit('agent:progress', { executionId: execution._id, status: 'running', message });
+        socket.emit('agent:progress', { executionId: execution._id, status: 'running', phase, message });
       };
-      emitProgress(`Assembling context (${codeContext.files.length} relevant file(s), ${codeContext.fileManifest.total} in manifest)...`);
+      emitProgress(`Assembling context (${codeContext.files.length} relevant file(s), ${codeContext.fileManifest.total} in manifest)...`, 'context_assembly');
 
       const result = await agentRunner.requestChangeSet({
         messages,
@@ -482,8 +483,10 @@ class AgentSocketHandler {
         onAttempt: ({ attempt, maxAttempts }) => emitProgress(
           attempt === 1
             ? 'Agent is generating the implementation...'
-            : `Agent response had no applicable changes; retrying (${attempt}/${maxAttempts})...`
+            : `Agent response had no applicable changes; retrying (${attempt}/${maxAttempts})...`,
+          'generation'
         ),
+        onThought: ({ type, message }) => emitProgress(message, type || 'thinking'),
       });
 
       if (!result.success) {

@@ -423,6 +423,7 @@ async function requestChangeSet({
   timeoutMs = null,
   maxAttempts = DEFAULT_MAX_ATTEMPTS,
   onAttempt = null,
+  onThought = null,
 } = {}) {
   const attemptsLimit = clampInt(maxAttempts, DEFAULT_MAX_ATTEMPTS, 1, 5);
   const conversation = (messages || []).map((message) => ({ ...message }));
@@ -441,6 +442,9 @@ async function requestChangeSet({
     const result = await aiRouterService.routeChat(conversation, {
       ...codeContext,
       agentAttempt: attempt,
+      maxTokens: Number(codeContext.maxTokens) || Number(process.env.AGENT_MAX_TOKENS) || 16384,
+      reasoningEffort: codeContext.reasoningEffort || 'medium',
+      ...(typeof onThought === 'function' ? { onThought } : {}),
     }, {
       provider,
       model,

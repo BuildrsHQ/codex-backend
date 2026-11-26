@@ -178,7 +178,16 @@ function spawnAgentWorker(executionId, taskId, workspaceId, projectId, specIds, 
           { _id: executionId, status: { $in: ['queued', 'running', 'approving'] } },
           {
             $set: { updatedAt: new Date() },
-            $push: { terminalLog: { timestamp: new Date(), type: msg.payload.phase || 'progress', message: msg.payload.message || msg.payload.status || 'Agent progress' } },
+            $push: {
+              terminalLog: {
+                $each: [{
+                  timestamp: new Date(),
+                  type: msg.payload.phase || 'progress',
+                  message: msg.payload.message || msg.payload.status || 'Agent progress',
+                }],
+                $slice: -MAX_AGENT_LOG,
+              },
+            },
           }
         ).catch((error) => console.error('[agent] could not persist progress:', error.message));
       } else if (msg.type === 'complete') {

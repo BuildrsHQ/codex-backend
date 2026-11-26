@@ -41,7 +41,81 @@ describe('OpenRouter response handling', () => {
     const result = await aiService.chatOpenRouter([{ role: 'user', content: 'hi' }], { model: 'anthropic/claude-fable-5.2' });
     expect(result.success).toBe(false);
     expect(result.emptyResponse).toBe(true);
+    expect(result.finishReason).toBe('length');
+    expect(result.reasoningOnly).toBe(true);
     expect(result.error).toMatch(/finish reason length/);
     expect(result.error).toMatch(/reasoning but no answer text/);
+  });
+
+  test('reasoning_details without text is also detected as reasoning-only', async () => {
+    mockFetchJson({ choices: [{ finish_reason: 'length', message: { content: '', reasoning_details: [{ type: 'reasoning.text', text: 'step 1' }] } }] });
+    const result = await aiService.chatOpenRouter([{ role: 'user', content: 'hi' }], { model: 'anthropic/claude-fable-5.2' });
+    expect(result.success).toBe(false);
+    expect(result.reasoningOnly).toBe(true);
+  });
+
+  test('retries the same model with larger max_tokens and low reasoning effort when reasoning exhausts max_tokens', async () => {
+    const calls = [];
+    global.fetch = jest.fn(async (_url, init) => {
+      const body = JSON.parse(init.body);
+      calls.push(body);
+      const payload = calls.length === 1
+        ? { choices: [{ finish_reason: 'length', message: { content: null, reasoning: 'too much thinking' } }] }
+        : { choices: [{ finish_reason: 'stop', message: { content: '### file: app.js\n```js\nconsole.log(1);\n```' } }] };
+      return {
+        ok: true,
+        status: 200,
+        json: async () => payload,
+        text: async () => JSON.stringify(payload),
+        headers: { get: () => null },
+      };
+    });
+
+    const result = await aiService.chat(
+      [{ role: 'user', content: 'Implement fix' }],
+      { provider: 'openrouter', model: 'anthropic/claude-fable-5.2', allowModelFallback: false }
+    );
+
+    expect(result.success).toBe(true);
+    expect(result.content).toContain('console.log(1)');
+    expect(calls).toHaveLength(2);
+    expect(calls[0].max_tokens).toBe(8192);
+    expect(calls[1].max_tokens).toBe(16384);
+    expect(calls[1].reasoning).toEqual({ effort: 'low' });
+  });
+
+  test('streams reasoning, planning, and file markers via onThought when OpenRouter returns SSE', async () => {
+    const encoder = new TextEncoder();
+    const sseChunks = [
+      'data: {"choices":[{"delta":{"reasoning":"Inspecting auth middleware for token validation bug. "}}]}\n\n',
+      'data: {"choices":[{"delta":{"content":"## Implementation Plan\\nUpdate session validator.\\n"}}]}\n\n',
+      'data: {"choices":[{"delta":{"content":"### file: middleware/auth.js\\n```js\\nmodule.exports = {};\\n```"}}],"finish_reason":"stop"}\n\n',
+      'data: [DONE]\n\n',
+    ];
+    let idx = 0;
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: { get: () => 'text/event-stream' },
+      body: {
+        getReader: () => ({
+          read: async () => (idx < sseChunks.length
+            ? { done: false, value: encoder.encode(sseChunks[idx++]) }
+            : { done: true, value: undefined }),
+        }),
+      },
+    });
+
+    const thoughts = [];
+    const result = await aiService.chatOpenRouter(
+      [{ role: 'user', content: 'Fix auth' }],
+      { model: 'anthropic/claude-fable-5.2', onThought: (entry) => thoughts.push(entry) }
+    );
+
+    expect(result.success).toBe(true);
+    expect(result.content).toContain('### file: middleware/auth.js');
+    expect(thoughts.some((t) => t.type === 'thinking' && /Inspecting auth middleware/.test(t.message))).toBe(true);
+    expect(thoughts.some((t) => t.type === 'planning' && /Implementation Plan/.test(t.message))).toBe(true);
+    expect(thoughts.some((t) => t.type === 'writing' && /Drafting middleware\/auth\.js/.test(t.message))).toBe(true);
   });
 });

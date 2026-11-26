@@ -1502,7 +1502,7 @@ const previousIteration = session.iterations[session.iterations.length - 1];
                 agentReasoning: true,
                 instructions: 'You are in ReAct agent mode. Respond with JSON only.',
                 availableTools: this.toolNames(context),
-                maxTokens: Number(context.agentMaxTokens) || 2048,
+                maxTokens: Number(context.agentMaxTokens) || 4096,
                 timeoutMs,
                 provider: context.provider,
                 model: context.model,

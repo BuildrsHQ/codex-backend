@@ -174,8 +174,18 @@ function terminalRows(execution) {
 function terminalTone(type) {
   const value = String(type || '').toLowerCase();
   if (value.includes('error') || value.includes('fail')) return s.terminalError;
+  if (value === 'thinking') return s.terminalThought;
+  if (value === 'planning') return s.terminalPlan;
   if (value.includes('valid') || value.includes('warn') || value.includes('check')) return s.terminalWarn;
-  if (value.includes('creat') || value.includes('success') || value.includes('start') || value.includes('batch')) return s.terminalSuccess;
+  if (value.includes('creat') || value.includes('success') || value.includes('start') || value.includes('batch') || value === 'writing' || value === 'context_assembly' || value === 'generation') return s.terminalSuccess;
+  return '';
+}
+
+function terminalTag(type) {
+  const value = String(type || '').toLowerCase();
+  if (value === 'thinking') return 'Thought';
+  if (value === 'planning') return 'Plan';
+  if (value === 'writing') return 'Draft';
   return '';
 }
 
@@ -518,6 +528,7 @@ function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onNe
   const [selectedPath, setSelectedPath] = useState('');
   const [confirmReject, setConfirmReject] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const terminalListRef = useRef(null);
   const meta = statusMeta(execution.status);
   const reviewable = REVIEWABLE.includes(execution.status);
   const running = IN_PROGRESS.includes(execution.status);
@@ -530,6 +541,13 @@ function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onNe
   const files = useMemo(() => filesOf(execution), [execution]);
   const selectedFile = files.find((file) => file.path === selectedPath) || files[0] || null;
   const logs = useMemo(() => terminalRows(execution), [execution]);
+  const latestLogMessage = logs.length ? logs[logs.length - 1].message : '';
+
+  useEffect(() => {
+    if (tab === 'terminal' && running && terminalListRef.current) {
+      terminalListRef.current.scrollTop = terminalListRef.current.scrollHeight;
+    }
+  }, [tab, running, logs.length]);
   const checks = useMemo(() => validationRows(execution.validationResult), [execution.validationResult]);
   const failedChecks = checks.filter((check) => String(check.status).toLowerCase() === 'failed').length;
   const passedChecks = checks.filter((check) => ['passed', 'success'].includes(String(check.status).toLowerCase())).length;
@@ -753,18 +771,24 @@ function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onNe
             <h2 className={s.terminalTitle}>Session output</h2>
             {running && <span className={s.liveBadge}>Live</span>}
           </div>
-          <div className={s.terminalList}>
+          <div ref={terminalListRef} className={s.terminalList}>
             {logs.length ? (
-              logs.map((entry, index) => (
-                <div key={`${entry.timestamp}-${index}`} className={s.terminalRow}>
-                  <span className={s.terminalTime}>{formatClock(entry.timestamp)}</span>
-                  <span className={`${s.terminalMessage} ${terminalTone(entry.type)}`}>{entry.message}</span>
-                </div>
-              ))
+              logs.map((entry, index) => {
+                const tag = terminalTag(entry.type);
+                return (
+                  <div key={`${entry.timestamp}-${index}`} className={s.terminalRow}>
+                    <span className={s.terminalTime}>{formatClock(entry.timestamp)}</span>
+                    <span className={`${s.terminalMessage} ${terminalTone(entry.type)}`}>
+                      {tag && <span className={s.terminalBadge}>{tag}</span>}
+                      {entry.message}
+                    </span>
+                  </div>
+                );
+              })
             ) : (
               <p className={s.muted} style={{ padding: '10px 2px' }}>
                 {running
-                  ? 'No output yet. The agent logs progress here as it runs.'
+                  ? 'Connecting to the agent worker; thoughts and steps will stream here as it runs.'
                   : 'No terminal output was recorded for this session.'}
               </p>
             )}
@@ -774,8 +798,8 @@ function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onNe
             <span>
               {reviewable
                 ? 'Review the changes, then approve, tweak, or reject.'
-                : execution.status === 'running'
-                  ? 'The agent is working. Stop the session if you no longer need it.'
+                : running
+                  ? (latestLogMessage || 'The agent is thinking and preparing changes. Stop the session if you no longer need it.')
                   : cancelled
                     ? 'Session stopped by user. Start a new session to try again.'
                     : meta.label === 'Merged'
