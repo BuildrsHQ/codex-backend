@@ -364,7 +364,7 @@ function buildAgentContext({
       `Implement this task now: ${title}`,
       description ? `\nRequirements:\n${description}` : '',
       figmaSummary ? '\nThe UI must match the linked Figma frame exactly (layout, spacing, colors, typography, and copy).' : '',
-      '\nReturn a short implementation plan followed by every file you change, using the exact `### file: <path>` marker format. At least one concrete file change is required unless this task is purely investigative.',
+      '\nStart with a short `## Implementation Plan` section containing concise steps, then return every file you change using the exact `### file: <path>` marker format. At least one concrete file change is required unless this task is purely investigative.',
     ].filter(Boolean).join('\n'),
   });
 

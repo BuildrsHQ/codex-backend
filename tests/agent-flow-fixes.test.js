@@ -161,12 +161,21 @@ describe('agent-v1 worker progress, termination, and concurrency guards', () => 
 
     lastWorker.emit('message', {
       type: 'progress',
-      payload: { executionId: EXEC_A, phase: 'generation', message: 'Generating...' },
+      payload: {
+        executionId: EXEC_A,
+        phase: 'tool_result',
+        message: 'Test command completed',
+        metadata: { tool: 'test runner', outcome: 'passed' },
+      },
     });
 
     expect(realtimeBus.emitAgentProgress).toHaveBeenCalledWith(
       USER_A,
-      expect.objectContaining({ executionId: EXEC_A, phase: 'generation' })
+      expect.objectContaining({
+        executionId: EXEC_A,
+        phase: 'tool_result',
+        metadata: { tool: 'test runner', outcome: 'passed' },
+      })
     );
     expect(AgentExecution.findByIdAndUpdate).not.toHaveBeenCalled();
     expect(AgentExecution.updateOne).toHaveBeenCalledWith(
@@ -176,7 +185,11 @@ describe('agent-v1 worker progress, termination, and concurrency guards', () => 
         $push: expect.objectContaining({
           terminalLog: expect.objectContaining({
             $each: expect.arrayContaining([
-              expect.objectContaining({ type: 'generation', message: 'Generating...' }),
+              expect.objectContaining({
+                type: 'tool_result',
+                message: 'Test command completed',
+                metadata: { tool: 'test runner', outcome: 'passed' },
+              }),
             ]),
             $slice: expect.any(Number),
           }),
