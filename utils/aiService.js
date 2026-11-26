@@ -23,7 +23,7 @@ const PROVIDER_COOLDOWN_MS = parseInt(process.env.AI_PROVIDER_COOLDOWN_MS, 10) |
 const PROVIDER_AUTH_COOLDOWN_MS = parseInt(process.env.AI_PROVIDER_AUTH_COOLDOWN_MS, 10) || 300000;
 // Agent runs need enough of the repo to make real cross-file changes. Keep the
 // bounds configurable so a deployment can trade context for cost/latency.
-const MAX_CONTEXT_FILES = parseInt(process.env.AI_CONTEXT_FILES, 10) || 16;
+const MAX_CONTEXT_FILES = parseInt(process.env.AI_CONTEXT_FILES, 10) || 24;
 const MAX_FILE_CONTEXT_CHARS = parseInt(process.env.AI_CONTEXT_FILE_CHARS, 10) || 20000;
 const MAX_TOTAL_FILE_CONTEXT_CHARS = parseInt(process.env.AI_CONTEXT_TOTAL_CHARS, 10) || 120000;
 
@@ -66,7 +66,13 @@ function createThoughtEmitter(onThought) {
     const safeEmit = (type, text) => {
         const cleaned = String(text || '').replace(/\s+/g, ' ').trim();
         if (!cleaned) return;
-        const clipped = cleaned.length > 240 ? `${cleaned.slice(0, 237)}...` : cleaned;
+        let clipped = cleaned;
+        if (cleaned.length > 240) {
+            const slice = cleaned.slice(0, 237);
+            const lastSpace = slice.lastIndexOf(' ');
+            const cut = lastSpace >= 120 ? slice.slice(0, lastSpace) : slice;
+            clipped = `${cut.trimEnd()}...`;
+        }
         try {
             onThought({ type, message: clipped });
             lastEmitAt = Date.now();
@@ -78,12 +84,41 @@ function createThoughtEmitter(onThought) {
     const flushReasoning = (force = false) => {
         const trimmed = reasoningBuf.trim();
         if (!trimmed) return;
+        if (force) {
+            reasoningBuf = '';
+            safeEmit('thinking', trimmed);
+            return;
+        }
+
         const now = Date.now();
-        const hasBoundary = /\n\n|[.!?]\s+$/.test(reasoningBuf);
-        if (!force && trimmed.length < 60 && !hasBoundary) return;
-        if (!force && now - lastEmitAt < 650 && trimmed.length < 200) return;
-        reasoningBuf = '';
-        safeEmit('thinking', trimmed);
+        const hasBoundary = /\n\n|[.!?](?:\s+|$)/.test(reasoningBuf);
+        if (trimmed.length < 60 && !hasBoundary) return;
+        if (now - lastEmitAt < 650 && trimmed.length < 200 && !hasBoundary) return;
+
+        // Only flush up to a complete sentence or trailing whitespace so partial tokens stay buffered.
+        let splitAt = -1;
+        const sentenceMatch = reasoningBuf.match(/^[\s\S]*(?:\n\n|[.!?](?=\s|$))/);
+        if (sentenceMatch && sentenceMatch[0].trim().length >= 24) {
+            splitAt = sentenceMatch[0].length;
+        } else {
+            const wsMatch = reasoningBuf.match(/^[\s\S]*\s/);
+            if (wsMatch) {
+                splitAt = wsMatch[0].length;
+            }
+        }
+
+        if (splitAt <= 0) {
+            if (trimmed.length < 220) return;
+            reasoningBuf = '';
+            safeEmit('thinking', trimmed);
+            return;
+        }
+
+        const chunk = reasoningBuf.slice(0, splitAt).trim();
+        reasoningBuf = reasoningBuf.slice(splitAt).replace(/^\s+/, '');
+        if (chunk) {
+            safeEmit('thinking', chunk);
+        }
     };
 
     const processContentLine = (line) => {
@@ -207,6 +242,22 @@ async function readOpenRouterStream(response, onThought) {
             message: { content, reasoning },
         }],
     };
+}
+
+function fullContextPath(file) {
+    if (!file || typeof file !== 'object') return '';
+    if (typeof file.fullPath === 'string' && file.fullPath.trim()) {
+        return file.fullPath.trim().replace(/^\/+/, '');
+    }
+    const rawPath = String(file.path || '').trim().replace(/^\/+|\/+$/g, '');
+    const rawName = String(file.name || '').trim().replace(/^\/+|\/+$/g, '');
+    if (rawPath && rawName) {
+        if (rawPath === rawName || rawPath.endsWith(`/${rawName}`)) {
+            return rawPath;
+        }
+        return `${rawPath}/${rawName}`;
+    }
+    return rawPath || rawName || '';
 }
 
 async function providerHttpError(name, response) {
@@ -809,7 +860,8 @@ Your capabilities:
         }
 
         if (currentFile) {
-            prompt += `\nCurrent File: ${currentFile.path}\n`;
+            const currentPath = fullContextPath(currentFile) || currentFile.path || currentFile.name || 'current file';
+            prompt += `\nCurrent File: ${currentPath}\n`;
             prompt += `Language: ${currentFile.language || 'unknown'}\n`;
         }
 
@@ -826,23 +878,37 @@ Your capabilities:
         } else if (files && files.length > 0) {
             prompt += `\nAvailable Files:\n`;
             files.slice(0, MAX_CONTEXT_FILES).forEach(file => {
-                prompt += `- ${file.path}\n`;
+                prompt += `- ${fullContextPath(file) || file.path}\n`;
             });
         }
 
+        const maxContextFiles = agentMode && Array.isArray(files) && files.length
+            ? Math.max(MAX_CONTEXT_FILES, files.length)
+            : MAX_CONTEXT_FILES;
         let remainingContextChars = MAX_TOTAL_FILE_CONTEXT_CHARS;
         const contextFiles = [
-            ...(currentFile?.content ? [currentFile] : []),
-            ...(files || []).filter((file) => typeof file.content === 'string' && file.content.length > 0),
+            ...(typeof currentFile?.content === 'string' ? [currentFile] : []),
+            ...(files || []).filter((file) => typeof file?.content === 'string'),
         ].filter((file, index, allFiles) => {
-            const path = file.path || file.name;
-            return !path || allFiles.findIndex((candidate) => (candidate.path || candidate.name) === path) === index;
-        }).slice(0, MAX_CONTEXT_FILES);
+            const key = fullContextPath(file);
+            return !key || allFiles.findIndex((candidate) => fullContextPath(candidate) === key) === index;
+        }).slice(0, maxContextFiles);
         let fileContextTruncated = false;
         if (contextFiles.length) {
             prompt += '\nRelevant File Contents:\n';
             for (const file of contextFiles) {
-                const header = `\n--- ${file.path || file.name || 'current file'} ---\n`;
+                const displayPath = fullContextPath(file) || 'current file';
+                const header = `\n--- ${displayPath} ---\n`;
+                if (remainingContextChars <= header.length + 2) {
+                    fileContextTruncated = true;
+                    break;
+                }
+                if (file.content.length === 0) {
+                    const emptyNote = `${header}(empty file)\n`;
+                    prompt += emptyNote;
+                    remainingContextChars -= emptyNote.length;
+                    continue;
+                }
                 const availableContentChars = Math.max(0, Math.min(
                     MAX_FILE_CONTEXT_CHARS,
                     remainingContextChars - header.length - 1
@@ -851,13 +917,23 @@ Your capabilities:
                     fileContextTruncated = true;
                     break;
                 }
-                const content = file.content.slice(0, availableContentChars);
-                prompt += `${header}${content}\n`;
-                remainingContextChars -= header.length + content.length + 1;
-                if (content.length < file.content.length) {
+                const isTruncated = availableContentChars < file.content.length;
+                if (isTruncated) {
                     fileContextTruncated = true;
-                    break;
+                    const marker = `\n[...truncated ${file.content.length - availableContentChars} characters]\n`;
+                    const sliceBudget = Math.max(1, availableContentChars - marker.length);
+                    const content = file.content.slice(0, sliceBudget);
+                    const section = `${header}${content}${marker}`;
+                    prompt += section;
+                    remainingContextChars -= section.length;
+                    if (remainingContextChars <= 0) {
+                        break;
+                    }
+                    continue;
                 }
+                const section = `${header}${file.content}\n`;
+                prompt += section;
+                remainingContextChars -= section.length;
             }
             if (fileContextTruncated) {
                 prompt += '\n[File context truncated to keep the request within a bounded size.]\n';

@@ -21,7 +21,7 @@ const aiRouterService = require('./aiRouterService');
 const agentChangeSet = require('./agentChangeSet');
 const { designGuidanceFor } = require('./designStandards');
 
-const DEFAULT_CONTEXT_FILES = parseInt(process.env.AGENT_CONTEXT_FILES, 10) || 18;
+const DEFAULT_CONTEXT_FILES = parseInt(process.env.AGENT_CONTEXT_FILES, 10) || 24;
 const DEFAULT_MANIFEST_LIMIT = parseInt(process.env.AGENT_MANIFEST_LIMIT, 10) || 500;
 const DEFAULT_FILE_CHARS = parseInt(process.env.AGENT_CONTEXT_FILE_CHARS, 10) || 18000;
 const DEFAULT_TOTAL_CHARS = parseInt(process.env.AGENT_CONTEXT_TOTAL_CHARS, 10) || 120000;
@@ -42,13 +42,19 @@ const STOP_WORDS = new Set([
 const ENTRY_POINT_HINTS = [
   /^package\.json$/i,
   /^readme(\.|$)/i,
+  /^(tailwind|next|vite|postcss)\.config\.(js|ts|mjs|cjs)$/i,
+  /^tsconfig\.json$/i,
   /^server\.(js|ts)$/i,
   /^app\.(js|ts|jsx|tsx|py)$/i,
   /^index\.(js|ts|jsx|tsx|py|html)$/i,
   /^main\.(js|ts|jsx|tsx|py|go|rs)$/i,
-  /(^|\/)(routes|api|controller|controllers|pages|app)\//i,
+  /(^|\/)(?:src\/)?app\/(page|layout|globals|error|loading)\.(js|jsx|ts|tsx|css)$/i,
+  /(^|\/)globals\.css$/i,
+  /(^|\/)(routes|api|controller|controllers|pages|app|styles)\//i,
   /(^|\/)(models|schema|types)\//i,
 ];
+
+const LOW_SIGNAL_FILE_RE = /(?:^|\/)(?:package-lock\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|npm-shrinkwrap\.json)$|\.min\.(?:js|css)$/i;
 
 function clampInt(value, fallback, min, max) {
   const n = Number.parseInt(value, 10);
@@ -131,6 +137,9 @@ function scoreFile(file, terms, explicitPaths) {
   }
 
   if (ENTRY_POINT_HINTS.some((re) => re.test(full))) score += 4;
+  if (LOW_SIGNAL_FILE_RE.test(lowerPath) && !explicitPaths.has(lowerPath) && !explicitPaths.has(basename)) {
+    score -= 20;
+  }
   return score;
 }
 

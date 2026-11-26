@@ -779,7 +779,11 @@ function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onNe
                   <div key={`${entry.timestamp}-${index}`} className={s.terminalRow}>
                     <span className={s.terminalTime}>{formatClock(entry.timestamp)}</span>
                     <span className={`${s.terminalMessage} ${terminalTone(entry.type)}`}>
-                      {tag && <span className={s.terminalBadge}>{tag}</span>}
+                      {tag && (
+                        <>
+                          <span className={s.terminalBadge}>{tag}</span>{' '}
+                        </>
+                      )}
                       {entry.message}
                     </span>
                   </div>

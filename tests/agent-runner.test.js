@@ -38,6 +38,23 @@ describe('selectRelevantFiles', () => {
     expect(files[0].content).toContain('[truncated 4000 characters]');
     expect(files[0].name).toBe('big.js');
   });
+
+  test('prioritizes app entry files and tailwind config over lockfiles', () => {
+    const projectFiles = [
+      { path: '/', name: 'package-lock.json', content: '{"lockfileVersion":3}' },
+      { path: '/app', name: 'page.tsx', content: 'export default function Page() { return null; }' },
+      { path: '/app', name: 'globals.css', content: '@tailwind base;' },
+      { path: '/', name: 'tailwind.config.ts', content: 'export default {};' },
+      { path: '/', name: 'package.json', content: '{"name":"app"}' },
+    ];
+    const { files } = agentRunner.selectRelevantFiles(projectFiles, {
+      task: { title: 'Redesign homepage', description: 'Update landing page layout and theme' },
+      limit: 4,
+    });
+    const names = files.map((f) => f.name);
+    expect(names).toEqual(expect.arrayContaining(['page.tsx', 'globals.css', 'tailwind.config.ts', 'package.json']));
+    expect(names).not.toContain('package-lock.json');
+  });
 });
 
 describe('buildAgentContext', () => {

@@ -118,4 +118,66 @@ describe('OpenRouter response handling', () => {
     expect(thoughts.some((t) => t.type === 'planning' && /Implementation Plan/.test(t.message))).toBe(true);
     expect(thoughts.some((t) => t.type === 'writing' && /Drafting middleware\/auth\.js/.test(t.message))).toBe(true);
   });
+
+  test('does not split words mid-token when flushing streamed reasoning deltas', async () => {
+    const encoder = new TextEncoder();
+    const sseChunks = [
+      'data: {"choices":[{"delta":{"reasoning":"I\'m facing a large task, so I want to stay efficient while still produc"}}]}\n\n',
+      'data: {"choices":[{"delta":{"reasoning":"ing something coherent across app/page.tsx and globals.css."}}]}\n\n',
+      'data: {"choices":[{"delta":{"content":"Done"}}],"finish_reason":"stop"}\n\n',
+      'data: [DONE]\n\n',
+    ];
+    let idx = 0;
+    let fakeNow = 10000;
+    jest.spyOn(Date, 'now').mockImplementation(() => {
+      fakeNow += 700;
+      return fakeNow;
+    });
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: { get: () => 'text/event-stream' },
+      body: {
+        getReader: () => ({
+          read: async () => (idx < sseChunks.length
+            ? { done: false, value: encoder.encode(sseChunks[idx++]) }
+            : { done: true, value: undefined }),
+        }),
+      },
+    });
+
+    const thoughts = [];
+    await aiService.chatOpenRouter(
+      [{ role: 'user', content: 'Update landing page' }],
+      { model: 'anthropic/claude-fable-5.2', onThought: (entry) => thoughts.push(entry) }
+    );
+
+    const thinkingText = thoughts.filter((t) => t.type === 'thinking').map((t) => t.message).join(' ');
+    expect(thinkingText).toContain('producing something coherent');
+    expect(thoughts.some((t) => /\bproduc$/.test(t.message))).toBe(false);
+    expect(thoughts.some((t) => /^ing\b/.test(t.message))).toBe(false);
+  });
+
+  test('buildSystemPrompt preserves all files sharing a directory with full paths even if an earlier file truncates', () => {
+    const prompt = aiService.buildSystemPrompt({
+      agentMode: true,
+      files: [
+        { path: '/app', name: 'layout.tsx', content: 'x'.repeat(25000) },
+        { path: '/app', name: 'page.tsx', content: 'export default function Page() { return <main />; }' },
+        { path: '/app', name: 'globals.css', content: '@tailwind base;' },
+        { path: '/', name: 'package.json', content: '{"name":"demo"}' },
+        { path: '/', name: 'tailwind.config.ts', content: 'export default { content: ["./app/**"] };' },
+      ],
+    });
+
+    expect(prompt).toContain('--- app/layout.tsx ---');
+    expect(prompt).toContain('--- app/page.tsx ---');
+    expect(prompt).toContain('--- app/globals.css ---');
+    expect(prompt).toContain('--- package.json ---');
+    expect(prompt).toContain('--- tailwind.config.ts ---');
+    expect(prompt).toContain('export default function Page()');
+    expect(prompt).toContain('@tailwind base;');
+    expect(prompt).toContain('export default { content: ["./app/**"] };');
+    expect(prompt).toContain('[File context truncated');
+  });
 });
