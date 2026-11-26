@@ -1,9 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import Head from 'next/head';
+import { useRouter } from 'next/router';
 import Sidebar from '../components/Sidebar';
 import AuthGuard from '../components/AuthGuard';
 import useAuthStore from '../store/authStore';
-import { apiFetch, figmaApi } from '../lib/api';
+import { apiFetch, figmaApi, invalidateApiCache } from '../lib/api';
 import useToastStore from '../store/toastStore';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Link2, Unlink, ExternalLink, Loader2, Plug2, User, RefreshCw } from 'lucide-react';
@@ -61,8 +62,17 @@ export default function Integrations() {
   const [savingPat, setSavingPat] = useState(false);
   const [patSaved, setPatSaved] = useState(false);
   const toast = useToastStore();
+  const router = useRouter();
   const [confirmDisconnect, setConfirmDisconnect] = useState(null);
   const [clock, setClock] = useState('');
+
+  const notifyFigmaUpdated = useCallback(() => {
+    try {
+      window.localStorage.setItem('buildrs_figma_updated_at', String(Date.now()));
+    } catch {
+      /* storage unavailable */
+    }
+  }, []);
 
   useEffect(() => {
     const tick = () => {
@@ -73,36 +83,69 @@ export default function Integrations() {
     return () => clearInterval(id);
   }, []);
 
-  const fetchIntegrations = async (force = false) => {
+  const fetchIntegrations = useCallback(async (force = false, { silent = false } = {}) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       setError(null);
-      const data = await apiFetch('/api/integrations', force ? { forceRefresh: true } : undefined);
+      const data = await apiFetch('/api/integrations', force ? { forceRefresh: true, noCache: true } : undefined);
       setIntegrations(data.integrations || []);
     } catch (err) {
       console.error('Failed to load integrations:', err);
       setError(err.message || 'Failed to load integrations');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
-  };
+  }, []);
+
+  const fetchFigmaStatus = useCallback(async () => {
+    try {
+      const data = await figmaApi.getStatus({ noCache: true });
+      setPatSaved(Boolean(data?.hasPat));
+    } catch {
+      // Figma status unavailable; PAT input still shown.
+    }
+  }, []);
 
   useEffect(() => {
     fetchIntegrations();
-  }, []);
+    fetchFigmaStatus();
+  }, [fetchIntegrations, fetchFigmaStatus]);
 
   useEffect(() => {
-    let active = true;
-    (async () => {
-      try {
-        const data = await figmaApi.getStatus();
-        if (active && data?.hasPat) setPatSaved(true);
-      } catch {
-        // Figma status unavailable; PAT input still shown.
-      }
-    })();
-    return () => { active = false; };
-  }, []);
+    if (!router.isReady) return;
+    if (router.query.figma === 'connected' || router.query.connected === '1') {
+      invalidateApiCache('/api/integrations');
+      invalidateApiCache('/api/figma');
+      notifyFigmaUpdated();
+      fetchIntegrations(true);
+      fetchFigmaStatus();
+      const { figma: _figma, connected: _connected, ...rest } = router.query;
+      router.replace({ pathname: '/integrations', query: rest }, undefined, { shallow: true });
+    }
+  }, [router, router.isReady, router.query.figma, router.query.connected, fetchIntegrations, fetchFigmaStatus, notifyFigmaUpdated]);
+
+  useEffect(() => {
+    const refreshLive = () => {
+      invalidateApiCache('/api/integrations');
+      invalidateApiCache('/api/figma');
+      fetchIntegrations(true, { silent: true });
+      fetchFigmaStatus();
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') refreshLive();
+    };
+    const onStorage = (event) => {
+      if (event.key === 'buildrs_figma_updated_at') refreshLive();
+    };
+    window.addEventListener('focus', refreshLive);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener('focus', refreshLive);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, [fetchIntegrations, fetchFigmaStatus]);
 
   const handleSaveFigmaPat = async () => {
     const token = figmaPat.trim();
@@ -110,10 +153,13 @@ export default function Integrations() {
     setSavingPat(true);
     try {
       await figmaApi.savePersonalAccessToken(token);
+      invalidateApiCache('/api/figma');
+      invalidateApiCache('/api/integrations');
+      notifyFigmaUpdated();
       setPatSaved(true);
       setFigmaPat('');
       toast.success('Figma personal access token saved');
-      fetchIntegrations();
+      fetchIntegrations(true);
     } catch (err) {
       toast.error(err.message || 'Failed to save Figma token');
     } finally {
@@ -152,6 +198,12 @@ export default function Integrations() {
     try {
       setDisconnecting(providerKey);
       await apiFetch(`/api/integrations/${providerKey}/disconnect`, { method: 'DELETE' });
+      if (providerKey === 'figma') {
+        invalidateApiCache('/api/figma');
+        invalidateApiCache('/api/integrations');
+        notifyFigmaUpdated();
+        fetchFigmaStatus();
+      }
       setIntegrations((prev) => prev.filter((i) => i.provider !== providerKey));
       toast.success(`${providerKey} disconnected`);
     } catch (err) {

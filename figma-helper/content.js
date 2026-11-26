@@ -107,6 +107,17 @@
   window.addEventListener('focus', sendAuth);
   window.addEventListener('storage', sendAuth);
 
+  chrome.runtime.onMessage.addListener((message) => {
+    if (message?.type === 'BUILDRS_FIGMA_SYNCED') {
+      post('FIGMA_SYNC_RESULT', {
+        ok: true,
+        count: Number(message.count) || 0,
+        syncedAt: message.syncedAt || null,
+        broadcast: true,
+      });
+    }
+  });
+
   window.addEventListener('message', (event) => {
     if (event.source !== window) return;
     const data = event.data || {};

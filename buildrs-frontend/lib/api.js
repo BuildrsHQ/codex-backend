@@ -195,6 +195,10 @@ function isNonCacheablePath(path) {
   const clean = String(path || '').split('?')[0].toLowerCase();
   return clean.endsWith('/connect')
     || clean.endsWith('/auth')
+    || clean === '/api/figma/status'
+    || clean === '/api/figma/library'
+    || clean === '/api/figma/files'
+    || clean === '/api/figma/plugin/status'
     || clean === '/api/v1/agent/sessions'
     || clean.startsWith('/api/v1/agent/status/')
     || /^\/api\/v1\/agent\/[^/]+\/subagents$/.test(clean);
@@ -250,7 +254,13 @@ export function clearApiCache() {
 }
 
 function invalidateForMutation(path) {
-  invalidateApiCache(getCacheScope(path));
+  const scope = getCacheScope(path);
+  invalidateApiCache(scope);
+  if (scope === '/api/integrations') {
+    invalidateApiCache('/api/figma');
+  } else if (scope === '/api/figma') {
+    invalidateApiCache('/api/integrations');
+  }
 }
 
 export async function apiFetch(path, options = {}) {
@@ -540,9 +550,9 @@ export const discordApi = {
 };
 
 export const figmaApi = {
-  listFiles: (options = {}) => apiFetch('/api/figma/files', options),
-  getFrames: (fileKey, { thumbnails = true } = {}) =>
-    apiFetch(`/api/figma/files/${encodeURIComponent(fileKey)}/frames${thumbnails ? '' : '?thumbnails=0'}`, { timeoutMs: 45000 }),
+  listFiles: (options = {}) => apiFetch('/api/figma/files', { noCache: true, ...options }),
+  getFrames: (fileKey, { thumbnails = true, ...options } = {}) =>
+    apiFetch(`/api/figma/files/${encodeURIComponent(fileKey)}/frames${thumbnails ? '' : '?thumbnails=0'}`, { timeoutMs: 45000, noCache: true, ...options }),
   generateCode: ({ fileKey, nodeId, target = 'react', prompt = '', node, nodeName, fileName }) =>
     apiFetch('/api/design-code/generate', {
       method: 'POST',
@@ -556,12 +566,12 @@ export const figmaApi = {
       timeoutMs: 60000,
     }),
   getComments: (fileKey, options = {}) => apiFetch(`/api/figma/files/${fileKey}/comments`, options),
-  getStatus: () => apiFetch('/api/figma/status'),
-  getLibrary: ({ refresh = false } = {}) =>
-    apiFetch(`/api/figma/library${refresh ? '?refresh=1' : ''}`, { timeoutMs: 90000 }),
+  getStatus: (options = {}) => apiFetch('/api/figma/status', { noCache: true, ...options }),
+  getLibrary: ({ refresh = false, ...options } = {}) =>
+    apiFetch(`/api/figma/library${refresh ? '?refresh=1' : ''}`, { timeoutMs: 90000, noCache: true, ...options }),
   savePersonalAccessToken: (token) =>
     apiFetch('/api/figma/personal-access-token', { method: 'POST', body: JSON.stringify({ token }) }),
-  getPluginStatus: () => apiFetch('/api/figma/plugin/status'),
+  getPluginStatus: (options = {}) => apiFetch('/api/figma/plugin/status', { noCache: true, ...options }),
   createPluginToken: () => apiFetch('/api/figma/plugin/token', { method: 'POST' }),
   revokePluginToken: () => apiFetch('/api/figma/plugin/token', { method: 'DELETE' }),
 };

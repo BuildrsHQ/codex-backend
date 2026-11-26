@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import { Loader2 } from 'lucide-react';
@@ -9,7 +9,7 @@ import FigmaFrameBrowser from '../components/figma/FigmaFrameBrowser';
 import FigmaCodePanel from '../components/figma/FigmaCodePanel';
 import FigmaLibrary from '../components/figma/FigmaLibrary';
 import useAuthStore from '../store/authStore';
-import { apiFetch, figmaApi } from '../lib/api';
+import { apiFetch, figmaApi, invalidateApiCache } from '../lib/api';
 import { figmaHelper } from '../lib/figmaHelper';
 
 const STEPS = [
@@ -36,14 +36,24 @@ export default function FigmaPage() {
   const [codeFrame, setCodeFrame] = useState(null);
   const [helperReady, setHelperReady] = useState(false);
   const [preparingTask, setPreparingTask] = useState(false);
+  const statusSeqRef = useRef(0);
+  const filesLoadedRef = useRef(false);
 
   // The helper is the primary reader: it uses the user's own figma.com
   // session, so designs, frames and codegen work without OAuth scopes.
-  useEffect(() => {
-    let active = true;
-    figmaHelper.available().then((ready) => { if (active) setHelperReady(ready); });
-    return () => { active = false; };
+  const refreshHelperAvailability = useCallback(async ({ force = false } = {}) => {
+    try {
+      const ready = await figmaHelper.available({ force });
+      setHelperReady(Boolean(ready));
+      return Boolean(ready);
+    } catch {
+      return false;
+    }
   }, []);
+
+  useEffect(() => {
+    refreshHelperAvailability();
+  }, [refreshHelperAvailability]);
 
   // Deep link: /figma?file=<key>&node=<id>
   useEffect(() => {
@@ -59,45 +69,117 @@ export default function FigmaPage() {
     }
   }, [router.isReady, router.query.file, router.query.node, router.query.error]);
 
-  const loadFiles = useCallback(async ({ refresh = false } = {}) => {
-    setFilesLoading(true);
+  const loadFiles = useCallback(async ({ refresh = false, silent = false } = {}) => {
+    if (!silent) setFilesLoading(true);
     setFilesError('');
     try {
-      const result = await figmaApi.getLibrary({ refresh });
+      const result = await figmaApi.getLibrary({ refresh, noCache: true });
       if (!result.success) throw new Error(result.message || 'Could not load your Figma designs');
       setFiles(Array.isArray(result.files) ? result.files : []);
+      filesLoadedRef.current = true;
     } catch (loadError) {
       console.error('Failed to load Figma library:', loadError);
       setFilesError(loadError.message || 'Could not load your Figma designs');
     } finally {
-      setFilesLoading(false);
+      if (!silent) setFilesLoading(false);
     }
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    const loadStatus = async () => {
+  const loadStatus = useCallback(async ({ silent = false, refreshFiles = false } = {}) => {
+    const seq = ++statusSeqRef.current;
+    if (!silent) {
       setStatusLoading(true);
       setError('');
-      try {
-        const result = await figmaApi.getStatus();
-        if (!result.success) throw new Error(result.message || 'Could not check your Figma connection');
-        if (!active) return;
-        setConnected(Boolean(result.connected));
-        setAccount(result.account || '');
-        setHasPat(Boolean(result.hasPat));
-        if (result.connected) await loadFiles();
-      } catch (statusError) {
-        console.error('Failed to check Figma connection:', statusError);
-        if (active) setError(statusError.message || 'Could not check your Figma connection');
-      } finally {
-        if (active) setStatusLoading(false);
+    }
+    try {
+      invalidateApiCache('/api/figma');
+      const result = await figmaApi.getStatus({ noCache: true });
+      if (!result.success) throw new Error(result.message || 'Could not check your Figma connection');
+      if (seq !== statusSeqRef.current) return;
+
+      const isConnected = Boolean(result.connected);
+      setConnected(isConnected);
+      setAccount(result.account || '');
+      setHasPat(Boolean(result.hasPat));
+      if (isConnected) {
+        setConnecting(false);
+        setError('');
+        if (refreshFiles || !filesLoadedRef.current) {
+          await loadFiles({ refresh: refreshFiles, silent: silent && filesLoadedRef.current });
+        }
+      } else {
+        filesLoadedRef.current = false;
+      }
+    } catch (statusError) {
+      console.error('Failed to check Figma connection:', statusError);
+      if (seq === statusSeqRef.current && !silent) {
+        setError(statusError.message || 'Could not check your Figma connection');
+      }
+    } finally {
+      if (seq === statusSeqRef.current && !silent) {
+        setStatusLoading(false);
+      }
+    }
+  }, [loadFiles]);
+
+  useEffect(() => {
+    loadStatus();
+  }, [loadStatus]);
+
+  // OAuth callback lands on /figma?connected=1: bypass any stale state, load live files,
+  // and clean the URL without losing file/node deep links.
+  useEffect(() => {
+    if (!router.isReady || router.query.connected !== '1') return;
+    invalidateApiCache('/api/figma');
+    invalidateApiCache('/api/integrations');
+    try {
+      window.localStorage.setItem('buildrs_figma_updated_at', String(Date.now()));
+    } catch {
+      /* storage unavailable */
+    }
+    loadStatus({ silent: false, refreshFiles: true });
+    const { connected: _connected, ...rest } = router.query;
+    router.replace({ pathname: '/figma', query: rest }, undefined, { shallow: true });
+  }, [router, router.isReady, router.query.connected, loadStatus]);
+
+  // Keep status & synced library live across tabs, extension popup syncs, and focus changes.
+  useEffect(() => {
+    const refreshLive = ({ refreshFiles = false } = {}) => {
+      refreshHelperAvailability({ force: true });
+      loadStatus({ silent: true, refreshFiles });
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') refreshLive({ refreshFiles: true });
+    };
+    const onFocus = () => {
+      refreshLive({ refreshFiles: true });
+    };
+    const onStorage = (event) => {
+      if (event.key === 'buildrs_figma_updated_at' || event.key === 'authToken') {
+        refreshLive({ refreshFiles: true });
+      }
+    };
+    const onWindowMessage = (event) => {
+      if (event.source !== window) return;
+      const data = event.data || {};
+      if (data.source !== 'buildrs-helper') return;
+      if (data.type === 'FIGMA_SYNC_RESULT' && data.ok) {
+        setHelperReady(true);
+        refreshLive({ refreshFiles: true });
       }
     };
 
-    loadStatus();
-    return () => { active = false; };
-  }, [loadFiles]);
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('message', onWindowMessage);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('message', onWindowMessage);
+    };
+  }, [loadStatus, refreshHelperAvailability]);
 
   const openFile = (fileKey, nodeId = null) => {
     setOpenFileKey(fileKey);

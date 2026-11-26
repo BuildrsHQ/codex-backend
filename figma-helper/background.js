@@ -468,6 +468,31 @@ async function readFigmaRecentFiles() {
 
 let activeSync = null;
 
+async function notifyBuildrsTabs(payload, settings) {
+  let frontendOrigin = null;
+  try {
+    if (settings?.frontendBase) frontendOrigin = new URL(settings.frontendBase).origin;
+  } catch (_) { /* ignore */ }
+
+  try {
+    const tabs = await chrome.tabs.query({});
+    for (const tab of tabs) {
+      if (!tab?.id || !tab.url) continue;
+      let origin = '';
+      try {
+        origin = new URL(tab.url).origin;
+      } catch (_) {
+        continue;
+      }
+      const isBuildrsTab = (frontendOrigin && origin === frontendOrigin)
+        || /^https:\/\/(?:www\.)?buildrshq\.dev$/i.test(origin)
+        || /^http:\/\/(?:localhost|127\.0\.0\.1):(?:3000|3001)$/i.test(origin);
+      if (!isBuildrsTab) continue;
+      chrome.tabs.sendMessage(tab.id, { type: 'BUILDRS_FIGMA_SYNCED', ...payload }, () => void chrome.runtime.lastError);
+    }
+  } catch (_) { /* ignore */ }
+}
+
 async function doSync() {
   const settings = await getSettings();
   if (!settings.authToken) {
@@ -517,6 +542,7 @@ async function doSync() {
     fileCount: syncedFiles.length,
     syncedFiles,
   });
+  notifyBuildrsTabs({ count: syncedFiles.length, syncedAt }, settings);
   return { ok: true, count: syncedFiles.length, syncedAt, files: syncedFiles };
 }
 
