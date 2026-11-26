@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Figma as FigmaIcon, Loader2, RefreshCw, Search } from 'lucide-react';
+import { ExternalLink, Figma as FigmaIcon, Loader2, RefreshCw, Search } from 'lucide-react';
 
 const FIGMA_FILE_URL_RE = /^https?:\/\/(?:www\.)?figma\.com\/(?:file|design|board|proto|slides)\/([A-Za-z0-9]+)/i;
 const FIGMA_FILE_KEY_RE = /^[A-Za-z0-9]{10,}$/;
@@ -15,24 +15,41 @@ function parseFileKey(input) {
 
 function FileCard({ file, onOpen }) {
   return (
-    <button
-      type="button"
-      className="flib-card"
-      onClick={() => onOpen(file.key)}
-      title={file.name}
-    >
-      <div className="flib-card-thumb">
-        {file.thumbnail_url
-          ? <img src={file.thumbnail_url} alt="" loading="lazy" />
-          : <FigmaIcon className="flib-card-placeholder" />}
+    <div className="flib-card">
+      <button
+        type="button"
+        className="flib-card-main"
+        onClick={() => onOpen(file.key)}
+        title={`Browse frames for ${file.name || file.key}`}
+      >
+        <div className="flib-card-thumb">
+          {file.thumbnail_url
+            ? <img src={file.thumbnail_url} alt="" loading="lazy" />
+            : <FigmaIcon className="flib-card-placeholder" />}
+        </div>
+        <div className="flib-card-body">
+          <span className="flib-card-name">{file.name || 'Untitled file'}</span>
+          {file.last_modified
+            ? <span className="flib-card-meta">Edited {new Date(file.last_modified).toLocaleDateString()}</span>
+            : null}
+        </div>
+      </button>
+      <div className="flib-card-footer">
+        <button type="button" className="flib-card-action" onClick={() => onOpen(file.key)}>
+          Browse frames
+        </button>
+        <a
+          href={`https://www.figma.com/design/${encodeURIComponent(file.key)}`}
+          target="_blank"
+          rel="noreferrer"
+          className="flib-card-ext"
+          title="Open in Figma"
+          aria-label={`Open ${file.name || file.key} in Figma`}
+        >
+          <ExternalLink className="w-3.5 h-3.5" />
+        </a>
       </div>
-      <div className="flib-card-body">
-        <span className="flib-card-name">{file.name || 'Untitled file'}</span>
-        {file.last_modified
-          ? <span className="flib-card-meta">Edited {new Date(file.last_modified).toLocaleDateString()}</span>
-          : null}
-      </div>
-    </button>
+    </div>
   );
 }
 

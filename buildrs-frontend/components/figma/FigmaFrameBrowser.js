@@ -89,9 +89,22 @@ export default function FigmaFrameBrowser({ fileKey, highlightNodeId, preparingT
       {error ? (
         <div className="figma-frame-error" role="alert">
           <p>{error}</p>
-          {(error.toLowerCase().includes('expired') || error.toLowerCase().includes('denied') || error.toLowerCase().includes('reconnect')) && (
-            <Link href="/integrations" className="figma-frame-error-link">Go to integrations →</Link>
-          )}
+          <div className="figma-frame-error-actions">
+            {(error.toLowerCase().includes('expired')
+              || error.toLowerCase().includes('denied')
+              || error.toLowerCase().includes('reconnect')
+              || error.toLowerCase().includes('token')
+              || error.toLowerCase().includes('scope')
+              || error.toLowerCase().includes('integrations')
+              || error.toLowerCase().includes('returned 0')
+              || error.toLowerCase().includes('403')
+              || error.toLowerCase().includes('not connected')) && (
+              <Link href="/integrations" className="figma-frame-error-link">Add Figma Personal Access Token in Integrations →</Link>
+            )}
+            <a href={figmaFrameUrl(fileKey)} target="_blank" rel="noreferrer" className="figma-frame-error-link">
+              Open design in Figma ↗
+            </a>
+          </div>
         </div>
       ) : null}
 

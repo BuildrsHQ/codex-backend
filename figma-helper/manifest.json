@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Buildrs Figma Helper",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Bring your Figma files and frames into Buildrs without pasting links.",
   "permissions": [
     "storage",
@@ -12,6 +12,7 @@
   ],
   "host_permissions": [
     "https://www.figma.com/*",
+    "https://figma.com/*",
     "https://codex-backend-7utu.onrender.com/*",
     "https://*.buildrshq.dev/*",
     "http://localhost:3000/*",
@@ -31,7 +32,9 @@
       "https://buildrshq.dev/*",
       "https://www.buildrshq.dev/*",
       "http://localhost:3000/*",
-      "http://127.0.0.1:3000/*"
+      "http://localhost:3001/*",
+      "http://127.0.0.1:3000/*",
+      "http://127.0.0.1:3001/*"
     ]
   },
   "action": {

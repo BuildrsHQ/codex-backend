@@ -3,6 +3,7 @@ const express = require('express');
 const router = express.Router();
 const axios = require('axios');
 const Integration = require('../models/Integration');
+const FigmaDesignSnapshot = require('../models/FigmaDesignSnapshot');
 const jwt = require('jsonwebtoken');
 const { createStateToken, verifyStateToken } = require('../utils/oauthState');
 const { authenticateToken } = require('../middleware/auth');
@@ -339,17 +340,50 @@ function handleFigmaError(req, res, error) {
 // Pages and top-level frames of a file, with rendered thumbnails, for the
 // frame browser (convert to code / link to a task).
 router.get('/files/:fileKey/frames', authenticateToken, async (req, res) => {
+    const fileKey = parseFigmaFileKey(req.params.fileKey);
+    if (!fileKey) {
+        return res.status(400).json({ success: false, message: 'Invalid Figma file key.' });
+    }
+
+    const loadSavedSnapshotPages = async () => {
+        if (typeof FigmaDesignSnapshot.find !== 'function') return null;
+        const rows = await FigmaDesignSnapshot.find({ userId: req.userId, fileKey }).sort({ updatedAt: -1 }).lean();
+        if (!Array.isArray(rows) || !rows.length) return null;
+        const first = rows[0];
+        return {
+            success: true,
+            source: 'snapshots',
+            file: {
+                key: fileKey,
+                name: first.fileName || 'Untitled file',
+                thumbnail_url: null,
+                last_modified: first.updatedAt || null,
+                editorType: null,
+            },
+            pages: [{
+                id: 'saved-snapshots',
+                name: 'Saved frames',
+                frames: rows.map((row) => ({
+                    id: row.nodeId,
+                    name: row.nodeName || row.document?.name || row.nodeId,
+                    type: row.document?.type || 'FRAME',
+                    width: row.document?.absoluteBoundingBox?.width || 0,
+                    height: row.document?.absoluteBoundingBox?.height || 0,
+                    thumbnailUrl: null,
+                })),
+            }],
+        };
+    };
+
     try {
         const integration = await getFigmaIntegration(req.userId);
-        const fileKey = parseFigmaFileKey(req.params.fileKey);
-        if (!fileKey) {
-            return res.status(400).json({ success: false, message: 'Invalid Figma file key.' });
-        }
 
         let file;
         try {
             file = await figmaAPI(integration.getFigmaToken(), `/files/${encodeURIComponent(fileKey)}?depth=2`);
         } catch (error) {
+            const snapshotFallback = await loadSavedSnapshotPages().catch(() => null);
+            if (snapshotFallback) return res.json(snapshotFallback);
             if (figmaAccessError(res, error)) return;
             throw error;
         }
@@ -381,6 +415,8 @@ router.get('/files/:fileKey/frames', authenticateToken, async (req, res) => {
             pages,
         });
     } catch (error) {
+        const snapshotFallback = await loadSavedSnapshotPages().catch(() => null);
+        if (snapshotFallback) return res.json(snapshotFallback);
         if (error.message === 'Figma not connected') {
             return res.status(400).json({ success: false, message: 'Connect Figma first.' });
         }

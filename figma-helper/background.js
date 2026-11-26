@@ -38,6 +38,7 @@ async function getSettings() {
     'helperSyncedAt',
     'lastSyncError',
     'fileCount',
+    'syncedFiles',
   ]);
   return {
     apiBase: normalizeBase(stored.apiBase) || DEFAULTS.apiBase,
@@ -46,6 +47,7 @@ async function getSettings() {
     helperSyncedAt: stored.helperSyncedAt || null,
     lastSyncError: stored.lastSyncError || null,
     fileCount: Number(stored.fileCount) || 0,
+    syncedFiles: Array.isArray(stored.syncedFiles) ? stored.syncedFiles : [],
   };
 }
 
@@ -78,12 +80,20 @@ function waitForTabComplete(tabId, timeoutMs = 25000) {
   });
 }
 
-async function getFigmaTab() {
-  const tabs = await chrome.tabs.query({ url: ['https://www.figma.com/*'] });
+async function getFigmaTab(fileKey = null) {
+  const tabs = await chrome.tabs.query({ url: ['https://www.figma.com/*', 'https://figma.com/*'] });
   if (tabs.length) {
+    if (fileKey) {
+      const needle = `/${fileKey}`;
+      const matching = tabs.find((tab) => typeof tab.url === 'string' && tab.url.includes(needle));
+      if (matching) return { tab: matching, created: false };
+    }
     return { tab: tabs.find((tab) => tab.active) || tabs[0], created: false };
   }
-  const tab = await chrome.tabs.create({ url: 'https://www.figma.com/files/', active: false });
+  const initialUrl = fileKey
+    ? `https://www.figma.com/design/${encodeURIComponent(fileKey)}`
+    : 'https://www.figma.com/files/';
+  const tab = await chrome.tabs.create({ url: initialUrl, active: false });
   return { tab, created: true };
 }
 
@@ -151,50 +161,92 @@ function findDocumentNode(value, depth = 0) {
 }
 
 async function fetchFileInPage(fileKey) {
+  const headers = { accept: 'application/json', 'x-csrf-bypass': 'yes' };
+  const tsid = document.cookie.match(/(?:^|;\s*)tsid=([^;]+)/);
+  if (tsid) headers.tsid = decodeURIComponent(tsid[1]);
+
+  async function tryFetch(url) {
+    let response;
+    try {
+      response = await fetch(url, { credentials: 'include', headers });
+      if (!response.ok) {
+        response = await fetch(url, { credentials: 'include' });
+      }
+    } catch (error) {
+      return { ok: false, status: 0, json: null, sample: String(error?.message || '') };
+    }
+
+    let text = '';
+    try { text = await response.text(); } catch { return { ok: false, status: response.status, json: null, sample: '' }; }
+
+    let json = null;
+    try { json = JSON.parse(text); } catch { json = null; }
+    const effectiveStatus = (json && typeof json.status === 'number' && json.status >= 400) ? json.status : response.status;
+    return {
+      ok: response.ok && !(json && typeof json.status === 'number' && json.status >= 400),
+      status: effectiveStatus,
+      json,
+      sample: text.slice(0, 300),
+    };
+  }
+
+  let lastStatus = 0;
+  let lastSample = '';
+  let lastJson = null;
+
   for (const depth of [2, 1, null]) {
     const url = depth
       ? `https://www.figma.com/api/files/${encodeURIComponent(fileKey)}?depth=${depth}`
       : `https://www.figma.com/api/files/${encodeURIComponent(fileKey)}`;
 
-    const headers = { accept: 'application/json', 'x-csrf-bypass': 'yes' };
-    const tsid = document.cookie.match(/(?:^|;\s*)tsid=([^;]+)/);
-    if (tsid) headers.tsid = decodeURIComponent(tsid[1]);
+    const attempt = await tryFetch(url);
+    if (attempt.status) lastStatus = attempt.status;
+    if (attempt.sample) lastSample = attempt.sample;
+    if (attempt.json) lastJson = attempt.json;
 
-    let response;
-    try {
-      response = await fetch(url, { credentials: 'include', headers });
-    } catch (error) {
+    if (!attempt.ok) {
+      if (attempt.status === 401 || attempt.status === 403) {
+        return { ok: false, status: attempt.status, json: attempt.json, sample: attempt.sample, document: null };
+      }
       continue;
     }
 
-    let text;
-    try { text = await response.text(); } catch { continue; }
-
-    let json = null;
-    try { json = JSON.parse(text); } catch { json = null; }
-
-    // Figma sometimes embeds an error status inside a 200 response.
-    if (json && typeof json.status === 'number' && json.status >= 400) {
-      return { ok: false, status: json.status, json, sample: text.slice(0, 300) };
-    }
-
-    // Figma's web API nests the document at varying depths. Search recursively
-    // for a DOCUMENT root node instead of guessing shallow paths.
-    const doc = findDocumentNode(json);
-
+    const doc = findDocumentNode(attempt.json);
     if (doc) {
       return {
-        ok: response.ok,
-        status: response.status,
-        json,
-        sample: text.slice(0, 300),
+        ok: true,
+        status: attempt.status,
+        json: attempt.json,
+        sample: attempt.sample,
         document: doc,
       };
     }
-    // Try the next depth value if no document node was found.
   }
 
-  return { ok: false, status: 0, json: null, sample: '', document: null };
+  const metaAttempt = await tryFetch(`https://www.figma.com/api/files/${encodeURIComponent(fileKey)}/meta`);
+  if (metaAttempt.ok && metaAttempt.json) {
+    const doc = findDocumentNode(metaAttempt.json);
+    if (doc) {
+      return { ok: true, status: metaAttempt.status, json: metaAttempt.json, sample: metaAttempt.sample, document: doc };
+    }
+    return {
+      ok: false,
+      status: metaAttempt.status || lastStatus,
+      noDocument: true,
+      json: metaAttempt.json,
+      sample: metaAttempt.sample,
+      document: null,
+    };
+  }
+
+  return {
+    ok: false,
+    status: lastStatus || metaAttempt.status || 0,
+    noDocument: Boolean(lastJson),
+    json: lastJson,
+    sample: lastSample,
+    document: null,
+  };
 }
 
 /**
@@ -296,10 +348,16 @@ async function fetchNodeInPage(fileKey, nodeId) {
 
   // 1. Node-scoped endpoint, mirroring the REST `/files/:key/nodes` shape.
   try {
-    const response = await fetch(
+    let response = await fetch(
       `https://www.figma.com/api/files/${encodeURIComponent(fileKey)}/nodes?ids=${encodeURIComponent(nodeId)}`,
       { credentials: 'include', headers }
     );
+    if (!response.ok) {
+      response = await fetch(
+        `https://www.figma.com/api/files/${encodeURIComponent(fileKey)}/nodes?ids=${encodeURIComponent(nodeId)}`,
+        { credentials: 'include' }
+      );
+    }
     const parsed = await readJson(response);
     if (parsed.ok && parsed.json) {
       const entry = parsed.json.nodes?.[wanted]
@@ -315,11 +373,19 @@ async function fetchNodeInPage(fileKey, nodeId) {
   }
 
   // 2. Whole-file document (no depth limit), then locate the frame.
+  let finalStatus = 0;
   try {
-    const response = await fetch(
+    let response = await fetch(
       `https://www.figma.com/api/files/${encodeURIComponent(fileKey)}`,
       { credentials: 'include', headers }
     );
+    if (!response.ok) {
+      response = await fetch(
+        `https://www.figma.com/api/files/${encodeURIComponent(fileKey)}`,
+        { credentials: 'include' }
+      );
+    }
+    finalStatus = response.status || 0;
     const parsed = await readJson(response);
     if (parsed.ok && parsed.json) {
       const node = findNode(parsed.json);
@@ -338,9 +404,9 @@ async function fetchNodeInPage(fileKey, nodeId) {
 
   return {
     ok: false,
-    status: 0,
+    status: finalStatus,
     node: null,
-    error: 'Figma did not return that frame. Open the file in Figma once, then try again.',
+    error: 'Figma did not return that frame. Open the file in Figma or save a Figma Personal Access Token in Buildrs Integrations.',
   };
 }
 
@@ -368,7 +434,7 @@ function mapRecentFiles(payload) {
 }
 
 async function readFigmaRecentFiles() {
-  const { tab, created } = await getFigmaTab();
+  const { tab, created } = await getFigmaTab(fileKey);
   if (!tab?.id) throw new Error('Could not open Figma in this browser.');
 
   try {
@@ -439,13 +505,19 @@ async function doSync() {
   }
 
   const syncedAt = data.syncedAt || new Date().toISOString();
-  const count = Array.isArray(data.files) ? data.files.length : files.length;
+  const syncedFiles = (Array.isArray(data.files) ? data.files : files).slice(0, MAX_FILES).map((file) => ({
+    key: file.key,
+    name: file.name || 'Untitled file',
+    thumbnail_url: file.thumbnail_url || null,
+    last_modified: file.last_modified || null,
+  }));
   await chrome.storage.local.set({
     helperSyncedAt: syncedAt,
     lastSyncError: null,
-    fileCount: count,
+    fileCount: syncedFiles.length,
+    syncedFiles,
   });
-  return { ok: true, count, syncedAt };
+  return { ok: true, count: syncedFiles.length, syncedAt, files: syncedFiles };
 }
 
 function syncNow() {
@@ -454,9 +526,15 @@ function syncNow() {
   return activeSync;
 }
 
+const FILE_CACHE_TTL_MS = 60 * 1000;
+const fileCache = new Map();
+
 async function getFile(fileKey) {
+  const cached = fileCache.get(fileKey);
+  if (cached && Date.now() - cached.at < FILE_CACHE_TTL_MS) return cached.data;
+
   console.log('Helper: Fetching file', fileKey);
-  const { tab, created } = await getFigmaTab();
+  const { tab, created } = await getFigmaTab(fileKey);
   if (!tab?.id) throw new Error('Could not open Figma in this browser.');
 
   try {
@@ -481,15 +559,21 @@ async function getFile(fileKey) {
     }
 
     if (!injection) {
-      throw new Error('Could not inject into Figma. Reload the Buildrs Figma Helper extension at chrome://extensions, then try again.');
+      throw new Error(lastError?.message || 'Could not inject into Figma. Reload the Buildrs Figma Helper extension at chrome://extensions, then try again.');
     }
 
     const result = injection?.result;
     if (!result) throw new Error('Figma did not respond. Make sure you are signed in to figma.com, then try again.');
     if (!result.ok) {
       console.error('Helper: Figma returned error', result.status, result.sample);
+      if (result.status === 401) {
+        throw new Error('Figma session is not signed in. Open figma.com, sign in, then try again.');
+      }
       if (result.status === 403) {
-        throw new Error('Figma denied access to this file. Open it once in a Figma tab, then try again.');
+        throw new Error('Figma denied direct browser read for this file. Add a Figma Personal Access Token in Buildrs Integrations to inspect all frames.');
+      }
+      if (result.noDocument || result.status === 404 || result.status === 0) {
+        throw new Error('Figma does not expose frame trees on this web session without an API token. Add a Figma Personal Access Token in Buildrs Integrations (or reconnect with file_content:read) to browse frames.');
       }
       throw new Error(`Figma returned ${result.status}.`);
     }
@@ -497,15 +581,18 @@ async function getFile(fileKey) {
     const file = result.json;
     const document = result.document || file?.document;
     if (!document) {
-      throw new Error('Figma did not return file data.');
+      throw new Error('Figma did not return file frame data.');
     }
 
-    return {
-      name: result.json?.name || file?.name || 'Untitled file',
+    const data = {
+      name: result.json?.name || file?.name || file?.meta?.name || 'Untitled file',
       lastModified: result.json?.lastModified || file?.lastModified || null,
       editorType: result.json?.editorType || file?.editorType || null,
       pages: extractPagesAndFrames(document),
     };
+    fileCache.set(fileKey, { at: Date.now(), data });
+    if (fileCache.size > 15) fileCache.delete(fileCache.keys().next().value);
+    return data;
   } finally {
     if (created && tab.id) {
       chrome.tabs.remove(tab.id, () => void chrome.runtime.lastError);
@@ -517,22 +604,33 @@ function extractPagesAndFrames(document) {
   const pages = [];
   if (!document?.children) return pages;
 
+  const pushNode = (frames, node, sectionName = null) => {
+    frames.push({
+      id: node.id,
+      name: sectionName ? `${sectionName} / ${node.name || 'Untitled'}` : (node.name || 'Untitled'),
+      type: node.type,
+      width: node.absoluteBoundingBox?.width || 0,
+      height: node.absoluteBoundingBox?.height || 0,
+      thumbnailUrl: node.thumbnail_url || node.thumbnailUrl || null,
+    });
+  };
+
   for (const page of document.children) {
     if (page.type !== 'CANVAS') continue;
     const frames = [];
-    if (page.children) {
+    if (Array.isArray(page.children)) {
       for (const node of page.children) {
-        if (node.type === 'FRAME' || node.type === 'SECTION' || node.type === 'COMPONENT') {
-          frames.push({
-            id: node.id,
-            name: node.name,
-            type: node.type,
-            width: node.absoluteBoundingBox?.width || 0,
-            height: node.absoluteBoundingBox?.height || 0,
-            // Figma's web payloads sometimes include a render; otherwise the
-            // frame card falls back to its size/type.
-            thumbnailUrl: node.thumbnail_url || node.thumbnailUrl || null,
-          });
+        if (node.type === 'FRAME' || node.type === 'COMPONENT' || node.type === 'COMPONENT_SET') {
+          pushNode(frames, node);
+        } else if (node.type === 'SECTION') {
+          pushNode(frames, node);
+          if (Array.isArray(node.children)) {
+            for (const child of node.children) {
+              if (child.type === 'FRAME' || child.type === 'COMPONENT' || child.type === 'COMPONENT_SET') {
+                pushNode(frames, child, node.name || 'Section');
+              }
+            }
+          }
         }
       }
     }
@@ -555,7 +653,7 @@ async function getNode(fileKey, nodeId) {
   const cached = nodeCache.get(cacheKey);
   if (cached && Date.now() - cached.at < NODE_CACHE_TTL_MS) return cached.data;
 
-  const { tab, created } = await getFigmaTab();
+  const { tab, created } = await getFigmaTab(fileKey);
   if (!tab?.id) throw new Error('Could not open Figma in this browser.');
 
   try {
@@ -589,10 +687,53 @@ async function getNode(fileKey, nodeId) {
 async function handleAuth(message) {
   const token = typeof message.authToken === 'string' && message.authToken ? message.authToken : null;
   const apiBase = normalizeBase(message.apiBase);
+  const frontendBase = normalizeBase(message.frontendBase);
   const updates = { authToken: token };
   if (apiBase) updates.apiBase = apiBase;
+  if (frontendBase) updates.frontendBase = frontendBase;
   await chrome.storage.local.set(updates);
   return token ? { ok: true } : { ok: false, error: 'not_signed_in' };
+}
+
+async function getActiveFigmaTabContext() {
+  const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const rawUrl = String(activeTab?.url || '');
+  const match = rawUrl.match(/^https?:\/\/(?:www\.)?figma\.com\/(?:file|design|board|proto|slides)\/([A-Za-z0-9]+)/i);
+  if (!match) return null;
+  let nodeId = null;
+  try {
+    nodeId = new URL(rawUrl).searchParams.get('node-id');
+  } catch (_) { /* ignore */ }
+  return {
+    fileKey: match[1],
+    nodeId: nodeId ? nodeId.replace(/-/g, ':') : null,
+    title: String(activeTab?.title || '').replace(/\s*[–—-]\s*Figma\s*$/i, '').trim() || 'Current Figma design',
+    url: rawUrl,
+  };
+}
+
+async function listPopupFiles() {
+  const settings = await getSettings();
+  if (settings.syncedFiles.length || !settings.authToken) {
+    return settings.syncedFiles;
+  }
+  try {
+    const response = await fetch(`${settings.apiBase}/api/figma/library`, {
+      headers: { Authorization: `Bearer ${settings.authToken}` },
+    });
+    const data = await response.json().catch(() => ({}));
+    if (response.ok && Array.isArray(data.files) && data.files.length) {
+      const syncedFiles = data.files.slice(0, MAX_FILES).map((file) => ({
+        key: file.key,
+        name: file.name || 'Untitled file',
+        thumbnail_url: file.thumbnail_url || null,
+        last_modified: file.last_modified || null,
+      }));
+      await chrome.storage.local.set({ syncedFiles, fileCount: syncedFiles.length });
+      return syncedFiles;
+    }
+  } catch (_) { /* ignore offline/network errors */ }
+  return settings.syncedFiles;
 }
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
@@ -607,15 +748,19 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return true;
   }
   if (message.type === 'STATUS') {
-    getSettings().then((settings) => sendResponse({
-      ok: true,
-      linked: Boolean(settings.authToken),
-      apiBase: settings.apiBase,
-      frontendBase: settings.frontendBase,
-      helperSyncedAt: settings.helperSyncedAt,
-      lastSyncError: settings.lastSyncError,
-      fileCount: settings.fileCount,
-    })).catch((error) => sendResponse({ ok: false, error: error.message }));
+    Promise.all([getSettings(), listPopupFiles(), getActiveFigmaTabContext()])
+      .then(([settings, files, activeFigma]) => sendResponse({
+        ok: true,
+        linked: Boolean(settings.authToken),
+        apiBase: settings.apiBase,
+        frontendBase: settings.frontendBase,
+        helperSyncedAt: settings.helperSyncedAt,
+        lastSyncError: settings.lastSyncError,
+        fileCount: files.length || settings.fileCount,
+        files,
+        activeFigma,
+      }))
+      .catch((error) => sendResponse({ ok: false, error: error.message }));
     return true;
   }
   if (message.type === 'FIGMA_GET_FILE') {

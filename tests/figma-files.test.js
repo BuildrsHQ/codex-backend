@@ -17,6 +17,7 @@ jest.mock('axios', () => {
 });
 
 jest.mock('../models/Integration');
+jest.mock('../models/FigmaDesignSnapshot');
 jest.mock('../middleware/auth', () => ({
     authenticateToken: (req, _res, next) => {
         req.userId = '507f1f77bcf86cd799439011';
@@ -26,6 +27,7 @@ jest.mock('../middleware/auth', () => ({
 
 const axios = require('axios');
 const Integration = require('../models/Integration');
+const FigmaDesignSnapshot = require('../models/FigmaDesignSnapshot');
 const figmaRouter = require('../routes/figma-api');
 const { parseFigmaFileKey } = figmaRouter;
 
@@ -51,6 +53,9 @@ function axiosError(status) {
 
 beforeEach(() => {
     jest.clearAllMocks();
+    FigmaDesignSnapshot.find.mockReturnValue({
+        sort: () => ({ lean: async () => [] }),
+    });
 });
 
 describe('parseFigmaFileKey', () => {
@@ -327,5 +332,28 @@ describe('GET /api/figma/files/:fileKey/frames', () => {
         const response = await request(app).get('/api/figma/files/abcdefghijklmnopqrstuv/frames');
 
         expect(response.status).toBe(403);
+    });
+
+    test('falls back to saved design snapshots when Figma REST returns 403', async () => {
+        Integration.findOne.mockResolvedValue(makeIntegration());
+        axios.mockRejectedValueOnce(axiosError(403));
+        FigmaDesignSnapshot.find.mockReturnValue({
+            sort: () => ({
+                lean: async () => [{
+                    fileKey: 'abcdefghijklmnopqrstuv',
+                    fileName: 'Saved App',
+                    nodeId: '10:2',
+                    nodeName: 'Hero Frame',
+                    document: { type: 'FRAME', absoluteBoundingBox: { width: 1200, height: 800 } },
+                }],
+            }),
+        });
+
+        const response = await request(app).get('/api/figma/files/abcdefghijklmnopqrstuv/frames');
+
+        expect(response.status).toBe(200);
+        expect(response.body.source).toBe('snapshots');
+        expect(response.body.file.name).toBe('Saved App');
+        expect(response.body.pages[0].frames[0]).toMatchObject({ id: '10:2', name: 'Hero Frame' });
     });
 });
