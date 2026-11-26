@@ -486,47 +486,41 @@ class AgentSocketHandler {
       }
 
       if (result.planOnly) {
-        // Prose-only answers stay reviewable: the user can accept the plan,
-        // continue the run with feedback, or delegate the task again.
-        execution.status = 'awaiting_approval';
-        execution.summary = result.content || 'The agent returned a plan without file changes.';
+        // No applicable file change after every repair attempt: a failed run,
+        // with the plan kept for review and follow-up instructions.
+        const message = `The agent returned no applicable file changes after ${result.attemptsUsed} attempt(s), so nothing was changed. The plan it wrote is kept below.`;
+        execution.status = 'failed';
+        execution.summary = message;
         execution.plan = extractPlanText(result.content);
         execution.filesChanged = [];
         execution.proposedChanges = [];
         execution.diffSummary = { filesChanged: 0, insertions: 0, deletions: 0 };
-        execution.validationResult = {
-          specs: [],
-          command: { status: 'skipped', reason: 'No file changes were proposed; nothing to verify.' },
-        };
+        execution.completedAt = new Date();
         setMetaValue(execution, 'planOnly', true);
         setMetaValue(execution, 'attemptsUsed', result.attemptsUsed);
-        execution.logs.push({
-          timestamp: new Date(),
-          message: `Agent returned a reviewable plan without file changes after ${result.attemptsUsed} attempt(s). Review it, continue with feedback, or delegate again.`,
-        });
+        execution.logs.push({ timestamp: new Date(), message });
         await execution.save();
-        await this.syncTaskExecution(taskId, socket.userId, 'awaiting_approval', {
-          message: 'Agent returned a plan without file changes; review the run or continue with feedback',
-        });
+        await refundCredit();
+        await this.syncTaskExecution(taskId, socket.userId, 'failed', { error: message, message });
 
         realtimeBus.emitAgentProgress(socket.userId, {
           type: 'complete',
           executionId: execution._id,
-          status: 'awaiting_approval',
+          status: 'failed',
           planOnly: true,
           result,
         });
         socket.emit('agent:execution-complete', {
           execution,
           result,
-          status: 'awaiting_approval',
+          status: 'failed',
           planOnly: true,
         });
         notifyAgentEvent({
-          type: 'agent_needs_input',
+          type: 'agent_failed',
           execution,
           userId: socket.userId,
-          detail: 'The agent returned a plan without file changes. Review it or continue the run with feedback.',
+          detail: message,
         });
         return;
       }

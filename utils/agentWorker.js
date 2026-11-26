@@ -113,9 +113,9 @@ async function loadCodeFiles(workspaceId, projectId, snapshotFiles) {
       .select('path name language content')
       .lean();
   } catch (error) {
-    console.error('[agent-worker] could not load live code files:', error.message);
-    // Do not fall back to a snapshot that may predate project scoping.
-    return [];
+    // A failed read is not an empty project. Surface it so the run fails with
+    // the real reason instead of running with no repository context.
+    throw new Error(`The project files could not be loaded: ${error.message}`);
   }
 }
 
@@ -150,6 +150,10 @@ async function runAgent() {
       execution,
     });
     const codeFiles = await loadCodeFiles(workspaceId, projectId, snapshot.codebaseSnapshot?.files || []);
+    if (codeFiles.length === 0) {
+      const message = 'No files were found for this project, so the agent is working without repository context. Open the project so its files are synced, then delegate again if the result is wrong.';
+      postProgress({ status: 'running', phase: 'context_assembly', message });
+    }
     const project = await loadProject(execution, task, projectId);
 
     // A follow-up reuses the execution's branch. Worktrees live in tmpdir, so
@@ -235,56 +239,31 @@ async function runAgent() {
     }
 
     if (result.planOnly) {
-      // A prose-only answer is still useful work: keep it reviewable instead of
-      // failing the whole delegation. The user can accept the plan, continue the
-      // run with feedback, or delegate again.
+      // Every repair attempt came back without an applicable file change. That
+      // is a failed run, reported as one, with the plan the model wrote kept for
+      // review and for a follow-up instruction.
       const plan = extractPlan(result.content);
-      execution.status = 'awaiting_review';
-      execution.summary = result.content || 'The agent returned a plan without file changes.';
+      const message = `The agent returned no applicable file changes after ${result.attemptsUsed} attempt(s), so nothing was changed. The plan it wrote is kept below.`;
+      execution.status = 'failed';
+      execution.summary = message;
       execution.plan = plan;
+      execution.completedAt = new Date();
       execution.filesChanged = [];
       execution.proposedChanges = [];
       execution.diffSummary = { filesChanged: 0, insertions: 0, deletions: 0 };
-      execution.validationResult = {
-        specs: [],
-        command: { status: 'skipped', reason: 'No file changes were proposed; nothing to verify.' },
-      };
-      execution.completedAt = new Date();
       setMetaValue(execution, 'planOnly', true);
       setMetaValue(execution, 'attemptsUsed', result.attemptsUsed);
       setMetaValue(execution, 'attemptSummary', agentRunner.describeAttempts(result.attempts));
       execution.logs = [
         ...(execution.logs || []),
-        {
-          timestamp: new Date(),
-          message: `Agent returned a reviewable plan without file changes after ${result.attemptsUsed} attempt(s). Review it, continue with feedback, or delegate again.`,
-        },
+        { timestamp: new Date(), message },
       ].slice(-MAX_AGENT_LOG);
-      execution.terminalLog.push({
-        timestamp: new Date(),
-        type: 'plan',
-        message: 'No applicable file changes were returned; plan is ready for review',
-      });
+      execution.terminalLog.push({ timestamp: new Date(), type: 'error', message });
       trimToLast(execution.terminalLog, MAX_AGENT_LOG);
       await execution.save();
 
-      postProgress({
-        status: 'awaiting_approval',
-        phase: 'complete',
-        message: 'Agent returned a plan without file changes; review or continue the run',
-        planOnly: true,
-      });
-      parentPort.postMessage({
-        type: 'complete',
-        result: {
-          success: true,
-          content: result.content,
-          planOnly: true,
-          filesChanged: [],
-          diffSummary: { filesChanged: 0, insertions: 0, deletions: 0 },
-          attemptsUsed: result.attemptsUsed,
-        },
-      });
+      postProgress({ status: 'failed', phase: 'complete', message, planOnly: true });
+      parentPort.postMessage({ type: 'error', error: message });
       return;
     }
 
