@@ -24,7 +24,7 @@ export default function LiveExecutionDrawer({ taskId, isOpen, onClose, execution
   useEffect(() => {
     if (!isOpen || !executionId || typeof window === 'undefined' || !io) return;
 
-    const socket = io(SOCKET_URL, {
+    const socket = io(`${SOCKET_URL}/agent`, {
       auth: { token: localStorage.getItem('authToken') },
       path: '/socket.io',
     });

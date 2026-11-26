@@ -4,12 +4,15 @@ import { SOCKET_URL, isDemoTourActive } from './api';
 
 /**
  * Live agent run status. The backend emits `agent:execution-status` on every
- * status change (queued, running, awaiting review, merged, ...) to the user's
- * room on /collab. Polling stays as a fallback for missed events.
+ * status change (queued, running, awaiting review, merged, ...) and
+ * `agent:progress` as the worker steps through phases, to the user's room on
+ * /collab. Polling stays as a fallback for missed events.
  */
-export default function useAgentExecutionRealtime(onStatus) {
-  const callbackRef = useRef(onStatus);
-  callbackRef.current = onStatus;
+export default function useAgentExecutionRealtime(onStatus, onProgress) {
+  const statusRef = useRef(onStatus);
+  statusRef.current = onStatus;
+  const progressRef = useRef(onProgress);
+  progressRef.current = onProgress;
 
   useEffect(() => {
     const token = typeof window !== 'undefined' ? localStorage.getItem('authToken') : null;
@@ -20,16 +23,21 @@ export default function useAgentExecutionRealtime(onStatus) {
       transports: ['websocket', 'polling'],
     });
 
-    const handle = (payload) => {
-      if (payload && payload.executionId && payload.status) callbackRef.current?.(payload);
+    const handleStatus = (payload) => {
+      if (payload && payload.executionId && payload.status) statusRef.current?.(payload);
+    };
+    const handleProgress = (payload) => {
+      if (payload && payload.executionId) progressRef.current?.(payload);
     };
 
     // Room membership is not restored across transport reconnects.
     socket.on('connect', () => socket.emit('agent:join'));
-    socket.on('agent:execution-status', handle);
+    socket.on('agent:execution-status', handleStatus);
+    socket.on('agent:progress', handleProgress);
 
     return () => {
-      socket.off('agent:execution-status', handle);
+      socket.off('agent:execution-status', handleStatus);
+      socket.off('agent:progress', handleProgress);
       socket.disconnect();
     };
   }, []);

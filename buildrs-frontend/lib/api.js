@@ -193,7 +193,11 @@ function pathMatchesScope(requestPath, scope) {
  */
 function isNonCacheablePath(path) {
   const clean = String(path || '').split('?')[0].toLowerCase();
-  return clean.endsWith('/connect') || clean.endsWith('/auth');
+  return clean.endsWith('/connect')
+    || clean.endsWith('/auth')
+    || clean === '/api/v1/agent/sessions'
+    || clean.startsWith('/api/v1/agent/status/')
+    || /^\/api\/v1\/agent\/[^/]+\/subagents$/.test(clean);
 }
 
 function removeCacheKeys(predicate) {
@@ -666,8 +670,8 @@ export const agentApi = {
       body: JSON.stringify(data),
       timeoutMs: 300000,
     }),
-  sessions: (options = {}) => apiFetch('/api/v1/agent/sessions', options),
-  status: (taskId, options = {}) => apiFetch(`/api/v1/agent/status/${taskId}`, options),
+  sessions: (options = {}) => apiFetch('/api/v1/agent/sessions', { noCache: true, ...options }),
+  status: (taskId, options = {}) => apiFetch(`/api/v1/agent/status/${taskId}`, { noCache: true, ...options }),
   approve: (executionId, taskId) =>
     apiFetch('/api/v1/agent/approve', {
       method: 'POST',

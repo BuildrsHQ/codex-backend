@@ -1,4 +1,5 @@
 const { parentPort, workerData } = require('worker_threads');
+const mongoose = require('mongoose');
 const agentRunner = require('./agentRunner');
 const sddVerificationService = require('./sddVerificationService');
 const agentChangeSet = require('./agentChangeSet');
@@ -13,7 +14,7 @@ const { slicedPush, trimToLast, MAX_AGENT_LOG } = require('./retention');
 const { connectWorkerDatabase } = require('./agentWorkerDatabase');
 const { projectFileQuery, resolveProjectId } = require('./fileScope');
 const { agentAiCallTimeoutMs } = require('./agentTimeouts');
-const { executionId, taskId, workspaceId, projectId: workerProjectId, specIds = [], provider, model, localPrivacyMode } = workerData;
+const { executionId, taskId, workspaceId, fileWorkspaceId, projectId: workerProjectId, specIds = [], provider, model, localPrivacyMode } = workerData;
 
 const AI_TIMEOUT_MS = agentAiCallTimeoutMs();
 
@@ -46,6 +47,19 @@ function extractPlan(content) {
   if (!text) return '';
   const match = text.match(/(?:^|\n)(?:#{1,4}\s*)?(?:implementation\s+)?plan\b[\s\S]*/i);
   return (match ? match[0] : text).slice(0, 8000).trim();
+}
+
+async function isRunStillActive(id) {
+  if (typeof AgentExecution.findOne !== 'function') return true;
+  try {
+    const active = await AgentExecution.findOne({
+      _id: id,
+      status: { $in: ['queued', 'idle', 'running'] },
+    }).select('_id').lean();
+    return Boolean(active);
+  } catch (_) {
+    return true;
+  }
 }
 
 function priorAttemptFrom(execution) {
@@ -149,7 +163,8 @@ async function runAgent() {
       task,
       execution,
     });
-    const codeFiles = await loadCodeFiles(workspaceId, projectId, snapshot.codebaseSnapshot?.files || []);
+    const scopedFileWorkspaceId = fileWorkspaceId || metaValue(execution, 'fileWorkspaceId') || workspaceId;
+    const codeFiles = await loadCodeFiles(scopedFileWorkspaceId, projectId, snapshot.codebaseSnapshot?.files || []);
     if (codeFiles.length === 0) {
       throw new Error('No project files were found. Open the project so its files are synced, then retry the run.');
     }
@@ -259,6 +274,10 @@ async function runAgent() {
       ].slice(-MAX_AGENT_LOG);
       execution.terminalLog.push({ timestamp: new Date(), type: 'error', message });
       trimToLast(execution.terminalLog, MAX_AGENT_LOG);
+      if (!(await isRunStillActive(executionId))) {
+        parentPort.postMessage({ type: 'error', error: message });
+        return;
+      }
       await execution.save();
 
       postProgress({ status: 'failed', phase: 'complete', message, planOnly: true });
@@ -340,6 +359,9 @@ async function runAgent() {
       message: 'Agent response and spec checks completed',
     });
     trimToLast(execution.terminalLog, MAX_AGENT_LOG);
+    if (!(await isRunStillActive(executionId))) {
+      return;
+    }
     await execution.save();
 
     postProgress({
@@ -359,19 +381,35 @@ async function runAgent() {
     });
   } catch (error) {
     try {
-      await AgentExecution.findByIdAndUpdate(executionId, {
+      const failureSet = {
         status: 'failed',
         summary: error.message,
         completedAt: new Date(),
-        $push: {
-          logs: slicedPush({ timestamp: new Date(), message: `Agent worker error: ${error.message}` }, MAX_AGENT_LOG),
-          terminalLog: slicedPush({ timestamp: new Date(), type: 'error', message: error.message }, MAX_AGENT_LOG),
-        },
-      });
+        updatedAt: new Date(),
+      };
+      const failurePush = {
+        logs: slicedPush({ timestamp: new Date(), message: `Agent worker error: ${error.message}` }, MAX_AGENT_LOG),
+        terminalLog: slicedPush({ timestamp: new Date(), type: 'error', message: error.message }, MAX_AGENT_LOG),
+      };
+      if (typeof AgentExecution.updateOne === 'function') {
+        await AgentExecution.updateOne(
+          { _id: executionId, status: { $in: ['queued', 'idle', 'running'] } },
+          { $set: failureSet, $push: failurePush }
+        );
+      } else if (typeof AgentExecution.findByIdAndUpdate === 'function') {
+        await AgentExecution.findByIdAndUpdate(executionId, {
+          ...failureSet,
+          $push: failurePush,
+        });
+      }
     } catch (persistError) {
       console.error('[agent-worker] could not persist failure:', persistError.message);
     }
     parentPort.postMessage({ type: 'error', error: error.message });
+  } finally {
+    if (parentPort && mongoose.connection && mongoose.connection.readyState !== 0) {
+      await mongoose.disconnect().catch(() => {});
+    }
   }
 }
 

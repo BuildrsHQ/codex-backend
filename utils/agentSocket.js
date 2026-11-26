@@ -117,13 +117,6 @@ class AgentSocketHandler {
 
       socket.on('disconnect', () => {
         console.log(`Agent socket disconnected: ${socket.userId}`);
-        for (const [executionId, execution] of this.executions) {
-          if (String(execution.userId) === String(socket.userId) && execution.status === 'running') {
-            execution.status = 'failed';
-            execution.logs.push({ timestamp: new Date(), message: 'Connection lost - execution paused' });
-            this.executions.set(executionId, execution);
-          }
-        }
       });
     });
   }
@@ -211,6 +204,7 @@ class AgentSocketHandler {
         taskTitle: taskTitle || 'Agent task',
         summary,
         status: 'running',
+        startedAt: new Date(),
         model: effectiveModel || provider,
         approvalRequired: true,
         metadata: {
@@ -219,6 +213,7 @@ class AgentSocketHandler {
           projectId: taskProjectId,
           specId: specId || null,
           source: 'agent:delegate',
+          executionKind: 'socket',
           provider,
           model: effectiveModel || null,
           localPrivacyMode: effectiveLocalPrivacyMode,
@@ -295,7 +290,8 @@ class AgentSocketHandler {
 
       this.executionLoop(execution, taskId, canonicalWorkspaceId, specId, provider, effectiveModel, effectiveLocalPrivacyMode, socket, refundCredit);
 
-      // Provision container worker if Docker is available
+      // Provision container worker if Docker is available (use updateOne so we
+      // never race execution.save() against executionLoop).
       if (canonicalWorkspaceId) {
         try {
           const containerResult = await containerWorker.provisionWorker(
@@ -305,15 +301,24 @@ class AgentSocketHandler {
             { specId, image: 'node:18-alpine' }
           );
           if (containerResult.success) {
-            execution.metadata.containerId = containerResult.containerId;
-            execution.logs.push({ timestamp: new Date(), message: `Container worker provisioned: ${containerResult.workerId}` });
-            await execution.save();
+            await AgentExecution.updateOne(
+              { _id: execution._id },
+              {
+                $set: { 'metadata.containerId': containerResult.containerId, updatedAt: new Date() },
+                $push: { logs: { timestamp: new Date(), message: `Container worker provisioned: ${containerResult.workerId}` } },
+              }
+            );
             socket.emit('agent:container-provisioned', containerResult);
           }
         } catch (err) {
           console.warn('Container provisioning failed, using fallback:', err.message);
-          execution.logs.push({ timestamp: new Date(), message: 'Container provisioning unavailable, using fallback execution' });
-          await execution.save();
+          await AgentExecution.updateOne(
+            { _id: execution._id },
+            {
+              $set: { updatedAt: new Date() },
+              $push: { logs: { timestamp: new Date(), message: 'Container provisioning unavailable, using fallback execution' } },
+            }
+          ).catch(() => {});
         }
       }
 
@@ -585,6 +590,7 @@ class AgentSocketHandler {
     } catch (error) {
       execution.status = 'failed';
       execution.summary = error.message;
+      execution.completedAt = new Date();
       execution.logs.push({ timestamp: new Date(), message: `Execution error: ${error.message}` });
       await refundCredit();
       await execution.save();

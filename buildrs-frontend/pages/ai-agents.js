@@ -84,7 +84,12 @@ function formatWhen(value) {
 }
 
 function endOf(execution) {
-  return execution?.completedAt || execution?.approvedAt || execution?.rejectedAt || null;
+  const explicit = execution?.completedAt || execution?.approvedAt || execution?.rejectedAt || null;
+  if (explicit) return explicit;
+  if (['failed', 'cancelled', 'approved', 'completed', 'rejected'].includes(execution?.status)) {
+    return execution?.updatedAt || null;
+  }
+  return null;
 }
 
 function progressOf(execution) {
@@ -1028,7 +1033,7 @@ function AiAgentsPage() {
     (async () => {
       try {
         const data = await Promise.race([
-          apiFetch('/api/v1/agent/sessions'),
+          agentApi.sessions({ noCache: true }),
           new Promise((_, reject) => setTimeout(() => reject(new Error('Request timed out')), 8000))
         ]);
         if (!active) return;
@@ -1048,10 +1053,10 @@ function AiAgentsPage() {
     return () => { active = false; };
   }, []);
 
-  const refreshSessions = async () => {
+  const refreshSessions = useCallback(async () => {
     try {
       const data = await Promise.race([
-        apiFetch('/api/v1/agent/sessions'),
+        agentApi.sessions({ noCache: true }),
         new Promise((_, reject) => setTimeout(() => reject(new Error('Request timed out')), 8000))
       ]);
       if (data.success && Array.isArray(data.sessions)) {
@@ -1060,7 +1065,7 @@ function AiAgentsPage() {
     } catch {
       // keep previous data on error
     }
-  };
+  }, []);
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [search, setSearch] = useState('');
@@ -1069,22 +1074,40 @@ function AiAgentsPage() {
 
   // Live status arrives over the socket (below). Polling is only the fallback:
   // fast while work is in progress, slower while a run waits for review.
+  const hasWorkingSession = sessions.some((session) => IN_PROGRESS.includes(session.status));
+  const hasWaitingSession = sessions.some((session) => REVIEWABLE.includes(session.status));
   useEffect(() => {
-    const working = sessions.some((session) => IN_PROGRESS.includes(session.status));
-    const waiting = sessions.some((session) => REVIEWABLE.includes(session.status));
-    if (!working && !waiting) return undefined;
-    const interval = setInterval(() => refreshSessions(), working ? 4000 : 15000);
+    if (!hasWorkingSession && !hasWaitingSession) return undefined;
+    const interval = setInterval(() => refreshSessions(), hasWorkingSession ? 4000 : 15000);
     return () => clearInterval(interval);
-  }, [refreshSessions, sessions]);
+  }, [refreshSessions, hasWorkingSession, hasWaitingSession]);
 
-  useAgentExecutionRealtime(useCallback((update) => {
-    const id = String(update.executionId);
-    setSessions((prev) => prev.map((item) => (
-      String(item._id) === id ? { ...item, status: update.status } : item
-    )));
-    // Pull the full record too (summary, changed files, progress).
-    refreshSessions();
-  }, [refreshSessions]));
+  useAgentExecutionRealtime(
+    useCallback((update) => {
+      const id = String(update.executionId);
+      setSessions((prev) => prev.map((item) => (
+        String(item._id) === id ? { ...item, status: update.status } : item
+      )));
+      // Pull the full record too (summary, changed files, progress).
+      refreshSessions();
+    }, [refreshSessions]),
+    useCallback((progress) => {
+      const id = String(progress.executionId);
+      const message = progress.message || progress.status;
+      if (!message) return;
+      setSessions((prev) => prev.map((item) => {
+        if (String(item._id) !== id) return item;
+        const entry = {
+          timestamp: progress.timestamp || new Date().toISOString(),
+          type: progress.phase || 'progress',
+          message,
+        };
+        const existing = Array.isArray(item.terminalLog) ? item.terminalLog : [];
+        if (existing.length && existing[existing.length - 1]?.message === message) return item;
+        return { ...item, terminalLog: [...existing, entry] };
+      }));
+    }, [])
+  );
 
   useEffect(() => {
     try {

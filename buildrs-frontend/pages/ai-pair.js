@@ -643,7 +643,7 @@ export default function AiPair() {
 
   async function loadSubagents(executionId) {
     try {
-      const data = await apiFetch(`/api/v1/agent/${executionId}/subagents`);
+      const data = await apiFetch(`/api/v1/agent/${executionId}/subagents`, { noCache: true });
       const records = (data.subagents || [])
         .map((record) => normalizeSubagent(record, record.createdAt ? new Date(record.createdAt).getTime() : Date.now()))
         .filter(Boolean)
@@ -675,7 +675,7 @@ export default function AiPair() {
     const requestId = ++agentSessionsRequestRef.current;
     setLoadingAgentSessions(true);
     try {
-      const data = await apiFetch('/api/v1/agent/sessions', options);
+      const data = await apiFetch('/api/v1/agent/sessions', { noCache: true, ...options });
       const loadedSessions = data.sessions || [];
       if (requestId !== agentSessionsRequestRef.current) return;
       setAgentSessions(loadedSessions);

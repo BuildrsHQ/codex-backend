@@ -22,6 +22,7 @@ const { assertWorkspaceAccess } = require('../utils/workspaceAuth');
 const { ensurePersonalWorkspace } = require('../utils/personalWorkspace');
 const realtimeBus = require('../utils/realtimeBus');
 const { agentRunTimeoutMs } = require('../utils/agentTimeouts');
+const workerRegistry = require('../utils/agentWorkerRegistry');
 const { Worker } = require('worker_threads');
 const path = require('path');
 const aiRouterService = require('../utils/aiRouterService');
@@ -108,17 +109,30 @@ async function executionWasCancelled(executionId) {
   }
 }
 
-function spawnAgentWorker(executionId, taskId, workspaceId, projectId, specIds, provider, model, localPrivacyMode, timeoutMs = agentRunTimeoutMs()) {
+function spawnAgentWorker(executionId, taskId, workspaceId, projectId, specIds, provider, model, localPrivacyMode, timeoutMs = agentRunTimeoutMs(), options = {}) {
+  const { userId = null, fileWorkspaceId = null } = options || {};
   return new Promise((resolve, reject) => {
     let settled = false;
     const workerPath = path.join(__dirname, '../utils/agentWorker.js');
     const worker = new Worker(workerPath, {
-      workerData: { executionId, taskId, workspaceId, projectId: projectId || null, specIds, provider, model, localPrivacyMode },
+      workerData: {
+        executionId,
+        taskId,
+        workspaceId,
+        fileWorkspaceId: fileWorkspaceId || workspaceId,
+        projectId: projectId || null,
+        specIds,
+        provider,
+        model,
+        localPrivacyMode,
+      },
     });
     const workerKey = String(executionId);
     activeAgentWorkers.set(workerKey, worker);
+    workerRegistry.registerWorker(workerKey, worker);
     const releaseWorker = () => {
       if (activeAgentWorkers.get(workerKey) === worker) activeAgentWorkers.delete(workerKey);
+      workerRegistry.unregisterWorker(workerKey, worker);
     };
 
     const timeout = setTimeout(() => {
@@ -128,10 +142,13 @@ function spawnAgentWorker(executionId, taskId, workspaceId, projectId, specIds, 
       try {
         worker.terminate();
       } catch (e) {}
-      AgentExecution.findByIdAndUpdate({ _id: executionId, status: { $ne: 'cancelled' } }, {
-        status: 'failed',
-        summary: `Agent execution timed out after ${Math.round(timeoutMs / 60000)} minutes`,
-        completedAt: new Date(),
+      AgentExecution.updateOne({ _id: executionId, status: { $ne: 'cancelled' } }, {
+        $set: {
+          status: 'failed',
+          summary: `Agent execution timed out after ${Math.round(timeoutMs / 60000)} minutes`,
+          completedAt: new Date(),
+          updatedAt: new Date(),
+        },
         $push: {
           logs: { timestamp: new Date(), message: `Agent execution timed out after ${Math.round(timeoutMs / 60000)} minutes` },
           terminalLog: { timestamp: new Date(), type: 'error', message: `Agent execution timed out after ${Math.round(timeoutMs / 60000)} minutes` },
@@ -156,20 +173,23 @@ function spawnAgentWorker(executionId, taskId, workspaceId, projectId, specIds, 
     worker.on('message', (msg) => {
       if (settled) return;
       if (msg.type === 'progress') {
-        realtimeBus.emitAgentProgress(executionId, msg.payload);
-        AgentExecution.findByIdAndUpdate(
+        realtimeBus.emitAgentProgress(userId || executionId, msg.payload);
+        AgentExecution.updateOne(
           { _id: executionId, status: { $in: ['queued', 'running', 'approving'] } },
           {
+            $set: { updatedAt: new Date() },
             $push: { terminalLog: { timestamp: new Date(), type: msg.payload.phase || 'progress', message: msg.payload.message || msg.payload.status || 'Agent progress' } },
           }
         ).catch((error) => console.error('[agent] could not persist progress:', error.message));
       } else if (msg.type === 'complete') {
         settled = true;
         cleanup();
+        worker.terminate?.().catch?.(() => {});
         resolve(msg.result);
       } else if (msg.type === 'error') {
         settled = true;
         cleanup();
+        worker.terminate?.().catch?.(() => {});
         reject(new Error(msg.error));
       }
     });
@@ -178,7 +198,7 @@ function spawnAgentWorker(executionId, taskId, workspaceId, projectId, specIds, 
       if (settled) return;
       settled = true;
       cleanup();
-      worker.terminate().catch((terminateError) => console.error('[agent] worker cleanup failed:', terminateError.message));
+      worker.terminate?.().catch?.((terminateError) => console.error('[agent] worker cleanup failed:', terminateError.message));
       reject(err);
     });
     worker.on('exit', (code) => {
@@ -462,6 +482,7 @@ router.post('/delegate', agentDelegateLimiter, authenticateToken, enforceConcurr
       metadata: {
         taskId: taskId || null,
         workspaceId,
+        fileWorkspaceId,
         projectId: taskProjectId,
         specIds: specs.map((spec) => spec._id.toString()),
         agentBranch: branch,
@@ -556,7 +577,8 @@ router.post('/delegate', agentDelegateLimiter, authenticateToken, enforceConcurr
       provider,
       effectiveModel,
       localPrivacyMode,
-      agentRunTimeoutMs()
+      agentRunTimeoutMs(),
+      { userId: req.userId, fileWorkspaceId }
     );
     workerStarted = true;
 
@@ -962,7 +984,7 @@ router.post('/tweak', authenticateToken, async (req, res) => {
     execution.retryCount = (execution.retryCount || 0) + 1;
     // Conditional update: the worker may already have saved this run. The old
     // document save failed with a version error and silently lost the retry.
-    await AgentExecution.updateOne(
+    const claimed = await AgentExecution.updateOne(
       { _id: execution._id, status: { $in: ['awaiting_review', 'awaiting_approval', 'failed'] } },
       {
         $set: {
@@ -974,12 +996,32 @@ router.post('/tweak', authenticateToken, async (req, res) => {
         ...(feedback ? { $push: { terminalLog: { timestamp: new Date(), type: 'follow_up', message: feedback } } } : {}),
       }
     );
+    if (claimed && claimed.modifiedCount === 0) {
+      if (creditCharged) {
+        creditCharged = false;
+        await refundAgentCredit(req.userId);
+      }
+      return res.status(409).json({ success: false, message: 'Session is already running or can no longer be resumed' });
+    }
     execution.status = 'running';
     const specIds = metaValue(execution, 'specIds') || [];
     const localPrivacyMode = metaValue(execution, 'localPrivacyMode') || false;
     const targetTaskId = execution.taskId?.toString() || metaValue(execution, 'taskId') || null;
     const projectId = resolveProjectId({ execution });
-    spawnAgentWorker(execution._id.toString(), targetTaskId, workspaceId, projectId, specIds, tweakProvider, tweakModel, localPrivacyMode)
+    const tweakFileWorkspaceId = metaValue(execution, 'fileWorkspaceId')
+      || (workspaceAccess.personal ? req.userId : workspaceId);
+    spawnAgentWorker(
+      execution._id.toString(),
+      targetTaskId,
+      workspaceId,
+      projectId,
+      specIds,
+      tweakProvider,
+      tweakModel,
+      localPrivacyMode,
+      agentRunTimeoutMs(),
+      { userId: req.userId, fileWorkspaceId: tweakFileWorkspaceId }
+    )
       .then(
         async () => {
           if (await executionWasCancelled(execution._id)) return;
@@ -1065,6 +1107,9 @@ router.post('/cancel', authenticateToken, async (req, res) => {
         console.warn('[agent-cancel] worker termination failed:', terminateError.message);
       }
       activeAgentWorkers.delete(workerKey);
+      workerRegistry.unregisterWorker(workerKey, worker);
+    } else {
+      await workerRegistry.terminateWorker(workerKey);
     }
 
     execution.status = 'cancelled';
