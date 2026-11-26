@@ -50,14 +50,16 @@ docker run -d --name "$BACKEND" --network "$NET" -p 127.0.0.1:3000:3000 \
   "$BACKEND_IMAGE" >/dev/null
 
 for i in $(seq 1 45); do
-  if curl -fsS http://127.0.0.1:3000/api/health >/dev/null; then break; fi
+  if curl -fsS http://127.0.0.1:3000/readyz >/dev/null; then break; fi
   if [ "$i" -eq 45 ]; then
-    echo "backend failed to become healthy" >&2
+    echo "backend failed to become ready" >&2
     docker logs "$BACKEND" >&2
     exit 1
   fi
   sleep 2
 done
+curl -fsS http://127.0.0.1:3000/healthz >/dev/null
+curl -fsS http://127.0.0.1:3000/api/health >/dev/null
 
 docker run -d --name "$FRONTEND" -p 127.0.0.1:3001:3001 "$FRONTEND_IMAGE" >/dev/null
 for i in $(seq 1 45); do

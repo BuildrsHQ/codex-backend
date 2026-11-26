@@ -236,6 +236,24 @@ describe('Server', () => {
     expect(res.headers['x-powered-by']).toBeUndefined();
   });
 
+  test('GET /healthz returns liveness without dependencies', async () => {
+    const res = await request(app).get('/healthz');
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe('ok');
+    expect(res.body.service).toBe('buildrs-backend');
+    expect(res.headers['cache-control']).toBe('no-store');
+  });
+
+  test('GET /readyz reports dependency status', async () => {
+    const res = await request(app).get('/readyz');
+    expect([200, 503]).toContain(res.status);
+    expect(res.body.status).toBe(res.status === 200 ? 'ready' : 'not_ready');
+    expect(res.body.checks).toBeDefined();
+    expect(res.body.checks.mongo).toBeDefined();
+    expect(res.body.checks.redis).toBeDefined();
+    expect(res.headers['cache-control']).toBe('no-store');
+  });
+
   test('GET /api/docs should return documentation', async () => {
     const res = await request(app).get('/api/docs');
     expect(res.status).toBe(200);
