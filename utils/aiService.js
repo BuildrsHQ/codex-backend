@@ -31,6 +31,19 @@ const MAX_TOTAL_FILE_CONTEXT_CHARS = parseInt(process.env.AI_CONTEXT_TOTAL_CHARS
  * Turn a non-2xx provider response into an error the retry layer understands:
  * status and Retry-After must survive so 429/503 back off correctly.
  */
+// Assistant text from an OpenAI-compatible message. Models return either a
+// string or an array of content parts.
+function messageText(message) {
+    const content = message?.content;
+    if (typeof content === 'string') return content;
+    if (Array.isArray(content)) {
+        return content
+            .map((part) => (typeof part === 'string' ? part : (typeof part?.text === 'string' ? part.text : '')))
+            .join('');
+    }
+    return '';
+}
+
 async function providerHttpError(name, response) {
     let detail = '';
     try {
@@ -313,7 +326,9 @@ class AIService {
                     if (result && result.success === false) {
                         // Providers that return an error envelope instead of
                         // throwing still carry a retryable message/status.
-                        throw new Error(result.error || `${config.name} request failed`);
+                        const failure = new Error(result.error || `${config.name} request failed`);
+                        if (result.emptyResponse) failure.isEmptyResponse = true;
+                        throw failure;
                     }
                     if (!result?.success || typeof result.content !== 'string' || !result.content.trim()) {
                         const empty = new Error(result?.error || `${config.name} returned an empty response`);
@@ -513,8 +528,25 @@ Please:
         }
 
         const data = await response.json();
-        const msg = data.choices?.[0]?.message;
-        const text = msg?.content || '';
+        // OpenRouter can answer 200 with an error body when the upstream model
+        // fails. That is a failure with a real cause, not an empty answer.
+        if (data?.error && !data.choices) {
+            const upstream = data.error.message || data.error.code || 'the provider returned an error';
+            throw new Error(`OpenRouter: ${upstream}`);
+        }
+        const choice = data.choices?.[0];
+        const text = messageText(choice?.message);
+        if (!text.trim()) {
+            const reasoningOnly = typeof choice?.message?.reasoning === 'string' && choice.message.reasoning.trim().length > 0;
+            const reason = [
+                `model ${body.model}`,
+                choice?.finish_reason ? `finish reason ${choice.finish_reason}` : 'no finish reason',
+                reasoningOnly ? 'the model produced reasoning but no answer text' : null,
+            ].filter(Boolean).join(', ');
+            // Reported as a failed result so the caller retries or falls back
+            // with the cause attached instead of a bare "empty response".
+            return { success: false, emptyResponse: true, error: `OpenRouter returned no answer text (${reason})`, provider: 'openrouter' };
+        }
 
         return {
             success: true,
