@@ -259,14 +259,20 @@ describe('figmaSceneDecoder', () => {
       const decoded = await decodeSceneFrames([${JSON.stringify(containerBase64)}], {
         fileKey: 'tnCiDorshTlhYYrFkhNpI1',
         fileName: 'Browser Local UI',
+      });
+      const withNode = await decodeSceneFrames([${JSON.stringify(containerBase64)}], {
+        fileKey: 'tnCiDorshTlhYYrFkhNpI1',
+        fileName: 'Browser Local UI',
         nodeId: '1:2',
       });
-      process.stdout.write(JSON.stringify(decoded));
+      process.stdout.write(JSON.stringify({ decoded, withNode }));
     `;
-    const decoded = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' }));
+    const { decoded, withNode } = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' }));
     expect(decoded.file.name).toBe('Browser Local UI');
     expect(decoded.pages[0].frames[0]).toMatchObject({ id: '1:2', name: 'Pricing', width: 1440, height: 900 });
-    expect(decoded.node).toMatchObject({ id: '1:2', name: 'Pricing', layoutMode: 'VERTICAL' });
+    expect(decoded.pages[0].frames[0].thumbnailUrl).toMatch(/^data:image\/svg\+xml;charset=utf-8,/);
+    expect(decodeURIComponent(decoded.pages[0].frames[0].thumbnailUrl)).toContain('Simple Pricing');
+    expect(withNode.node).toMatchObject({ id: '1:2', name: 'Pricing', layoutMode: 'VERTICAL' });
   });
 });
 

@@ -4,6 +4,9 @@ import { decodeBinarySchema, compileSchemaNoEval } from './vendor/kiwi-binary.mj
 const MAX_NODES_PER_SUBTREE = 12000;
 const MAX_SUBTREE_DEPTH = 40;
 const MAX_TREE_DEPTH = 60;
+const MAX_PREVIEW_FRAMES = 80;
+const MAX_PREVIEW_SHAPES = 140;
+const MAX_PREVIEW_DEPTH = 6;
 
 const NODE_TYPE_ALIASES = {
   ROUNDED_RECTANGLE: 'RECTANGLE',
@@ -407,9 +410,180 @@ function materializeSubtree(id, mergedById, childrenMap, state = { count: 0 }, d
   return normalizeKiwiNode(id, raw, childNodes);
 }
 
+function escapeXml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function colorToRgba(color, extraOpacity = 1) {
+  if (!color || typeof color !== 'object') return null;
+  const r = Math.max(0, Math.min(255, Math.round((Number(color.r) || 0) * 255)));
+  const g = Math.max(0, Math.min(255, Math.round((Number(color.g) || 0) * 255)));
+  const b = Math.max(0, Math.min(255, Math.round((Number(color.b) || 0) * 255)));
+  const baseA = color.a === undefined ? 1 : Number(color.a);
+  const a = Math.max(0, Math.min(1, baseA * (extraOpacity === undefined ? 1 : Number(extraOpacity))));
+  if (a <= 0.005) return null;
+  return `rgba(${r},${g},${b},${Number(a.toFixed(3))})`;
+}
+
+function resolvePaintStyle(paints, defs, gradSeq) {
+  if (!Array.isArray(paints)) return { fill: null, isImage: false };
+  for (let i = paints.length - 1; i >= 0; i -= 1) {
+    const paint = paints[i];
+    if (!paint || paint.visible === false) continue;
+    const paintOpacity = paint.opacity === undefined ? 1 : Number(paint.opacity);
+    if (paintOpacity <= 0.005) continue;
+
+    if (paint.type === 'SOLID' && paint.color) {
+      const rgba = colorToRgba(paint.color, paintOpacity);
+      if (rgba) return { fill: rgba, isImage: false };
+    }
+
+    const stops = paint.stops || paint.gradientStops;
+    if (Array.isArray(stops) && stops.length >= 2) {
+      const gid = `g${gradSeq.value++}`;
+      const tag = paint.type === 'GRADIENT_RADIAL' ? 'radialGradient' : 'linearGradient';
+      const stopEls = stops
+        .slice(0, 6)
+        .map((s) => {
+          const stopColor = colorToRgba(s.color, paintOpacity) || 'rgba(255,255,255,0)';
+          const off = Math.max(0, Math.min(100, Math.round((Number(s.position) || 0) * 100)));
+          return `<stop offset="${off}%" stop-color="${stopColor}"/>`;
+        })
+        .join('');
+      defs.push(`<${tag} id="${gid}" x1="0%" y1="0%" x2="100%" y2="100%">${stopEls}</${tag}>`);
+      return { fill: `url(#${gid})`, isImage: false };
+    }
+
+    if (paint.type === 'IMAGE') {
+      return { fill: 'rgba(148,163,184,0.2)', isImage: true };
+    }
+  }
+  return { fill: null, isImage: false };
+}
+
+function resolveCornerRadius(raw, w, h) {
+  let r = 0;
+  if (typeof raw.cornerRadius === 'number' && raw.cornerRadius > 0) {
+    r = raw.cornerRadius;
+  } else if (raw.rectangleCornerRadiiIndependent) {
+    r = Math.max(
+      Number(raw.rectangleTopLeftCornerRadius) || 0,
+      Number(raw.rectangleTopRightCornerRadius) || 0,
+      Number(raw.rectangleBottomRightCornerRadius) || 0,
+      Number(raw.rectangleBottomLeftCornerRadius) || 0
+    );
+  }
+  return Math.max(0, Math.min(r, Math.min(w, h) / 2));
+}
+
+function renderFrameThumbnailDataUrl(rootEntry, mergedById, childrenMap) {
+  const rootRaw = rootEntry.raw;
+  const w = Math.max(1, Math.round(Number(rootRaw.size?.x ?? rootRaw.absoluteBoundingBox?.width ?? 0) || 0));
+  const h = Math.max(1, Math.round(Number(rootRaw.size?.y ?? rootRaw.absoluteBoundingBox?.height ?? 0) || 0));
+  if (!w || !h) return null;
+
+  const defs = [];
+  const gradSeq = { value: 0 };
+  const state = { count: 0 };
+  const visited = new Set([rootEntry.id]);
+
+  const rootPaint = resolvePaintStyle(rootRaw.fillPaints || rootRaw.fills, defs, gradSeq);
+  const rootStroke = resolvePaintStyle(rootRaw.strokePaints || rootRaw.strokes, defs, gradSeq);
+  const rootRx = resolveCornerRadius(rootRaw, w, h);
+  const rootBg = rootPaint.fill || '#141923';
+  const rootStrokeAttr = rootStroke.fill
+    ? ` stroke="${rootStroke.fill}" stroke-width="${Math.max(1, Number(rootRaw.strokeWeight) || 1)}"`
+    : '';
+
+  const renderChildren = (parentId, depth) => {
+    if (depth > MAX_PREVIEW_DEPTH || state.count >= MAX_PREVIEW_SHAPES) return '';
+    const entries = childrenMap.get(parentId) || [];
+    let out = '';
+
+    for (const childEntry of entries) {
+      if (state.count >= MAX_PREVIEW_SHAPES) break;
+      const raw = childEntry.raw;
+      if (!raw || raw.visible === false || visited.has(childEntry.id)) continue;
+
+      const opacity = raw.opacity === undefined ? 1 : Number(raw.opacity);
+      if (opacity <= 0.01) continue;
+
+      const cw = Number(raw.size?.x ?? raw.absoluteBoundingBox?.width ?? 0) || 0;
+      const ch = Number(raw.size?.y ?? raw.absoluteBoundingBox?.height ?? 0) || 0;
+      const cx = Number(raw.transform?.m02 ?? 0) || 0;
+      const cy = Number(raw.transform?.m12 ?? 0) || 0;
+      const type = normalizeNodeType(raw.type);
+
+      if (cw <= 0.5 && ch <= 0.5 && type !== 'LINE' && type !== 'GROUP') continue;
+
+      state.count += 1;
+      visited.add(childEntry.id);
+
+      const paintInfo = resolvePaintStyle(raw.fillPaints || raw.fills, defs, gradSeq);
+      const strokeInfo = resolvePaintStyle(raw.strokePaints || raw.strokes, defs, gradSeq);
+      const strokeWidth = strokeInfo.fill ? Math.max(0.75, Number(raw.strokeWeight) || 1) : 0;
+      const opacityAttr = opacity < 0.99 ? ` opacity="${Number(opacity.toFixed(2))}"` : '';
+
+      let shapeSvg = '';
+      if (type === 'ELLIPSE') {
+        const fillAttr = paintInfo.fill || 'none';
+        const strokeAttr = strokeInfo.fill ? ` stroke="${strokeInfo.fill}" stroke-width="${strokeWidth}"` : '';
+        shapeSvg = `<ellipse cx="${(cw / 2).toFixed(1)}" cy="${(ch / 2).toFixed(1)}" rx="${(cw / 2).toFixed(1)}" ry="${(ch / 2).toFixed(1)}" fill="${fillAttr}"${strokeAttr}/>`;
+      } else if (type === 'LINE') {
+        const lineStroke = strokeInfo.fill || paintInfo.fill || 'rgba(148,163,184,0.35)';
+        shapeSvg = `<line x1="0" y1="0" x2="${cw.toFixed(1)}" y2="${ch.toFixed(1)}" stroke="${lineStroke}" stroke-width="${Math.max(1, strokeWidth)}"/>`;
+      } else if (type === 'TEXT') {
+        const text = String(raw.textData?.characters ?? raw.characters ?? '').trim();
+        if (text) {
+          const textFill = paintInfo.fill || '#e2e8f0';
+          const fontSize = Math.max(8, Number(raw.fontSize) || 14);
+          const align = raw.textAlignHorizontal === 'CENTER' ? 'middle' : raw.textAlignHorizontal === 'RIGHT' ? 'end' : 'start';
+          const tx = align === 'middle' ? cw / 2 : align === 'end' ? cw : 0;
+          const approxChars = Math.max(6, Math.floor(cw / Math.max(4, fontSize * 0.52)));
+          const firstLine = text.split(/\r?\n/)[0].slice(0, approxChars);
+          shapeSvg = `<text x="${tx.toFixed(1)}" y="${(fontSize * 0.88).toFixed(1)}" fill="${textFill}" font-family="Inter,system-ui,-apple-system,sans-serif" font-size="${fontSize.toFixed(1)}" text-anchor="${align}">${escapeXml(firstLine)}</text>`;
+        }
+      } else if (type !== 'GROUP') {
+        const rx = resolveCornerRadius(raw, cw, ch);
+        const fillAttr = paintInfo.fill || 'none';
+        const strokeAttr = strokeInfo.fill ? ` stroke="${strokeInfo.fill}" stroke-width="${strokeWidth}"` : '';
+        if (fillAttr !== 'none' || strokeAttr) {
+          const rxAttr = rx > 0 ? ` rx="${rx.toFixed(1)}"` : '';
+          shapeSvg = `<rect width="${cw.toFixed(1)}" height="${ch.toFixed(1)}"${rxAttr} fill="${fillAttr}"${strokeAttr}/>`;
+        }
+      }
+
+      const nested = renderChildren(childEntry.id, depth + 1);
+      visited.delete(childEntry.id);
+
+      if (shapeSvg || nested) {
+        if (raw.clipsContent && cw > 0 && ch > 0) {
+          out += `<svg x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" width="${cw.toFixed(1)}" height="${ch.toFixed(1)}" overflow="hidden"${opacityAttr}>${shapeSvg}${nested}</svg>`;
+        } else {
+          out += `<g transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})"${opacityAttr}>${shapeSvg}${nested}</g>`;
+        }
+      }
+    }
+    return out;
+  };
+
+  const innerSvg = renderChildren(rootEntry.id, 1);
+  if (!innerSvg && !rootPaint.fill && !rootStroke.fill) return null;
+
+  const defsBlock = defs.length ? `<defs>${defs.join('')}</defs>` : '';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet">${defsBlock}<rect width="${w}" height="${h}"${rootRx > 0 ? ` rx="${rootRx.toFixed(1)}"` : ''} fill="${rootBg}"${rootStrokeAttr}/>${innerSvg}</svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
 function buildSceneFromMergedMap(mergedById, { fileKey, fileName = null, nodeId = null } = {}) {
   const { childrenMap, docNode } = indexMergedNodes(mergedById);
   const pages = [];
+  let previewCount = 0;
 
   let canvasEntries = [];
   if (docNode) {
@@ -428,13 +602,22 @@ function buildSceneFromMergedMap(mergedById, { fileKey, fileName = null, nodeId 
   const toFrameSummary = (entry, sectionName = null) => {
     const type = normalizeNodeType(entry.raw.type);
     const name = String(entry.raw.name || 'Untitled');
+    let thumbnailUrl = null;
+    if (!nodeId && previewCount < MAX_PREVIEW_FRAMES) {
+      previewCount += 1;
+      try {
+        thumbnailUrl = renderFrameThumbnailDataUrl(entry, mergedById, childrenMap);
+      } catch {
+        thumbnailUrl = null;
+      }
+    }
     return {
       id: entry.id,
       name: sectionName ? `${sectionName} / ${name}` : name,
       type,
       width: Math.round(Number(entry.raw.size?.x ?? entry.raw.absoluteBoundingBox?.width ?? 0) || 0),
       height: Math.round(Number(entry.raw.size?.y ?? entry.raw.absoluteBoundingBox?.height ?? 0) || 0),
-      thumbnailUrl: null,
+      thumbnailUrl,
     };
   };
 
