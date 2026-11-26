@@ -19,8 +19,9 @@ const containerWorker = require('./containerWorker');
 const { execSync } = require('child_process');
 const { notifyAgentEvent } = require('./notificationTriggers');
 const CreditPoolService = require('./creditPoolService');
-const { trimToLast, MAX_TWEAKS } = require('./retention');
+const { trimToLast, MAX_AGENT_LOG, MAX_TWEAKS } = require('./retention');
 const { resolveProjectId, projectFileQuery } = require('./fileScope');
+const { extractPlanText } = require('./agentPlan');
 
 // `metadata` is a Mongoose Map: prefer .get(), but tolerate plain objects too.
 function metaValue(execution, key) {
@@ -38,13 +39,6 @@ function setMetaValue(execution, key, value) {
   }
   if (typeof meta.set === 'function') meta.set(key, value);
   else meta[key] = value;
-}
-
-function extractPlanText(content) {
-  const text = String(content || '').trim();
-  if (!text) return '';
-  const match = text.match(/(?:^|\n)(?:#{1,4}\s*)?(?:implementation\s+)?plan\b[\s\S]*/i);
-  return (match ? match[0] : text).slice(0, 8000).trim();
 }
 
 // Re-check the execution's stored workspace at approval time. Membership can
@@ -461,17 +455,43 @@ class AgentSocketHandler {
         model,
       });
 
-      const emitProgress = (message, phase = 'progress') => {
-        realtimeBus.emitAgentProgress(socket.userId, {
-          type: 'progress',
+      const emitProgress = (message, phase = 'progress', metadata = null) => {
+        const event = {
+          timestamp: new Date().toISOString(),
           executionId: execution._id,
           status: 'running',
           phase,
           message,
+          ...(metadata ? { metadata } : {}),
+        };
+        AgentExecution.updateOne(
+          { _id: execution._id, status: { $in: ['queued', 'running'] } },
+          {
+            $push: {
+              terminalLog: {
+                $each: [{
+                  timestamp: new Date(event.timestamp),
+                  type: phase,
+                  message,
+                  ...(metadata ? { metadata } : {}),
+                }],
+                $slice: -MAX_AGENT_LOG,
+              },
+            },
+          }
+        ).catch((error) => console.error('[agent-socket] could not persist progress:', error.message));
+        realtimeBus.emitAgentProgress(socket.userId, {
+          type: 'progress',
+          ...event,
         });
-        socket.emit('agent:progress', { executionId: execution._id, status: 'running', phase, message });
+        socket.emit('agent:progress', event);
       };
       emitProgress(`Assembling context (${codeContext.files.length} relevant file(s), ${codeContext.fileManifest.total} in manifest)...`, 'context_assembly');
+      emitProgress('Requesting an implementation from the selected AI model', 'tool_start', {
+        tool: 'AI code generation',
+        provider,
+        model,
+      });
 
       const result = await agentRunner.requestChangeSet({
         messages,
@@ -487,12 +507,27 @@ class AgentSocketHandler {
             : `Agent response had no applicable changes; retrying (${attempt}/${maxAttempts})...`,
           'generation'
         ),
-        onThought: ({ type, message }) => emitProgress(message, type || 'thinking'),
+        onThought: () => {},
       });
 
       if (!result.success) {
+        emitProgress('AI code generation did not return a usable result', 'tool_result', {
+          tool: 'AI code generation',
+          outcome: 'failed',
+        });
         throw new Error(result.error || 'Agent execution failed without an error message');
       }
+      emitProgress(
+        result.planOnly
+          ? 'AI code generation returned a plan without file changes'
+          : `AI code generation prepared ${result.changes?.length || 0} file change(s)`,
+        'tool_result',
+        {
+          tool: 'AI code generation',
+          outcome: result.planOnly ? 'plan_only' : 'passed',
+          changeCount: result.changes?.length || 0,
+        }
+      );
 
       if (result.planOnly) {
         // No applicable file change after every repair attempt: a failed run,
@@ -540,15 +575,46 @@ class AgentSocketHandler {
       // applies the whole reviewed branch state to the VFS.
       const changes = agentChangeSet.mergePendingChanges(execution, result.changes);
       const { filesChanged, diffSummary } = agentChangeSet.summarize(changes, codeFiles);
-      if (workspaceId) {
-        const staged = await agentChangeSet.stageChanges(workspaceId, changes, {
-          message: `Agent: ${execution.taskTitle}`.slice(0, 200),
-          branch: metaValue(execution, 'agentBranch') || execution.branch,
-          projectId,
-          executionId: execution._id.toString(),
+      changes.forEach((change) => {
+        const action = String(change.action || 'update').toLowerCase();
+        const description = ['delete', 'remove'].includes(action)
+          ? 'Prepared deletion'
+          : ['create', 'created', 'add', 'added'].includes(action)
+            ? 'Prepared new file'
+            : 'Prepared file update';
+        emitProgress(`${description}: ${change.path}`, 'file_change', {
+          path: change.path,
+          action,
         });
-        if (!staged.success || !staged.committed) {
-          throw new Error(`Could not stage agent changes on branch ${metaValue(execution, 'agentBranch') || execution.branch}: ${staged.error || staged.reason || 'commit did not complete'}`);
+      });
+      if (workspaceId) {
+        emitProgress(
+          `Staging ${changes.length} proposed file change(s) on the agent branch`,
+          'tool_start',
+          { tool: 'git stage and commit', branch: metaValue(execution, 'agentBranch') || execution.branch }
+        );
+        try {
+          const staged = await agentChangeSet.stageChanges(workspaceId, changes, {
+            message: `Agent: ${execution.taskTitle}`.slice(0, 200),
+            branch: metaValue(execution, 'agentBranch') || execution.branch,
+            projectId,
+            executionId: execution._id.toString(),
+          });
+          if (!staged.success || !staged.committed) {
+            throw new Error(`Could not stage agent changes on branch ${metaValue(execution, 'agentBranch') || execution.branch}: ${staged.error || staged.reason || 'commit did not complete'}`);
+          }
+          emitProgress(
+            `Staged ${changes.length} file change(s) on the agent branch`,
+            'tool_result',
+            { tool: 'git stage and commit', outcome: 'passed', branch: metaValue(execution, 'agentBranch') || execution.branch }
+          );
+        } catch (error) {
+          emitProgress('Git staging did not complete', 'tool_result', {
+            tool: 'git stage and commit',
+            outcome: 'failed',
+            branch: metaValue(execution, 'agentBranch') || execution.branch,
+          });
+          throw error;
         }
       }
 

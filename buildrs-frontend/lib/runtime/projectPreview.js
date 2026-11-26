@@ -1,18 +1,19 @@
 import { loadSandboxRuntime } from './bootManager';
 
-let webContainerPromise = null;
+const webContainerPromiseKey = Symbol.for('buildrs.projectPreview.webContainerPromise');
 let activeProcess = null;
 
 async function getWebContainer() {
-  if (!webContainerPromise) {
-    webContainerPromise = loadSandboxRuntime()
+  const browserGlobal = window;
+  if (!browserGlobal[webContainerPromiseKey]) {
+    browserGlobal[webContainerPromiseKey] = loadSandboxRuntime()
       .then(({ WebContainer }) => WebContainer.boot())
       .catch((error) => {
-        webContainerPromise = null;
+        delete browserGlobal[webContainerPromiseKey];
         throw error;
       });
   }
-  return webContainerPromise;
+  return browserGlobal[webContainerPromiseKey];
 }
 
 function abortError() {
@@ -52,8 +53,12 @@ function createFileTree(files) {
   return tree;
 }
 
-async function streamOutput(process, onOutput) {
+async function streamOutput(process, onOutput, signal) {
   const reader = process.output.getReader();
+  const cancelReader = () => {
+    reader.cancel().catch(() => {});
+  };
+  signal?.addEventListener('abort', cancelReader, { once: true });
   try {
     for (;;) {
       const { value, done } = await reader.read();
@@ -61,6 +66,7 @@ async function streamOutput(process, onOutput) {
       onOutput(value);
     }
   } finally {
+    signal?.removeEventListener('abort', cancelReader);
     reader.releaseLock();
   }
 }
@@ -93,10 +99,14 @@ async function runInstall(container, packageManager, signal, onOutput) {
   activeProcess = process;
   const stop = () => process.kill();
   signal?.addEventListener('abort', stop, { once: true });
+  const outputController = new AbortController();
   let timeout;
+  let outputGraceTimeout;
   try {
-    const output = streamOutput(process, onOutput).catch((error) => {
-      onOutput(`Dependency output stream ended: ${error.message}`);
+    const output = streamOutput(process, onOutput, outputController.signal).catch((error) => {
+      if (!outputController.signal.aborted) {
+        onOutput(`Dependency output stream ended: ${error.message}`);
+      }
     });
     const exitCode = await Promise.race([
       process.exit,
@@ -107,14 +117,62 @@ async function runInstall(container, packageManager, signal, onOutput) {
         }, 180000);
       }),
     ]);
-    await output;
+    await Promise.race([
+      output,
+      new Promise((resolve) => {
+        outputGraceTimeout = setTimeout(resolve, 500);
+      }),
+    ]);
     throwIfAborted(signal);
     if (exitCode !== 0) throw new Error(`Dependency installation failed (exit code ${exitCode}).`);
   } finally {
     clearTimeout(timeout);
+    clearTimeout(outputGraceTimeout);
+    outputController.abort();
     signal?.removeEventListener('abort', stop);
     if (activeProcess === process) activeProcess = null;
   }
+}
+
+function assertCrossOriginIsolated() {
+  if (typeof window === 'undefined' || !window.crossOriginIsolated) {
+    throw new Error(
+      'Project runtime needs a secure, cross-origin isolated page. Open the editor over HTTPS in a supported browser with COOP/COEP headers enabled.'
+    );
+  }
+}
+
+function hasDependencies(packageJson) {
+  return [
+    packageJson.dependencies,
+    packageJson.devDependencies,
+    packageJson.optionalDependencies,
+  ].some((group) => group && Object.keys(group).length > 0);
+}
+
+async function prepareProjectContainer(files, packageJson, signal, onOutput, onStatus) {
+  throwIfAborted(signal);
+  onStatus('Starting browser runtime…');
+  const container = await getWebContainer();
+  throwIfAborted(signal);
+  if (activeProcess) {
+    activeProcess.kill();
+    activeProcess = null;
+  }
+
+  const existingFiles = await container.fs.readdir('.');
+  for (const name of existingFiles) {
+    await container.fs.rm(name, { recursive: true, force: true });
+  }
+  await container.mount(createFileTree(files));
+
+  const packageManager = getPackageManager(packageJson, files);
+  if (hasDependencies(packageJson)) {
+    onStatus(`Installing dependencies with ${packageManager}…`);
+    await runInstall(container, packageManager, signal, onOutput);
+  }
+  throwIfAborted(signal);
+  return { container, packageManager };
 }
 
 function waitForServer(container, script, signal, onOutput) {
@@ -182,9 +240,7 @@ function waitForServer(container, script, signal, onOutput) {
 
 export async function startProjectPreview(files, { signal, onOutput = () => {}, onStatus = () => {} } = {}) {
   throwIfAborted(signal);
-  if (typeof window === 'undefined' || !window.crossOriginIsolated) {
-    throw new Error('Project preview requires a cross-origin isolated browser. Open the editor in a supported browser and try again.');
-  }
+  assertCrossOriginIsolated();
 
   const manifest = files.find((file) => file.path === 'package.json');
   if (!manifest) throw new Error('This project has no root package.json.');
@@ -197,34 +253,95 @@ export async function startProjectPreview(files, { signal, onOutput = () => {}, 
   const script = ['dev', 'start'].find((name) => typeof packageJson.scripts?.[name] === 'string');
   if (!script) throw new Error('Add a "dev" or "start" script to package.json to preview this app.');
 
-  onStatus('Starting browser runtime…');
-  const container = await getWebContainer();
-  throwIfAborted(signal);
-  if (activeProcess) {
-    activeProcess.kill();
-    activeProcess = null;
-  }
-
-  const existingFiles = await container.fs.readdir('.');
-  for (const name of existingFiles) {
-    await container.fs.rm(name, { recursive: true, force: true });
-  }
-  await container.mount(createFileTree(files));
-  const dependencies = [
-    packageJson.dependencies,
-    packageJson.devDependencies,
-    packageJson.optionalDependencies,
-  ].some((group) => group && Object.keys(group).length > 0);
-  if (dependencies) {
-    onStatus(`Installing dependencies with ${getPackageManager(packageJson, files)}…`);
-    await runInstall(container, getPackageManager(packageJson, files), signal, onOutput);
-  }
-  throwIfAborted(signal);
-
+  const { container } = await prepareProjectContainer(files, packageJson, signal, onOutput, onStatus);
   onStatus('Starting the project server…');
   const url = await waitForServer(container, script, signal, onOutput);
   if (typeof url !== 'string' || !url) throw new Error('The project server started without a preview URL.');
   return url;
+}
+
+export async function runProjectTests(files, { signal, onOutput = () => {}, onStatus = () => {} } = {}) {
+  throwIfAborted(signal);
+  assertCrossOriginIsolated();
+
+  const manifest = files.find((file) => file.path === 'package.json');
+  if (!manifest) throw new Error('Cannot run project tests: no root package.json was found.');
+  let packageJson;
+  try {
+    packageJson = JSON.parse(manifest.content);
+  } catch (error) {
+    throw new Error(`Could not read package.json: ${error.message}`);
+  }
+  if (typeof packageJson.scripts?.test !== 'string' || !packageJson.scripts.test.trim()) {
+    const availableScripts = Object.keys(packageJson.scripts || {});
+    const availableText = availableScripts.length
+      ? ` Available scripts: ${availableScripts.join(', ')}.`
+      : '';
+    throw new Error(
+      `This project has no "test" script in package.json.${availableText} Add a "test" script that runs your test runner.`
+    );
+  }
+
+  const { container, packageManager } = await prepareProjectContainer(
+    files,
+    packageJson,
+    signal,
+    onOutput,
+    onStatus
+  );
+  throwIfAborted(signal);
+  onStatus(`Running tests with ${packageManager}…`);
+
+  const process = await container.spawn(packageManager, ['run', 'test'], {
+    env: {
+      CI: 'true',
+      TERM: 'dumb',
+      NO_COLOR: '1',
+      npm_config_progress: 'false',
+      npm_config_color: 'false',
+      YARN_ENABLE_PROGRESS_BARS: '0',
+    },
+  });
+  activeProcess = process;
+  const stop = () => process.kill();
+  signal?.addEventListener('abort', stop, { once: true });
+  const outputController = new AbortController();
+  let timeout;
+  let outputGraceTimeout;
+  try {
+    if (signal?.aborted) {
+      process.kill();
+      throwIfAborted(signal);
+    }
+    const output = streamOutput(process, onOutput, outputController.signal).catch((error) => {
+      if (!outputController.signal.aborted) {
+        onOutput(`Test output stream ended: ${error.message}`);
+      }
+    });
+    const exitCode = await Promise.race([
+      process.exit,
+      new Promise((_, reject) => {
+        timeout = setTimeout(() => {
+          process.kill();
+          reject(new Error('Project tests timed out after three minutes.'));
+        }, 180000);
+      }),
+    ]);
+    await Promise.race([
+      output,
+      new Promise((resolve) => {
+        outputGraceTimeout = setTimeout(resolve, 500);
+      }),
+    ]);
+    throwIfAborted(signal);
+    return { success: exitCode === 0, exitCode };
+  } finally {
+    clearTimeout(timeout);
+    clearTimeout(outputGraceTimeout);
+    outputController.abort();
+    signal?.removeEventListener('abort', stop);
+    if (activeProcess === process) activeProcess = null;
+  }
 }
 
 export function stopProjectPreview() {

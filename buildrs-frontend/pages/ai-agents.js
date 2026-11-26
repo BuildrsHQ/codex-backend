@@ -76,6 +76,12 @@ function formatClock(value) {
   return date.toLocaleTimeString([], { hour12: false });
 }
 
+function isoDateTime(value) {
+  if (!value) return undefined;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
+}
+
 function formatWhen(value) {
   if (!value) return '—';
   const date = new Date(value);
@@ -164,29 +170,88 @@ function terminalRows(execution) {
   // terminalLog is the richer stream; logs is the older plain twin. Prefer it
   // when present so worker messages are not printed twice.
   const source = execution?.terminalLog?.length
-    ? execution.terminalLog.map((entry) => ({ timestamp: entry?.timestamp, type: entry?.type, message: entry?.message || '' }))
-    : (execution?.logs || []).map((entry) => ({ timestamp: entry?.timestamp, type: 'log', message: entry?.message || '' }));
+    ? execution.terminalLog.map((entry) => ({
+      timestamp: entry?.timestamp,
+      type: entry?.type,
+      message: entry?.message || '',
+      metadata: entry?.metadata || null,
+    }))
+    : (execution?.logs || []).map((entry) => ({
+      timestamp: entry?.timestamp,
+      type: 'log',
+      message: entry?.message || '',
+      metadata: null,
+    }));
   return source
-    .filter((entry) => Boolean(entry.message))
+    .filter((entry) => Boolean(entry.message) && !String(entry.type || '').toLowerCase().includes('thinking'))
     .sort((a, b) => new Date(a.timestamp || 0) - new Date(b.timestamp || 0));
 }
 
-function terminalTone(type) {
+function actionPlanSteps(plan) {
+  let text = String(plan || '').trim();
+  if (!text) return [];
+
+  const fileMarker = /^\s*(?:#{1,6}\s*)?(?:file|path|filename|filepath|target)\s*[:=]/im.exec(text);
+  if (fileMarker) text = text.slice(0, fileMarker.index).trim();
+  const heading = /(?:^|\n)\s*(?:#{1,4}\s*)?(?:implementation\s+plan|plan)\b\s*:?\s*/i.exec(text);
+  if (heading) {
+    text = text.slice(heading.index + heading[0].length).trim();
+  } else if (fileMarker || text.includes('```') || text.length > 2000) {
+    return [];
+  }
+  if (!text) return [];
+
+  const steps = [];
+  for (const line of text.split(/\r?\n/)) {
+    const value = line.trim();
+    if (!value || /^#{1,6}\s/.test(value)) continue;
+    const marker = value.match(/^(?:[-*+]\s+|\d+[.)]\s+)/);
+    if (marker) {
+      steps.push(value.slice(marker[0].length).trim());
+    } else if (steps.length) {
+      steps[steps.length - 1] = `${steps[steps.length - 1]} ${value}`;
+    }
+  }
+  if (steps.length) return steps.filter(Boolean).slice(0, 8);
+
+  return text
+    .split(/\n\s*\n/)
+    .map((paragraph) => paragraph.replace(/^#{1,6}\s*/gm, '').trim())
+    .filter(Boolean)
+    .slice(0, 5);
+}
+
+function terminalTone(type, metadata = null) {
   const value = String(type || '').toLowerCase();
+  if (metadata?.outcome === 'failed') return s.terminalError;
+  if (metadata?.outcome === 'not_evaluated' || metadata?.outcome === 'plan_only') return s.terminalWarn;
+  if (metadata?.outcome === 'passed') return s.terminalSuccess;
   if (value.includes('error') || value.includes('fail')) return s.terminalError;
-  if (value === 'thinking') return s.terminalThought;
-  if (value === 'planning') return s.terminalPlan;
+  if (value.includes('think') || value.includes('research') || value.includes('context')) return s.terminalThought;
+  if (value.includes('plan')) return s.terminalPlan;
   if (value.includes('valid') || value.includes('warn') || value.includes('check')) return s.terminalWarn;
-  if (value.includes('creat') || value.includes('success') || value.includes('start') || value.includes('batch') || value === 'writing' || value === 'context_assembly' || value === 'generation') return s.terminalSuccess;
+  if (value.includes('file_change')) return s.terminalPlan;
+  if (value.includes('tool_result')) return s.terminalSuccess;
+  if (value.includes('tool_start')) return s.terminalPlan;
+  if (value.includes('creat') || value.includes('success') || value.includes('start') || value.includes('batch') || value.includes('complete') || value === 'writing' || value === 'generation') return s.terminalSuccess;
   return '';
 }
 
 function terminalTag(type) {
   const value = String(type || '').toLowerCase();
-  if (value === 'thinking') return 'Thought';
-  if (value === 'planning') return 'Plan';
-  if (value === 'writing') return 'Draft';
-  return '';
+  if (value.includes('file_change')) return 'File change';
+  if (value.includes('tool_start')) return 'Tool started';
+  if (value.includes('tool_result')) return 'Tool result';
+  if (value.includes('think')) return 'Thinking';
+  if (value.includes('plan')) return 'Plan';
+  if (value.includes('research')) return 'Research';
+  if (value.includes('context')) return 'Context';
+  if (value.includes('generation') || value === 'writing') return 'Building';
+  if (value.includes('valid') || value.includes('check')) return 'Validation';
+  if (value.includes('complete')) return 'Complete';
+  if (value.includes('error') || value.includes('fail')) return 'Issue';
+  if (value.includes('start')) return 'Started';
+  return value ? value.replace(/[_-]+/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()) : 'Update';
 }
 
 function canonicalCheckStatus(value) {
@@ -542,6 +607,11 @@ function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onNe
   const selectedFile = files.find((file) => file.path === selectedPath) || files[0] || null;
   const logs = useMemo(() => terminalRows(execution), [execution]);
   const latestLogMessage = logs.length ? logs[logs.length - 1].message : '';
+  const planSteps = useMemo(
+    () => actionPlanSteps(execution.plan),
+    [execution.plan]
+  );
+  const latestLog = logs.length ? logs[logs.length - 1] : null;
 
   useEffect(() => {
     if (tab === 'terminal' && running && terminalListRef.current) {
@@ -768,24 +838,104 @@ function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onNe
       {tab === 'terminal' && (
         <section className={s.panelFlat}>
           <div className={s.terminalHead}>
-            <h2 className={s.terminalTitle}>Session output</h2>
+            <div>
+              <h2 className={s.terminalTitle}>Agent activity</h2>
+              <p className={s.activitySubtitle}>A timeline of progress, file changes, and checks performed.</p>
+            </div>
             {running && <span className={s.liveBadge}>Live</span>}
+          </div>
+          <div className={s.activityOverview}>
+            <section className={s.actionPlanCard} aria-label="Agent action plan">
+              <div className={s.activityCardHead}>
+                <div>
+                  <span className={s.activityEyebrow}>Execution roadmap</span>
+                  <h3 className={s.activityCardTitle}>Action plan</h3>
+                </div>
+                {planSteps.length > 0 && (
+                  <span className={s.planCount}>{planSteps.length} steps</span>
+                )}
+              </div>
+              {planSteps.length ? (
+                <ol className={s.actionPlanList}>
+                  {planSteps.map((step, index) => (
+                    <li key={`${index}-${step}`} className={s.actionPlanItem}>
+                      <span className={s.actionPlanNumber}>{String(index + 1).padStart(2, '0')}</span>
+                      <span className={s.actionPlanText}>{step}</span>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p className={s.planEmpty}>
+                  {running
+                    ? 'The agent is reviewing the request. A step-by-step plan will appear when available.'
+                    : 'No detailed action plan was recorded for this session.'}
+                </p>
+              )}
+            </section>
+            <section className={s.currentFocusCard} aria-label="Latest session activity">
+              <div className={s.activityCardHead}>
+                <div>
+                  <span className={s.activityEyebrow}>Latest update</span>
+                  <h3 className={s.activityCardTitle}>Current focus</h3>
+                </div>
+                <span className={`${s.activityTag} ${terminalTone(latestLog?.type, latestLog?.metadata)}`}>
+                  {latestLog ? terminalTag(latestLog.type) : meta.label}
+                </span>
+              </div>
+              <p className={s.currentFocusText}>
+                {latestLogMessage || (running
+                  ? 'The agent is preparing the first progress update.'
+                  : 'There are no recorded activity updates for this session.')}
+              </p>
+              {latestLog?.timestamp && (
+                <time className={s.currentFocusTime} dateTime={isoDateTime(latestLog.timestamp)}>
+                  Updated {formatClock(latestLog.timestamp)}
+                </time>
+              )}
+            </section>
+          </div>
+          <div className={s.activityStreamHead}>
+            <div>
+              <h3 className={s.activityStreamTitle}>Progress &amp; actions</h3>
+              <p className={s.activitySubtitle}>User-facing updates; private model reasoning is not shown.</p>
+            </div>
+            <span className={s.planCount}>{logs.length} updates</span>
           </div>
           <div ref={terminalListRef} className={s.terminalList}>
             {logs.length ? (
               logs.map((entry, index) => {
-                const tag = terminalTag(entry.type);
                 return (
-                  <div key={`${entry.timestamp}-${index}`} className={s.terminalRow}>
-                    <span className={s.terminalTime}>{formatClock(entry.timestamp)}</span>
-                    <span className={`${s.terminalMessage} ${terminalTone(entry.type)}`}>
-                      {tag && (
-                        <>
-                          <span className={s.terminalBadge}>{tag}</span>{' '}
-                        </>
+                  <div key={`${entry.timestamp}-${index}`} className={s.activityRow}>
+                    <time className={s.terminalTime} dateTime={isoDateTime(entry.timestamp)}>
+                      {formatClock(entry.timestamp)}
+                    </time>
+                    <div className={s.activityEntry}>
+                      <span className={`${s.activityTag} ${terminalTone(entry.type, entry.metadata)}`}>{terminalTag(entry.type)}</span>
+                      <p className={`${s.terminalMessage} ${terminalTone(entry.type, entry.metadata)}`}>{entry.message}</p>
+                      {entry.metadata?.path && (
+                        <span className={s.activityDetails}>File: {entry.metadata.path}</span>
                       )}
-                      {entry.message}
-                    </span>
+                      {entry.metadata?.tool && (
+                        <span className={s.activityDetails}>Tool: {entry.metadata.tool}</span>
+                      )}
+                      {(entry.metadata?.provider || entry.metadata?.model) && (
+                        <span className={s.activityDetails}>
+                          Model: {[entry.metadata.provider, entry.metadata.model].filter(Boolean).join(' / ')}
+                        </span>
+                      )}
+                      {entry.metadata?.specTitle && (
+                        <span className={s.activityDetails}>Spec: {entry.metadata.specTitle}</span>
+                      )}
+                      {entry.metadata?.branch && (
+                        <span className={s.activityDetails}>Branch: {entry.metadata.branch}</span>
+                      )}
+                      {entry.metadata?.outcome && (
+                        <span className={s.activityDetails}>Result: {entry.metadata.outcome.replace(/_/g, ' ')}</span>
+                      )}
+                      {Number.isFinite(entry.metadata?.exitCode) && (
+                        <span className={s.activityDetails}>Exit code: {entry.metadata.exitCode}</span>
+                      )}
+                    </div>
                   </div>
                 );
               })
@@ -1129,9 +1279,15 @@ function AiAgentsPage() {
           timestamp: progress.timestamp || new Date().toISOString(),
           type: progress.phase || 'progress',
           message,
+          metadata: progress.metadata || null,
         };
         const existing = Array.isArray(item.terminalLog) ? item.terminalLog : [];
-        if (existing.length && existing[existing.length - 1]?.message === message) return item;
+        if (
+          existing.length
+          && existing[existing.length - 1]?.message === message
+          && existing[existing.length - 1]?.type === entry.type
+          && existing[existing.length - 1]?.timestamp === entry.timestamp
+        ) return item;
         return { ...item, terminalLog: [...existing, entry] };
       }));
     }, [])

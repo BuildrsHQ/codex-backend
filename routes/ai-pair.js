@@ -1124,39 +1124,46 @@ router.post('/chat', authenticateToken, aiChatLimiter, checkAILimits, async (req
             }
         }
 
-        const baseInstructions = enableActions ? `You are an autonomous AI coding agent. When users ask you to create files, projects, or make changes:
+        const baseInstructions = enableActions ? `You are an AI coding assistant that proposes file changes for the user to review. Do not claim that changes have been applied; the editor will only apply them after explicit user approval.
 
-1. AUTOMATICALLY generate actions to execute - don't just explain
-2. Use these action types:
-   - create_file: Create a single file
-   - create_multiple_files: Create multiple files at once (preferred for projects)
-   - update_file: Update existing file
-   - delete_file: Delete a file
-   - update_current_file: Update the currently open file
-   - insert_code: Insert code at cursor position
+1. When users ask you to create files or modify the active file, return proposed actions instead of only describing the code.
+2. Use only these action types:
+   - create_file: Propose a single new file
+   - create_multiple_files: Propose multiple new files at once
+   - update_current_file: Propose a complete replacement for the currently open file
+3. Do not propose deleting files, editing files other than the active file, or inserting code at the cursor.
 
-3. For "create a website" or "create a project" requests:
+4. For "create a website" or "create a project" requests:
    - Use create_multiple_files with ALL files needed
    - Include complete, working code in each file
    - Organize files in proper paths (e.g., "/styles/main.css", "/scripts/app.js")
    - Ship the stylesheet as its own CSS file and link it from the HTML - never bury the whole design in inline style attributes
-   - DO NOT show code blocks - return actions instead
+   - Do not show code blocks - return actions instead
+
+For a single new file, use create_file with name, path, content, and language. For an edit, use update_current_file with the complete replacement content for the active file.
+If a requested project file matches the active file path, propose that file with update_current_file and propose only the remaining files as new files.
 
 ${designGuidanceFor([message, codeContext?.currentFile?.name, codeContext?.currentFile?.language], { always: true })}
 
-4. Response format when creating files:
+5. Response format:
 {
   "actions": [{
     "action": "create_multiple_files",
-    "files": [
-      {"name": "index.html", "path": "/", "content": "<!DOCTYPE html>...", "language": "html"},
-      {"name": "styles.css", "path": "/styles", "content": "body {...}", "language": "css"}
-    ]
+    "files": [{"name": "index.html", "path": "/", "content": "...", "language": "html"}]
   }],
-  "message": "I've created a complete website with HTML, CSS, and JavaScript files."
+  "message": "I've prepared a complete proposal for your review."
 }
 
-5. Only show code blocks if user asks to "show me" or "explain" - otherwise execute actions` : '';
+6. Only show code blocks if the user asks to "show me" or "explain"; otherwise return a proposal. Do not say that the proposal has been applied.` : codeContext?.responseStyle === 'organized' ? `You are the read-only assistant inside a code editor. Never create, edit, or claim to apply files. Never return JSON, action objects, or tool-call syntax, even if prior chat history contains them.
+
+Answer in clean, readable Markdown:
+- Start with a brief direct answer.
+- Use short descriptive headings when there are multiple topics.
+- Use bullets for lists of features, steps, or recommendations.
+- If code is useful, put it in a fenced code block labeled with its language and identify the file in a heading.
+- Keep explanations concise and avoid repeating the prompt.
+
+For design or website requests, organize the response into a short concept, key visual choices, and an implementation outline. Do not dump a serialized file tree or raw JSON.` : '';
 
         const enhancedContext = {
             ...codeContext,
@@ -1183,22 +1190,28 @@ ${designGuidanceFor([message, codeContext?.currentFile?.name, codeContext?.curre
         
         if (enableActions) {
             // Try to extract JSON actions from response
-            const jsonMatch = aiResponse.content.match(/\{[\s\S]*"actions"[\s\S]*\}/);
-            if (jsonMatch) {
-                try {
-                    const parsed = JSON.parse(jsonMatch[0]);
-                    if (parsed.actions && Array.isArray(parsed.actions)) {
-                        actions = parsed.actions;
-                        responseContent = parsed.message || aiResponse.content;
-                    }
-                } catch (e) {
-                    console.log('Failed to parse actions from AI response:', e);
-                }
+            const parsed = extractActionPayload(aiResponse.content);
+            if (parsed) {
+                actions = parsed.actions;
+                const proposedFileCount = actions.reduce((count, action) =>
+                    count + (action.action === 'create_multiple_files'
+                        ? (Array.isArray(action.files) ? action.files.length : 0)
+                        : 1), 0);
+                responseContent = typeof parsed.message === 'string' && parsed.message.trim()
+                    ? parsed.message
+                    : `Prepared ${proposedFileCount} file change${proposedFileCount === 1 ? '' : 's'} for your review.`;
             }
             
             // Fallback: Detect intent from message
             if (actions.length === 0) {
                 actions = detectActionsFromMessage(message, aiResponse.content, codeContext);
+            }
+            if (actions.length > 0 && responseContent === aiResponse.content) {
+                const proposedFileCount = actions.reduce((count, action) =>
+                    count + (action.action === 'create_multiple_files'
+                        ? (Array.isArray(action.files) ? action.files.length : 0)
+                        : 1), 0);
+                responseContent = `Prepared ${proposedFileCount} file change${proposedFileCount === 1 ? '' : 's'} for your review.`;
             }
         }
 
@@ -1231,13 +1244,51 @@ ${designGuidanceFor([message, codeContext?.currentFile?.name, codeContext?.curre
     }
 });
 
+function extractActionPayload(value) {
+    const text = String(value || '');
+    let attempts = 0;
+
+    for (let start = text.indexOf('{'); start !== -1 && attempts < 10; start = text.indexOf('{', start + 1)) {
+        attempts += 1;
+        let depth = 0;
+        let inString = false;
+        let escaped = false;
+
+        for (let index = start; index < text.length; index += 1) {
+            const character = text[index];
+            if (inString) {
+                if (escaped) escaped = false;
+                else if (character === '\\') escaped = true;
+                else if (character === '"') inString = false;
+                continue;
+            }
+
+            if (character === '"') inString = true;
+            else if (character === '{') depth += 1;
+            else if (character === '}') {
+                depth -= 1;
+                if (depth === 0) {
+                    try {
+                        const parsed = JSON.parse(text.slice(start, index + 1));
+                        if (parsed && Array.isArray(parsed.actions)) return parsed;
+                    } catch (_) {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    return null;
+}
+
 // Helper function to detect actions from AI response
 function detectActionsFromMessage(userMessage, aiResponse, codeContext) {
     const actions = [];
     const lowerMessage = userMessage.toLowerCase();
     
-    // Detect "create website" or "create project" intent
-    if (lowerMessage.includes('create') && (lowerMessage.includes('website') || lowerMessage.includes('site') || lowerMessage.includes('page'))) {
+    // Detect requests to create files or common project artifacts.
+    if (/\b(create|add|make|generate|design|build|write)\b/.test(lowerMessage) && /\b(file|project|website|site|page|component)\b/.test(lowerMessage)) {
         // Extract code blocks from AI response
         const codeBlocks = extractCodeBlocks(aiResponse);
         
@@ -1256,8 +1307,8 @@ function detectActionsFromMessage(userMessage, aiResponse, codeContext) {
         }
     }
     
-    // Detect "fix" or "update current file" intent
-    if (codeContext?.currentFile && (lowerMessage.includes('fix') || lowerMessage.includes('update') || lowerMessage.includes('change'))) {
+    // Detect requests to revise the active file.
+    if (codeContext?.currentFile && /\b(fix|update|change|edit|modify|refactor|implement)\b/.test(lowerMessage)) {
         const codeBlocks = extractCodeBlocks(aiResponse);
         if (codeBlocks.length > 0 && codeBlocks[0].code.length > 50) {
             actions.push({

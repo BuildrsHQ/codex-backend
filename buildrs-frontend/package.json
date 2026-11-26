@@ -12,8 +12,8 @@
     "@monaco-editor/react": "^4.7.0",
     "@paystack/inline-js": "2.24.0",
     "@sentry/react": "^8.40.0",
-    "@webcontainer/api": "^1.6.4",
     "@stripe/stripe-js": "3.5.0",
+    "@webcontainer/api": "^1.6.4",
     "@xterm/addon-fit": "^0.10.0",
     "@xterm/addon-web-links": "^0.10.0",
     "autoprefixer": "10.4.17",
@@ -32,8 +32,12 @@
     "zustand": "4.5.2"
   },
   "devDependencies": {
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
     "eslint": "8.56.0",
-    "eslint-config-next": "^15.3.5"
+    "eslint-config-next": "^15.3.5",
+    "jest": "^30.5.2",
+    "jest-environment-jsdom": "^30.5.2"
   },
   "overrides": {
     "dompurify": "^3.4.13",

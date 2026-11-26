@@ -71,7 +71,10 @@ const SANDBOX_KEY_PATTERN = /^sb_[0-9a-f]{16}$/;
 // Start a sandbox for live preview
 router.post('/start', authenticateToken, async (req, res) => {
     try {
-        const { fileId, file, name, path: filePath, language, content, files, companyId } = req.body;
+        const {
+            fileId, file, name, path: filePath, language, content, files, companyId,
+            replaceSandboxKey,
+        } = req.body;
 
         // Input caps: reject oversized / malformed inputs before doing any work.
         if (typeof content === 'string' && Buffer.byteLength(content, 'utf8') > MAX_CONTENT_BYTES) {
@@ -84,6 +87,9 @@ router.post('/start', authenticateToken, async (req, res) => {
         }
         if (typeof language === 'string' && !ALLOWED_LANGUAGES.includes(language)) {
             return res.status(400).json({ error: 'unsupported language' });
+        }
+        if (replaceSandboxKey && !SANDBOX_KEY_PATTERN.test(replaceSandboxKey)) {
+            return res.status(400).json({ error: 'invalid sandbox key' });
         }
 
         let payloadFile = file || null;
@@ -176,23 +182,31 @@ router.post('/start', authenticateToken, async (req, res) => {
 </html>`;
         }
 
-        // index.html = the entry page (served at the preview root so relative
-        // css/js links resolve inside the key directory).
+        // Keep a root entry for compatibility and preserve nested paths for
+        // previews whose HTML references sibling assets.
         await fs.writeFile(path.join(sandboxDir, 'index.html'), previewHtml, 'utf8');
         const entryRel = safeRel(resolvedPath.endsWith(`/${resolvedName}`) || resolvedPath === '/'
             ? resolvedPath
             : `${resolvedPath.replace(/\/+$/, '')}/${resolvedName}`);
         if (entryRel && isHtml && entryRel !== 'index.html' && !written.has(entryRel)) {
-            await writeFileSafe(entryRel, previewHtml).catch(() => {});
+            await writeFileSafe(entryRel, previewHtml);
+        }
+
+        if (replaceSandboxKey && replaceSandboxKey !== sandboxKey) {
+            const previousDir = path.join(os.tmpdir(), 'codex-sandboxes', replaceSandboxKey);
+            await fs.rm(previousDir, { recursive: true, force: true });
         }
 
         const basePath = '/api/sandbox/preview';
+        const previewEntry = entryRel && isHtml
+            ? entryRel.split('/').map(encodeURIComponent).join('/')
+            : '';
         res.json({
             // Prefer building the URL client-side from API_BASE_URL — behind
             // Render's proxy req.protocol is http, which produced mixed-content
             // iframe URLs on the https editor.
-            sandboxPath: `${basePath}/${sandboxKey}/`,
-            sandboxUrl: `${process.env.SANDBOX_PUBLIC_URL || `${req.protocol}://${req.get('host')}`}${basePath}/${sandboxKey}/`,
+            sandboxPath: `${basePath}/${sandboxKey}/${previewEntry}`,
+            sandboxUrl: `${process.env.SANDBOX_PUBLIC_URL || `${req.protocol}://${req.get('host')}`}${basePath}/${sandboxKey}/${previewEntry}`,
             sandboxKey,
             source: resolvedPath,
             fileName: resolvedName,
@@ -293,7 +307,13 @@ router.get('/preview/:key/*', async (req, res) => {
         // iframes only load if the framed response opts in via CORP.
         res.setHeader('Cross-Origin-Resource-Policy', 'cross-site');
         if (ext === '.html') {
-            res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+            res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+            res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
+            res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+            res.setHeader(
+                'Content-Security-Policy',
+                "default-src 'none'; script-src 'none'; base-uri 'none'; form-action 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; media-src 'self' data:; sandbox allow-same-origin"
+            );
         }
         res.send(html);
     } catch (error) {

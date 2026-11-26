@@ -648,8 +648,8 @@
   overflow-y: auto;
   font-family: var(--font-roboto-mono), monospace;
   font-size: 12.5px;
-  line-height: 1.9;
-  padding: 12px 0;
+  line-height: 1.65;
+  padding: 4px 0;
 }
 
 .terminalRow {
@@ -687,6 +687,174 @@
 .terminalError { color: #ff8189; }
 .terminalSuccess { color: #12dce5; }
 .terminalWarn { color: #e5b84a; }
+
+.activitySubtitle {
+  color: #7c8f99;
+  font-size: 12px;
+  margin: 5px 0 0;
+}
+
+.activityOverview {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(260px, 0.8fr);
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+.actionPlanCard,
+.currentFocusCard {
+  min-width: 0;
+  border: 1px solid #1b303a;
+  border-radius: 9px;
+  background: linear-gradient(145deg, rgba(13, 27, 35, 0.96), rgba(8, 17, 22, 0.98));
+  padding: 16px;
+}
+
+.currentFocusCard {
+  border-color: rgba(18, 220, 229, 0.24);
+  background: linear-gradient(145deg, rgba(11, 37, 43, 0.72), rgba(8, 17, 22, 0.98));
+}
+
+.activityCardHead,
+.activityStreamHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.activityEyebrow {
+  color: #12dce5;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.activityCardTitle,
+.activityStreamTitle {
+  color: #e8f3f7;
+  font-size: 14px;
+  font-weight: 650;
+  margin: 4px 0 0;
+}
+
+.planCount {
+  flex: 0 0 auto;
+  color: #8fa3ad;
+  font-size: 11px;
+  padding: 4px 8px;
+  border: 1px solid #263a44;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.actionPlanList {
+  display: grid;
+  gap: 0;
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+}
+
+.actionPlanItem {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid rgba(31, 51, 61, 0.72);
+}
+
+.actionPlanNumber {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 25px;
+  height: 25px;
+  border-radius: 7px;
+  background: rgba(18, 220, 229, 0.1);
+  color: #12dce5;
+  font: 600 10px var(--font-roboto-mono), monospace;
+}
+
+.actionPlanText {
+  color: #c6d8df;
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.planEmpty {
+  color: #8fa3ad;
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 14px 0 2px;
+}
+
+.currentFocusText {
+  color: #dcebf1;
+  font-size: 13px;
+  line-height: 1.65;
+  margin: 16px 0;
+  overflow-wrap: anywhere;
+}
+
+.currentFocusTime {
+  color: #728894;
+  font: 10px var(--font-roboto-mono), monospace;
+}
+
+.activityStreamHead {
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.activityStreamTitle {
+  font-size: 13px;
+  margin: 0;
+}
+
+.activityTag {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  flex: 0 0 auto;
+  padding: 3px 7px;
+  border: 1px solid rgba(18, 220, 229, 0.2);
+  border-radius: 999px;
+  background: rgba(18, 220, 229, 0.07);
+  color: #8fe6eb;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.activityRow {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr);
+  gap: 12px;
+  padding: 11px 0;
+  border-bottom: 1px solid rgba(24, 39, 47, 0.78);
+}
+
+.activityEntry {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.activityEntry .terminalMessage {
+  line-height: 1.6;
+}
+
+.activityDetails {
+  color: #8299a5;
+  font: 10px var(--font-roboto-mono), monospace;
+  overflow-wrap: anywhere;
+}
 
 .terminalFooter {
   border-top: 1px solid #16242d;
@@ -1250,6 +1418,7 @@
   .diffLayout { grid-template-columns: minmax(0, 1fr); }
   .diffPane { border-left: 0; padding-left: 0; border-top: 1px solid #16242d; padding-top: 16px; }
   .validationGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .activityOverview { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 760px) {

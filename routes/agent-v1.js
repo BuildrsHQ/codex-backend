@@ -181,9 +181,10 @@ function spawnAgentWorker(executionId, taskId, workspaceId, projectId, specIds, 
             $push: {
               terminalLog: {
                 $each: [{
-                  timestamp: new Date(),
+                  timestamp: msg.payload.timestamp ? new Date(msg.payload.timestamp) : new Date(),
                   type: msg.payload.phase || 'progress',
                   message: msg.payload.message || msg.payload.status || 'Agent progress',
+                  ...(msg.payload.metadata ? { metadata: msg.payload.metadata } : {}),
                 }],
                 $slice: -MAX_AGENT_LOG,
               },
