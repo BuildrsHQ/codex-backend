@@ -293,7 +293,10 @@ router.get('/preview/:key/*', async (req, res) => {
         // iframes only load if the framed response opts in via CORP.
         res.setHeader('Cross-Origin-Resource-Policy', 'cross-site');
         if (ext === '.html') {
-            res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+            res.setHeader(
+                'Content-Security-Policy',
+                "default-src 'none'; script-src 'none'; base-uri 'none'; form-action 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; media-src 'self' data:; sandbox allow-same-origin"
+            );
         }
         res.send(html);
     } catch (error) {
