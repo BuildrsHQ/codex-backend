@@ -24,6 +24,7 @@ import useToastStore from '../store/toastStore';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import DeploymentLogsModal from '../components/DeploymentLogsModal';
 import DeployAdvancedSettings, { DEPLOY_ADVANCED_DEFAULTS, deployAdvancedPayload } from '../components/DeployAdvancedSettings';
+import { getLanguageGlyph } from '../components/FileLanguageIcon';
 import useDeploymentRealtime from '../lib/useDeploymentRealtime';
 import { useCurrentCompany } from '../hooks/useCurrentCompany';
 import { normalizeTier, tierDisplayLabel, tierDisplayDetail } from '../lib/tier';
@@ -287,82 +288,6 @@ function LANG_COLORS() {
     elixir: '#4b275f', csharp: '#68217a', dart: '#0175c2', swift: '#f05138',
     powershell: '#012456', kotlin: '#7f52ff', scala: '#dc322f', haskell: '#5e5086',
   };
-}
-
-function getLanguageGlyph(name) {
-  const lang = detectLanguage(name);
-  const color = LANG_COLORS()[lang] || '#748194';
-  const iconProps = {
-    stroke: '#0b1020',
-    strokeWidth: 1.6,
-    strokeLinecap: 'round',
-    strokeLinejoin: 'round',
-    fill: 'none'
-  };
-
-  return (
-    <svg className="ed-file-glyph" viewBox="0 0 24 24" aria-hidden="true" role="img">
-      <rect x="2" y="2" width="20" height="20" rx="5" fill={color} />
-      {lang === 'javascript' || lang === 'typescript' ? (
-        <>
-          <path d="M8.4 7.8L5.7 12l2.7 4.2M15.6 7.8L18.3 12l-2.7 4.2M13.2 6.2l-2.4 11.6" {...iconProps} />
-        </>
-      ) : lang === 'python' ? (
-        <>
-          <path d="M9.3 7.2h5.4a2 2 0 0 1 2 2v4.6a2 2 0 0 1-2 2H9.3a2 2 0 0 1-2-2V9.2a2 2 0 0 1 2-2Z" {...iconProps} />
-          <path d="M9.3 7.2V5.6M14.7 16.8v1.6M9.3 12h5.4" {...iconProps} />
-        </>
-      ) : lang === 'html' ? (
-        <>
-          <path d="M7.8 7.6 5.5 12l2.3 4.4M16.2 7.6 18.5 12l-2.3 4.4M13.4 6.5l-2.8 11" {...iconProps} />
-        </>
-      ) : lang === 'css' ? (
-        <>
-          <path d="M8 7.8h8l-1.1 8.7-3.9 1.9-3.8-1.9L8 7.8Z" {...iconProps} />
-          <path d="M9.2 10.5h5.6M9.2 13h3.8" {...iconProps} />
-        </>
-      ) : lang === 'json' ? (
-        <>
-          <path d="M9.2 7.4c-2 0-3.5 1.5-3.5 3.4s1.5 3.4 3.5 3.4M14.8 7.4c2 0 3.5 1.5 3.5 3.4s-1.5 3.4-3.5 3.4" {...iconProps} />
-          <path d="M10.4 8.3h3.2M10.4 15.7h3.2" {...iconProps} />
-        </>
-      ) : lang === 'markdown' ? (
-        <>
-          <path d="M6.5 15.5V8.5h2.2l2.1 2.7 2.2-2.7h2.2v7M8.8 12.6h2.5" {...iconProps} />
-        </>
-      ) : lang === 'shell' ? (
-        <>
-          <path d="M6.5 8.5 9 12l-2.5 3.5M12.5 15.5h5.1" {...iconProps} />
-        </>
-      ) : lang === 'java' ? (
-        <>
-          <path d="M7 7.5h10a2 2 0 0 1 2 2v5.4a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V9.5a2 2 0 0 1 2-2Z" {...iconProps} />
-          <path d="M9 7.5V6.1M15 7.5V6.1M9 16.9v1.4M15 16.9v1.4" {...iconProps} />
-        </>
-      ) : lang === 'go' ? (
-        <>
-          <path d="M8.5 8.5h7a2 2 0 0 1 2 2v2.5a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-2.5a2 2 0 0 1 2-2Z" {...iconProps} />
-          <path d="M9.3 12h5.4" {...iconProps} />
-          <path d="M12 8.5v7" {...iconProps} />
-        </>
-      ) : lang === 'rust' ? (
-        <>
-          <path d="M9.2 7.5h5.4a2 2 0 0 1 2 2v2.1a2 2 0 0 1-2 2H9.2a2 2 0 0 1-2-2V9.5a2 2 0 0 1 2-2Z" {...iconProps} />
-          <path d="M12 7.5V5.8M12 16.8v1.7M8.5 12h7" {...iconProps} />
-        </>
-      ) : lang === 'yaml' || lang === 'sql' ? (
-        <>
-          <path d="M7.3 8.5h9.4M7.3 12h9.4M7.3 15.5h6.5" {...iconProps} />
-          <path d="M7.2 7.2h.01" stroke="transparent" />
-        </>
-      ) : (
-        <>
-          <path d="M8 7.5h8v9H8z" {...iconProps} />
-          <path d="M10 10.5h4M10 13.5h4" {...iconProps} />
-        </>
-      )}
-    </svg>
-  );
 }
 
 // Two file shapes exist: GitHub tree entries store the FULL path (including
@@ -5051,15 +4976,9 @@ export default function Editor() {
                         {languages.length === 0 ? (
                           <p className="text-xs" style={{ color: '#748194', padding: '0.2rem 0.55rem' }}>No language catalog yet</p>
                         ) : (
-                          languages.map((l) => {
-                            const glyphColor = LANG_COLORS()[l.name] || '#9aaeba';
-                            const glyphText = (l.name || '').slice(0, 2).toUpperCase() || 'FILE';
-                            return (
+                          languages.map((l) => (
                               <div key={l.name} className="ed-ext-item" style={{ padding: '0.4rem 0.55rem' }}>
-                                <svg className="ed-file-glyph ed-file-glyph-sm" viewBox="0 0 24 24" aria-hidden="true">
-                                  <rect x="2" y="2" width="20" height="20" rx="5" fill={glyphColor} />
-                                  <text x="12" y="15.5" textAnchor="middle" fontSize="7" fontWeight="700" fill="#0b1020" fontFamily="ui-sans-serif, system-ui, sans-serif">{glyphText}</text>
-                                </svg>
+                                {getLanguageGlyph(l.name, 'sm')}
                                 <div>
                                   <div className="ed-ext-name" style={{ fontSize: '0.74rem' }}>{l.name}</div>
                                 </div>
@@ -5067,8 +4986,7 @@ export default function Editor() {
                                   {l.allowed === false ? 'locked' : 'active'}
                                 </span>
                               </div>
-                            );
-                          })
+                            ))
                         )}
                       </div>
                     </>
