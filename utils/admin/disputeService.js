@@ -58,7 +58,14 @@ async function ensureDisputeNumber(ticket) {
     if (ticket.disputeNumber) return ticket.disputeNumber;
     const number = await nextReference('dispute', 'DSP', { start: 1, pad: 4 });
     const updated = await SupportTicket.findOneAndUpdate(
-        { _id: ticket._id, disputeNumber: { $exists: false } },
+        {
+            _id: ticket._id,
+            $or: [
+                { disputeNumber: { $exists: false } },
+                { disputeNumber: null },
+                { disputeNumber: '' },
+            ],
+        },
         { $set: { disputeNumber: number } },
         { new: true }
     ).select('disputeNumber').lean();
@@ -166,7 +173,8 @@ async function listCases(query = {}) {
             { $sort: tab === 'resolved' ? { updatedAt: -1 } : { _rank: 1, createdAt: 1 } },
             { $skip: skip },
             { $limit: limit },
-            { $project: { messages: { $slice: ['$messages', -1] }, attachments: 0, activity: 0 } },
+            { $set: { messages: { $slice: [{ $ifNull: ['$messages', []] }, -1] } } },
+            { $project: { attachments: 0, activity: 0, _rank: 0 } },
         ]),
     ]);
     const tabCounts = { open: 0, in_review: 0, resolved: 0 };

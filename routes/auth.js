@@ -50,33 +50,51 @@ const upload = multer({
     }
 });
 
-// Rate limiting
-const authLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 5, // 5 requests per window
-    store: require('../utils/redis').getRateLimitStore('auth'),
-    passOnStoreError: true,
-    message: { success: false, message: 'Too many attempts, please try again later.' }
+const skipInTest = () => process.env.NODE_ENV === 'test';
+
+function createAuthLimiter(bucket, { max, skipSuccessfulRequests = false, message = 'Too many attempts, please try again later.' }) {
+    return rateLimit({
+        windowMs: 15 * 60 * 1000,
+        max,
+        standardHeaders: true,
+        legacyHeaders: true,
+        skipSuccessfulRequests,
+        skip: skipInTest,
+        store: require('../utils/redis').getRateLimitStore(bucket),
+        passOnStoreError: true,
+        message: { success: false, message },
+    });
+}
+
+// Separate buckets prevent normal sign-ups/sign-ins/password changes from
+// exhausting a shared 5-attempt pool, and skipSuccessfulRequests stops valid
+// logins or unverified prompts from counting toward the lockout threshold.
+const signupLimiter = createAuthLimiter('auth-signup', {
+    max: 15,
+    message: 'Too many sign-up attempts, please try again in a few minutes.',
+});
+const signinLimiter = createAuthLimiter('auth-signin', {
+    max: 25,
+    skipSuccessfulRequests: true,
+    message: 'Too many failed sign-in attempts, please try again in a few minutes.',
+});
+const changePasswordLimiter = createAuthLimiter('auth-password', {
+    max: 10,
+    skipSuccessfulRequests: true,
 });
 
 // Second sign-in step (2FA code / resend). Separate bucket so a couple of
 // password typos don't lock a user out mid-verification; each challenge is
 // additionally capped at 5 code attempts (utils/twoFactor.js).
-const twoFactorLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000,
-    max: 10,
-    store: require('../utils/redis').getRateLimitStore('auth-2fa'),
-    passOnStoreError: true,
-    message: { success: false, message: 'Too many attempts, please try again later.' }
+const twoFactorLimiter = createAuthLimiter('auth-2fa', {
+    max: 15,
+    skipSuccessfulRequests: true,
 });
 
 // Stricter rate limit for OAuth initiation (prevent redirect loops/abuse)
-const oauthLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 20, // 20 OAuth initiations per window
-    store: require('../utils/redis').getRateLimitStore('oauth'),
-    passOnStoreError: true,
-    message: { success: false, message: 'Too many OAuth attempts. Please try again later.' }
+const oauthLimiter = createAuthLimiter('oauth', {
+    max: 20,
+    message: 'Too many OAuth attempts. Please try again later.',
 });
 
 // Generate JWT token. tokenVersion lets logout-all / password changes / bans
@@ -130,7 +148,7 @@ const generateToken = (userId, tokenVersion = 0) => {
  *         description: Invalid input or email already exists
  */
 // Sign Up
-router.post('/signup', authLimiter, async (req, res) => {
+router.post('/signup', signupLimiter, async (req, res) => {
     try {
         const { fullName, email, password } = req.body;
 
@@ -300,7 +318,7 @@ async function completeSignin(req, res, user, method) {
 }
 
 // Sign In
-router.post('/signin', authLimiter, async (req, res) => {
+router.post('/signin', signinLimiter, async (req, res) => {
     try {
         const { email, password } = req.body;
 
@@ -785,7 +803,7 @@ router.put('/update-profile', authenticateToken, async (req, res) => {
  *         description: Current password incorrect
  */
 // Change password
-router.post('/change-password', authLimiter, authenticateToken, async (req, res) => {
+router.post('/change-password', changePasswordLimiter, authenticateToken, async (req, res) => {
     try {
         const user = await User.findById(req.userId);
 

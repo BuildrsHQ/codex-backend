@@ -338,11 +338,20 @@ export async function apiFetch(path, options = {}) {
       });
 
       if (res.status === 429) {
-        const parsed = parseInt(res.headers.get('Retry-After') || '5', 10);
-        const retryAfter = Number.isFinite(parsed) ? Math.min(Math.max(parsed, 1), 30) : 5;
-        const error = new Error(`Rate limited. Retry after ${retryAfter}s`);
+        const data = await res.json().catch(() => ({}));
+        const retryHeader = res.headers.get('Retry-After') || res.headers.get('RateLimit-Reset');
+        const parsed = retryHeader ? parseInt(retryHeader, 10) : NaN;
+        const retryAfter = Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+        const retryLabel = retryAfter
+          ? (retryAfter >= 60 ? `${Math.ceil(retryAfter / 60)} minute(s)` : `${retryAfter}s`)
+          : null;
+        const fallbackMsg = retryLabel
+          ? `Too many attempts. Please try again in ${retryLabel}.`
+          : 'Too many attempts. Please try again shortly.';
+        const error = new Error(data.message || data.error || fallbackMsg);
         error.status = 429;
-        error.retryAfter = retryAfter;
+        error.retryAfter = retryAfter || 5;
+        error.data = data;
         throw error;
       }
 
@@ -392,7 +401,7 @@ export async function apiFetch(path, options = {}) {
       }
       if (attempt < MAX_RETRIES && method === 'GET') {
         const delayMs = err.status === 429
-          ? (err.retryAfter || 5) * 1000
+          ? Math.min(err.retryAfter || 5, 30) * 1000
           : 1000 * (attempt + 1);
         await new Promise((resolve) => setTimeout(resolve, delayMs));
         continue;

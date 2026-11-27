@@ -325,7 +325,8 @@ const appCors = cors({
             callback(new Error('Not allowed by CORS'));
         }
     },
-    credentials: true
+    credentials: true,
+    exposedHeaders: ['Retry-After', 'RateLimit', 'RateLimit-Limit', 'RateLimit-Remaining', 'RateLimit-Reset', 'X-Request-Id'],
 });
 // The helper's sync route authenticates with a bearer token only, so it is
 // safe to answer extension (and any-origin) preflights without credentials.
