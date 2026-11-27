@@ -1,13 +1,18 @@
 /**
  * Git Service - Version Control Integration
- * Provides Git operations for workspace repositories
+ * Provides Git operations for workspace repositories.
+ * Uses native `simple-git` when a host `git` binary is available, and falls
+ * back transparently to pure-JavaScript `isomorphic-git` when `git` is missing
+ * (`ENOENT`) in minimal container runtimes.
  */
 
+const { execFileSync } = require('child_process');
 const simpleGitModule = require('simple-git');
 const simpleGit = typeof simpleGitModule === 'function' ? simpleGitModule : (simpleGitModule.simpleGit || simpleGitModule.default || simpleGitModule);
 const path = require('path');
 const fs = require('fs').promises;
 const os = require('os');
+const isoGitAdapter = require('./isoGitAdapter');
 const { assertValidWorkspaceId, assertValidRepoUrl } = require('./sanitize');
 
 const BRANCH_RE = /^[A-Za-z0-9._\/-]{1,128}$/;
@@ -16,6 +21,41 @@ const BRANCH_RE = /^[A-Za-z0-9._\/-]{1,128}$/;
 // place these paths are built.
 const GIT_STORAGE_ROOT = path.join(os.tmpdir(), 'codex-git');
 const WORKTREE_STORAGE_ROOT = path.join(os.tmpdir(), 'codex-git-worktrees');
+
+let cachedGitBinary;
+
+function isGitMissingError(error) {
+  if (!error) return false;
+  if (error.code === 'ENOENT') return true;
+  return /\bENOENT\b|spawn\s+git\s+ENOENT/i.test(String(error.message || ''));
+}
+
+function resolveNativeGitBinary() {
+  if (process.env.CODEX_FORCE_ISO_GIT === '1') return null;
+  if (cachedGitBinary !== undefined) return cachedGitBinary;
+
+  const candidates = [
+    process.env.GIT_BIN,
+    'git',
+    '/usr/bin/git',
+    '/usr/local/bin/git',
+    '/opt/homebrew/bin/git',
+  ].filter(Boolean);
+
+  for (const candidate of candidates) {
+    try {
+      execFileSync(candidate, ['--version'], { stdio: 'ignore' });
+      cachedGitBinary = candidate;
+      return cachedGitBinary;
+    } catch {
+      // Probe next binary location
+    }
+  }
+
+  cachedGitBinary = null;
+  return null;
+}
+
 function assertSafeBranch(v, name='branch') { if (typeof v !== 'string' || !BRANCH_RE.test(v) || v.startsWith('-') || v.includes('..') || v.includes('@{') || v.includes(':')) throw new Error(`Invalid ${name}`); }
 function assertSafeCommit(v) { if (typeof v !== 'string' || !/^[0-9a-f]{4,40}$/i.test(v)) throw new Error('Invalid commit'); }
 function assertSafeRemote(v) { if (typeof v !== 'string' || !/^\w[\w.-]{0,63}$/.test(v)) throw new Error('Invalid remote'); }
@@ -66,6 +106,15 @@ class GitService {
     );
   }
 
+  resolveWorkspaceDir(workspaceId, projectId = null, executionId = null) {
+    const repositoryKey = this.repositoryKey(workspaceId, projectId, executionId);
+    const cachedPath = this.workspacePaths.get(repositoryKey);
+    if (cachedPath) return cachedPath;
+    return executionId
+      ? this.agentWorktreePath(workspaceId, projectId, executionId)
+      : this.repositoryPath(workspaceId, projectId);
+  }
+
   async withRepositoryLock(workspaceId, projectId, operation) {
     const key = this.repositoryKey(workspaceId, projectId);
     const previous = this.repositoryLocks.get(key) || Promise.resolve();
@@ -92,24 +141,52 @@ class GitService {
     }
 
     const repositoryKey = this.repositoryKey(workspaceId, projectId, executionId);
-    if (this.repositories.has(repositoryKey)) {
-      return this.repositories.get(repositoryKey);
+    const nativeBinary = resolveNativeGitBinary();
+    const cached = this.repositories.get(repositoryKey);
+    if (cached) {
+      if (cached.isIsoGit || nativeBinary) {
+        return cached;
+      }
+      // Host binary became unavailable or CODEX_FORCE_ISO_GIT was toggled.
+      const dir = this.resolveWorkspaceDir(workspaceId, projectId, executionId);
+      const isoHandle = isoGitAdapter.createRepoHandle(dir);
+      this.repositories.set(repositoryKey, isoHandle);
+      return isoHandle;
     }
 
-    const workspacePath = executionId
-      ? this.agentWorktreePath(workspaceId, projectId, executionId)
-      : this.repositoryPath(workspaceId, projectId);
+    const workspacePath = this.resolveWorkspaceDir(workspaceId, projectId, executionId);
     if (executionId) {
       await fs.access(workspacePath);
     } else {
       await fs.mkdir(workspacePath, { recursive: true });
     }
 
-    const git = simpleGit(workspacePath);
+    const git = nativeBinary
+      ? simpleGit(workspacePath, { binary: nativeBinary })
+      : isoGitAdapter.createRepoHandle(workspacePath);
     this.repositories.set(repositoryKey, git);
     this.workspacePaths.set(repositoryKey, workspacePath);
 
     return git;
+  }
+
+  async runGitOperation(workspaceId, projectId, executionId, nativeOp, isoOp) {
+    const git = await this.getGit(workspaceId, projectId, executionId);
+    if (!git || git.isIsoGit) {
+      const dir = git?.dir || this.resolveWorkspaceDir(workspaceId, projectId, executionId);
+      return isoOp(dir);
+    }
+    try {
+      return await nativeOp(git);
+    } catch (error) {
+      if (!isGitMissingError(error)) throw error;
+      cachedGitBinary = null;
+      const key = this.repositoryKey(workspaceId, projectId, executionId);
+      const dir = this.resolveWorkspaceDir(workspaceId, projectId, executionId);
+      this.repositories.set(key, isoGitAdapter.createRepoHandle(dir));
+      this.workspacePaths.set(key, dir);
+      return isoOp(dir);
+    }
   }
 
   /**
@@ -117,12 +194,17 @@ class GitService {
    */
   async init(workspaceId, options = {}, projectId = null) {
     try {
-      const git = await this.getGit(workspaceId, projectId);
-      await git.init();
-
-      // Set default config
-      await git.addConfig('user.name', options.userName || 'CODEX User');
-      await git.addConfig('user.email', options.userEmail || 'user@codex.dev');
+      await this.runGitOperation(
+        workspaceId,
+        projectId,
+        null,
+        async (git) => {
+          await git.init();
+          await git.addConfig('user.name', options.userName || 'CODEX User');
+          await git.addConfig('user.email', options.userEmail || 'user@codex.dev');
+        },
+        (dir) => isoGitAdapter.init(dir, options)
+      );
 
       return { success: true, message: 'Repository initialized' };
     } catch (error) {
@@ -201,11 +283,18 @@ class GitService {
    */
   async status(workspaceId, projectId = null) {
     try {
-      const git = await this.getGit(workspaceId, projectId);
-      let status = await git.status();
+      const readStatus = () => this.runGitOperation(
+        workspaceId,
+        projectId,
+        null,
+        (git) => git.status(),
+        (dir) => isoGitAdapter.getRepoStatus(dir)
+      );
+
+      let status = await readStatus();
       if (status.isClean() && ['main', 'master'].includes(status.current)) {
         await this.hydrateFromVFS(workspaceId, projectId);
-        status = await git.status();
+        status = await readStatus();
       }
 
       return {
@@ -232,12 +321,19 @@ class GitService {
    */
   async diff(workspaceId, file = null, projectId = null) {
     try {
-      const git = await this.getGit(workspaceId, projectId);
       if (file) assertSafePath(file);
-      const fileArgs = file ? ['--', file] : [];
-      const stagedDiff = await git.diff(['--cached', ...fileArgs]);
-      const unstagedDiff = await git.diff(fileArgs);
-      const diffText = [stagedDiff, unstagedDiff].filter(Boolean).join('\n');
+      const diffText = await this.runGitOperation(
+        workspaceId,
+        projectId,
+        null,
+        async (git) => {
+          const fileArgs = file ? ['--', file] : [];
+          const stagedDiff = await git.diff(['--cached', ...fileArgs]);
+          const unstagedDiff = await git.diff(fileArgs);
+          return [stagedDiff, unstagedDiff].filter(Boolean).join('\n');
+        },
+        (dir) => isoGitAdapter.diffWorkingTree(dir, file)
+      );
 
       const parsed = this.parseDiff(diffText);
 
@@ -306,12 +402,25 @@ class GitService {
    */
   async add(workspaceId, files, projectId = null) {
     try {
-      const git = await this.getGit(workspaceId, projectId);
-      const current = await git.status();
+      const fileArgs = toFileArray(files);
+      const current = await this.runGitOperation(
+        workspaceId,
+        projectId,
+        null,
+        (git) => git.status(),
+        (dir) => isoGitAdapter.getRepoStatus(dir)
+      );
       if (current.isClean() && ['main', 'master'].includes(current.current)) {
         await this.hydrateFromVFS(workspaceId, projectId);
       }
-      await git.add(toFileArray(files));
+
+      await this.runGitOperation(
+        workspaceId,
+        projectId,
+        null,
+        (git) => git.add(fileArgs),
+        (dir) => isoGitAdapter.add(dir, fileArgs)
+      );
 
       return { success: true, message: 'Files staged' };
     } catch (error) {
@@ -325,17 +434,24 @@ class GitService {
    */
   async reset(workspaceId, files, projectId = null) {
     try {
-      const git = await this.getGit(workspaceId, projectId);
       const arr = Array.isArray(files) ? files : [files];
       for (const f of arr) assertSafePath(f);
-      const hasHead = await git.raw(['rev-parse', '--verify', 'HEAD'])
-        .then(() => true)
-        .catch((error) => {
-          if (/Needed a single revision|unknown revision|ambiguous argument/i.test(error.message || '')) return false;
-          throw error;
-        });
-      if (hasHead) await git.reset(['HEAD', '--', ...arr]);
-      else await git.raw(['rm', '--cached', '--ignore-unmatch', '--', ...arr]);
+      await this.runGitOperation(
+        workspaceId,
+        projectId,
+        null,
+        async (git) => {
+          const hasHead = await git.raw(['rev-parse', '--verify', 'HEAD'])
+            .then(() => true)
+            .catch((error) => {
+              if (/Needed a single revision|unknown revision|ambiguous argument/i.test(error.message || '')) return false;
+              throw error;
+            });
+          if (hasHead) await git.reset(['HEAD', '--', ...arr]);
+          else await git.raw(['rm', '--cached', '--ignore-unmatch', '--', ...arr]);
+        },
+        (dir) => isoGitAdapter.reset(dir, arr)
+      );
 
       return { success: true, message: 'Files unstaged' };
     } catch (error) {
@@ -350,19 +466,35 @@ class GitService {
   async commit(workspaceId, message, projectId = null) {
     try {
       assertSafeMessage(message);
-      const git = await this.getGit(workspaceId, projectId);
-      const status = await git.status();
-      if (!(status.staged || []).length) {
+      const outcome = await this.runGitOperation(
+        workspaceId,
+        projectId,
+        null,
+        async (git) => {
+          const status = await git.status();
+          if (!(status.staged || []).length) {
+            return { skipped: true };
+          }
+          const result = await git.commit(message);
+          return {
+            skipped: false,
+            commit: result.commit,
+            summary: result.summary,
+            branch: result.branch,
+          };
+        },
+        (dir) => isoGitAdapter.commit(dir, message)
+      );
+
+      if (outcome.skipped) {
         return { success: false, error: 'No staged changes to commit' };
       }
 
-      const result = await git.commit(message);
-
       return {
         success: true,
-        commit: result.commit,
-        summary: result.summary,
-        branch: result.branch
+        commit: outcome.commit,
+        summary: outcome.summary,
+        branch: outcome.branch
       };
     } catch (error) {
       console.error('Git commit error:', error);
@@ -375,16 +507,22 @@ class GitService {
    */
   async log(workspaceId, options = {}) {
     try {
-      const git = await this.getGit(workspaceId, options.projectId || null);
       if (options.file) assertSafePath(options.file);
-      const log = await git.log({
-        maxCount: clampLimit(options.limit),
-        file: options.file
-      });
+      const maxCount = clampLimit(options.limit);
+      const entries = await this.runGitOperation(
+        workspaceId,
+        options.projectId || null,
+        null,
+        async (git) => {
+          const log = await git.log({ maxCount, file: options.file });
+          return log.all;
+        },
+        (dir) => isoGitAdapter.log(dir, { maxCount, file: options.file })
+      );
 
       return {
         success: true,
-        commits: log.all.map(commit => ({
+        commits: entries.map(commit => ({
           hash: commit.hash,
           date: commit.date,
           message: commit.message,
@@ -403,8 +541,13 @@ class GitService {
    */
   async branches(workspaceId, projectId = null) {
     try {
-      const git = await this.getGit(workspaceId, projectId);
-      const branches = await git.branchLocal();
+      const branches = await this.runGitOperation(
+        workspaceId,
+        projectId,
+        null,
+        (git) => git.branchLocal(),
+        (dir) => isoGitAdapter.branches(dir)
+      );
 
       return {
         success: true,
@@ -424,8 +567,13 @@ class GitService {
   async createBranch(workspaceId, branchName, projectId = null) {
     try {
       assertSafeBranch(branchName, 'branchName');
-      const git = await this.getGit(workspaceId, projectId);
-      await git.checkoutLocalBranch(branchName);
+      await this.runGitOperation(
+        workspaceId,
+        projectId,
+        null,
+        (git) => git.checkoutLocalBranch(branchName),
+        (dir) => isoGitAdapter.createBranch(dir, branchName)
+      );
 
       return { success: true, branch: branchName };
     } catch (error) {
@@ -437,7 +585,7 @@ class GitService {
   async createAgentWorktree(workspaceId, branchName, baseBranch, projectId, executionId) {
     try {
       assertValidWorkspaceId(workspaceId);
-      this.repositoryKey(workspaceId, projectId, executionId);
+      const worktreeKey = this.repositoryKey(workspaceId, projectId, executionId);
       assertSafeBranch(branchName, 'branchName');
       assertSafeBranch(baseBranch, 'baseBranch');
       const worktreePath = this.agentWorktreePath(workspaceId, projectId, executionId);
@@ -451,21 +599,44 @@ class GitService {
           projectId
         );
         if (!initialized.success) throw new Error(initialized.error || 'Could not initialize base branch');
-        const git = await this.getGit(workspaceId, projectId);
-        const branches = await git.branchLocal();
-        if (branches.all.includes(branchName)) throw new Error(`Branch ${branchName} already exists`);
-        try {
-          await fs.lstat(worktreePath);
-          const worktrees = await git.raw(['worktree', 'list', '--porcelain']);
-          if (worktrees.split('\n').some((line) => line === `worktree ${worktreePath}`)) {
-            throw new Error(`Agent worktree is already registered: ${worktreePath}`);
+
+        const branchInfo = await this.branches(workspaceId, projectId);
+        if (!branchInfo.success) throw new Error(branchInfo.error || 'Could not list branches');
+        if (branchInfo.branches.includes(branchName)) throw new Error(`Branch ${branchName} already exists`);
+
+        await this.runGitOperation(
+          workspaceId,
+          projectId,
+          null,
+          async (git) => {
+            try {
+              await fs.lstat(worktreePath);
+              const worktrees = await git.raw(['worktree', 'list', '--porcelain']);
+              if (worktrees.split('\n').some((line) => line === `worktree ${worktreePath}`)) {
+                throw new Error(`Agent worktree is already registered: ${worktreePath}`);
+              }
+              await fs.rm(worktreePath, { recursive: true, force: true });
+            } catch (error) {
+              if (error.code !== 'ENOENT') throw error;
+            }
+            await fs.mkdir(path.dirname(worktreePath), { recursive: true });
+            await git.raw(['worktree', 'add', '-b', branchName, worktreePath, baseBranch]);
+          },
+          async (repoDir) => {
+            if (await isoGitAdapter.worktreeMatchesBranch(worktreePath, branchName)) {
+              throw new Error(`Agent worktree is already registered: ${worktreePath}`);
+            }
+            await isoGitAdapter.setupIsolatedWorktree(
+              repoDir,
+              worktreePath,
+              branchName,
+              baseBranch,
+              { createBranchFromBase: true }
+            );
+            this.repositories.set(worktreeKey, isoGitAdapter.createRepoHandle(worktreePath));
+            this.workspacePaths.set(worktreeKey, worktreePath);
           }
-          await fs.rm(worktreePath, { recursive: true, force: true });
-        } catch (error) {
-          if (error.code !== 'ENOENT') throw error;
-        }
-        await fs.mkdir(path.dirname(worktreePath), { recursive: true });
-        await git.raw(['worktree', 'add', '-b', branchName, worktreePath, baseBranch]);
+        );
         return { success: true, branch: branchName, worktreePath };
       });
     } catch (error) {
@@ -508,18 +679,24 @@ class GitService {
         if (!initializedRepo.success) {
           throw new Error(initializedRepo.error || 'Could not initialize project Git repository');
         }
-        const git = await this.getGit(workspaceId, projectId);
 
         // The cached handle for this execution may point at a deleted path.
         this.repositories.delete(worktreeKey);
         this.workspacePaths.delete(worktreeKey);
 
-        // Drop registrations for worktrees whose directories vanished.
-        await git.raw(['worktree', 'prune']).catch(() => {});
+        const branchInfo = await this.runGitOperation(
+          workspaceId,
+          projectId,
+          null,
+          async (git) => {
+            await git.raw(['worktree', 'prune']).catch(() => {});
+            return git.branchLocal();
+          },
+          (repoDir) => isoGitAdapter.branches(repoDir)
+        );
 
-        const branchList = await git.branchLocal();
         let branchCreated = false;
-        if (!branchList.all.includes(branchName)) {
+        if (!branchInfo.all.includes(branchName)) {
           const initialized = await this.ensureBaseCommit(
             workspaceId,
             baseBranch || 'main',
@@ -532,38 +709,64 @@ class GitService {
           branchCreated = true;
         }
 
-        const worktrees = await git.raw(['worktree', 'list', '--porcelain']);
-        const registered = worktrees.split('\n').some((line) => line === `worktree ${worktreePath}`);
+        return await this.runGitOperation(
+          workspaceId,
+          projectId,
+          null,
+          async (git) => {
+            const binary = resolveNativeGitBinary();
+            const worktrees = await git.raw(['worktree', 'list', '--porcelain']);
+            const registered = worktrees.split('\n').some((line) => line === `worktree ${worktreePath}`);
 
-        if (registered && !branchCreated) {
-          try {
-            const existing = simpleGit(worktreePath);
-            const status = await existing.status();
-            if (status.current === branchName) {
-              this.repositories.set(worktreeKey, existing);
+            if (registered && !branchCreated) {
+              try {
+                const existing = simpleGit(worktreePath, binary ? { binary } : undefined);
+                const status = await existing.status();
+                if (status.current === branchName) {
+                  this.repositories.set(worktreeKey, existing);
+                  this.workspacePaths.set(worktreeKey, worktreePath);
+                  return { success: true, branch: branchName, worktreePath, recreated: false, branchCreated };
+                }
+              } catch (error) {
+                // Stale or unusable registration: fall through and recreate it.
+              }
+            }
+
+            if (registered) {
+              await git.raw(['worktree', 'remove', '--force', worktreePath]).catch(() => {});
+            }
+            await fs.rm(worktreePath, { recursive: true, force: true });
+            await fs.mkdir(path.dirname(worktreePath), { recursive: true });
+            if (branchCreated) {
+              await git.raw(['worktree', 'add', '-b', branchName, worktreePath, baseBranch || 'main']);
+            } else {
+              await git.raw(['worktree', 'add', worktreePath, branchName]);
+            }
+
+            const recreated = simpleGit(worktreePath, binary ? { binary } : undefined);
+            this.repositories.set(worktreeKey, recreated);
+            this.workspacePaths.set(worktreeKey, worktreePath);
+            return { success: true, branch: branchName, worktreePath, recreated: true, branchCreated };
+          },
+          async (repoDir) => {
+            if (!branchCreated && (await isoGitAdapter.worktreeMatchesBranch(worktreePath, branchName))) {
+              this.repositories.set(worktreeKey, isoGitAdapter.createRepoHandle(worktreePath));
               this.workspacePaths.set(worktreeKey, worktreePath);
               return { success: true, branch: branchName, worktreePath, recreated: false, branchCreated };
             }
-          } catch (error) {
-            // Stale or unusable registration: fall through and recreate it.
+
+            await isoGitAdapter.setupIsolatedWorktree(
+              repoDir,
+              worktreePath,
+              branchName,
+              baseBranch || 'main',
+              { createBranchFromBase: branchCreated }
+            );
+            this.repositories.set(worktreeKey, isoGitAdapter.createRepoHandle(worktreePath));
+            this.workspacePaths.set(worktreeKey, worktreePath);
+            return { success: true, branch: branchName, worktreePath, recreated: true, branchCreated };
           }
-        }
-
-        if (registered) {
-          await git.raw(['worktree', 'remove', '--force', worktreePath]).catch(() => {});
-        }
-        await fs.rm(worktreePath, { recursive: true, force: true });
-        await fs.mkdir(path.dirname(worktreePath), { recursive: true });
-        if (branchCreated) {
-          await git.raw(['worktree', 'add', '-b', branchName, worktreePath, baseBranch || 'main']);
-        } else {
-          await git.raw(['worktree', 'add', worktreePath, branchName]);
-        }
-
-        const recreated = simpleGit(worktreePath);
-        this.repositories.set(worktreeKey, recreated);
-        this.workspacePaths.set(worktreeKey, worktreePath);
-        return { success: true, branch: branchName, worktreePath, recreated: true, branchCreated };
+        );
       });
     } catch (error) {
       console.error('Git ensure agent worktree error:', error);
@@ -574,19 +777,40 @@ class GitService {
   async removeAgentWorktree(workspaceId, projectId, executionId, { branchName = null, deleteBranch = false } = {}) {
     try {
       assertValidWorkspaceId(workspaceId);
-      this.repositoryKey(workspaceId, projectId, executionId);
+      const worktreeKey = this.repositoryKey(workspaceId, projectId, executionId);
       const worktreePath = this.agentWorktreePath(workspaceId, projectId, executionId);
       return await this.withRepositoryLock(workspaceId, projectId, async () => {
-        const git = await this.getGit(workspaceId, projectId);
-        const worktrees = await git.raw(['worktree', 'list', '--porcelain']);
-        const registered = worktrees.split('\n').some((line) => line === `worktree ${worktreePath}`);
-        if (registered) await git.raw(['worktree', 'remove', '--force', worktreePath]);
-        if (deleteBranch && branchName) {
-          assertSafeBranch(branchName, 'branchName');
-          const branches = await git.branchLocal();
-          if (branches.all.includes(branchName)) await git.deleteLocalBranch(branchName, true);
-        }
-        return { success: true, removed: registered };
+        const result = await this.runGitOperation(
+          workspaceId,
+          projectId,
+          null,
+          async (git) => {
+            const worktrees = await git.raw(['worktree', 'list', '--porcelain']);
+            const registered = worktrees.split('\n').some((line) => line === `worktree ${worktreePath}`);
+            if (registered) await git.raw(['worktree', 'remove', '--force', worktreePath]);
+            if (deleteBranch && branchName) {
+              assertSafeBranch(branchName, 'branchName');
+              const branches = await git.branchLocal();
+              if (branches.all.includes(branchName)) await git.deleteLocalBranch(branchName, true);
+            }
+            return { success: true, removed: registered };
+          },
+          async (repoDir) => {
+            const existed = await fs.access(worktreePath).then(() => true).catch(() => false);
+            await fs.rm(worktreePath, { recursive: true, force: true });
+            if (deleteBranch && branchName) {
+              assertSafeBranch(branchName, 'branchName');
+              const branches = await isoGitAdapter.branches(repoDir);
+              if (branches.all.includes(branchName)) {
+                await isoGitAdapter.deleteBranch(repoDir, branchName, 'main').catch(() => {});
+              }
+            }
+            return { success: true, removed: existed };
+          }
+        );
+        this.repositories.delete(worktreeKey);
+        this.workspacePaths.delete(worktreeKey);
+        return result;
       });
     } catch (error) {
       console.error('Git remove agent worktree error:', error);
@@ -600,8 +824,13 @@ class GitService {
   async checkout(workspaceId, branchName, projectId = null) {
     try {
       assertSafeBranch(branchName, 'branchName');
-      const git = await this.getGit(workspaceId, projectId);
-      await git.checkout(branchName);
+      await this.runGitOperation(
+        workspaceId,
+        projectId,
+        null,
+        (git) => git.checkout(branchName),
+        (dir) => isoGitAdapter.checkout(dir, branchName)
+      );
 
       return { success: true, branch: branchName };
     } catch (error) {
@@ -616,8 +845,13 @@ class GitService {
   async merge(workspaceId, branchName, projectId = null) {
     try {
       assertSafeBranch(branchName, 'branchName');
-      const git = await this.getGit(workspaceId, projectId);
-      const result = await git.merge([branchName]);
+      const result = await this.runGitOperation(
+        workspaceId,
+        projectId,
+        null,
+        (git) => git.merge([branchName]),
+        (dir) => isoGitAdapter.merge(dir, branchName)
+      );
 
       return {
         success: true,
@@ -626,8 +860,10 @@ class GitService {
     } catch (error) {
       try {
         const git = await this.getGit(workspaceId, projectId);
-        const status = await git.status();
-        if ((status.conflicted || []).length) await git.raw(['merge', '--abort']);
+        if (!git.isIsoGit) {
+          const status = await git.status();
+          if ((status.conflicted || []).length) await git.raw(['merge', '--abort']);
+        }
       } catch (abortError) {
         error.message = `${error.message}; merge cleanup failed: ${abortError.message}`;
       }
@@ -638,10 +874,17 @@ class GitService {
 
   async deleteBranch(workspaceId, branchName, baseBranch = 'main', projectId = null) {
     try {
-      const git = await this.getGit(workspaceId, projectId);
-      const branches = await git.branchLocal();
-      if (branches.current === branchName) await git.checkout(baseBranch);
-      await git.deleteLocalBranch(branchName, true);
+      await this.runGitOperation(
+        workspaceId,
+        projectId,
+        null,
+        async (git) => {
+          const branches = await git.branchLocal();
+          if (branches.current === branchName) await git.checkout(baseBranch);
+          await git.deleteLocalBranch(branchName, true);
+        },
+        (dir) => isoGitAdapter.deleteBranch(dir, branchName, baseBranch)
+      );
       return { success: true, branch: branchName };
     } catch (error) {
       console.error('Git delete branch error:', error);
@@ -663,11 +906,7 @@ class GitService {
         throw new Error('Invalid project ID');
       }
       if (executionId) await this.getGit(workspaceId, projectId, executionId);
-      const repositoryKey = this.repositoryKey(workspaceId, projectId, executionId);
-      const workspacePath = this.workspacePaths.get(repositoryKey)
-        || (executionId
-          ? this.agentWorktreePath(workspaceId, projectId, executionId)
-          : this.repositoryPath(workspaceId, projectId));
+      const workspacePath = this.resolveWorkspaceDir(workspaceId, projectId, executionId);
       if (!executionId) await fs.mkdir(workspacePath, { recursive: true });
 
       let written = 0;
@@ -701,18 +940,46 @@ class GitService {
     try {
       assertSafeMessage(message);
       if (branch) assertSafeBranch(branch);
-      const git = await this.getGit(workspaceId, projectId, executionId);
-      const before = await git.status();
-      if (branch && before.current !== branch) {
-        throw new Error(`Agent worktree is on ${before.current || 'no branch'}, expected ${branch}`);
-      }
-      await git.add(['-A']);
-      const status = await git.status();
-      if (!(status.staged || []).length) {
-        return { success: false, reason: 'nothing to commit', branch: branch || status.current };
-      }
-      const result = await git.commit(message);
-      return { success: true, commit: result.commit, branch: result.branch };
+      const outcome = await this.runGitOperation(
+        workspaceId,
+        projectId,
+        executionId,
+        async (git) => {
+          const before = await git.status();
+          if (branch && before.current !== branch) {
+            throw new Error(`Agent worktree is on ${before.current || 'no branch'}, expected ${branch}`);
+          }
+          await git.add(['-A']);
+          const status = await git.status();
+          if (!(status.staged || []).length) {
+            return { success: false, reason: 'nothing to commit', branch: branch || status.current };
+          }
+          const result = await git.commit(message);
+          return { success: true, commit: result.commit, branch: result.branch };
+        },
+        async (dir) => {
+          const before = await isoGitAdapter.getRepoStatus(dir);
+          if (branch && before.current !== branch) {
+            throw new Error(`Agent worktree is on ${before.current || 'no branch'}, expected ${branch}`);
+          }
+          await isoGitAdapter.add(dir, ['-A']);
+          const commitResult = await isoGitAdapter.commit(dir, message);
+          if (commitResult.skipped) {
+            return { success: false, reason: 'nothing to commit', branch: branch || before.current };
+          }
+          if (executionId) {
+            const repoDir = this.resolveWorkspaceDir(workspaceId, projectId, null);
+            await isoGitAdapter.syncBranchCommitToRepo(
+              dir,
+              repoDir,
+              branch || commitResult.branch,
+              commitResult.commit
+            );
+          }
+          return { success: true, commit: commitResult.commit, branch: commitResult.branch };
+        }
+      );
+      return outcome;
     } catch (error) {
       console.error('Git commitWorkingTree error:', error);
       return { success: false, error: error.message };
@@ -726,8 +993,13 @@ class GitService {
     try {
       assertSafeBranch(baseBranch, 'baseBranch');
       assertSafeBranch(branch, 'branch');
-      const git = await this.getGit(workspaceId);
-      const diffText = await git.diff([`${baseBranch}...${branch}`]);
+      const diffText = await this.runGitOperation(
+        workspaceId,
+        null,
+        null,
+        (git) => git.diff([`${baseBranch}...${branch}`]),
+        (dir) => isoGitAdapter.branchDiff(dir, baseBranch, branch)
+      );
       return { success: true, diff: diffText };
     } catch (error) {
       console.error('Git branchDiff error:', error);
@@ -744,26 +1016,45 @@ class GitService {
     try {
       assertValidWorkspaceId(workspaceId);
       assertSafeBranch(baseBranch, 'baseBranch');
-      const git = await this.getGit(workspaceId, projectId);
-      const branches = await git.branchLocal();
+      await this.runGitOperation(
+        workspaceId,
+        projectId,
+        null,
+        async (git) => {
+          const branches = await git.branchLocal();
+          if (!branches.all.length) {
+            // Unborn repo: name the initial branch so baseBranch is deterministic.
+            await git.raw(['checkout', '-B', baseBranch]).catch(() => {});
+          } else if (!branches.all.includes(baseBranch)) {
+            await git.checkoutLocalBranch(baseBranch).catch(() => {});
+          } else if (branches.current !== baseBranch) {
+            await git.checkout(baseBranch);
+          }
 
-      if (!branches.all.length) {
-        // Unborn repo: name the initial branch so baseBranch is deterministic.
-        await git.raw(['checkout', '-B', baseBranch]).catch(() => {});
-      } else if (!branches.all.includes(baseBranch)) {
-        await git.checkoutLocalBranch(baseBranch).catch(() => {});
-      } else if (branches.current !== baseBranch) {
-        await git.checkout(baseBranch);
-      }
+          await this.hydrateFromVFS(workspaceId, projectId).catch(() => {});
+          await git.add(['-A']);
+          const status = await git.status();
+          if ((status.staged || []).length === 0) {
+            await git.raw(['commit', '--allow-empty', '-m', message]);
+          } else {
+            await git.commit(message);
+          }
+        },
+        async (dir) => {
+          const branches = await isoGitAdapter.branches(dir);
+          if (!branches.all.length) {
+            await isoGitAdapter.checkout(dir, baseBranch, { forceCreate: true }).catch(() => {});
+          } else if (!branches.all.includes(baseBranch)) {
+            await isoGitAdapter.createBranch(dir, baseBranch).catch(() => {});
+          } else if (branches.current !== baseBranch) {
+            await isoGitAdapter.checkout(dir, baseBranch);
+          }
 
-      await this.hydrateFromVFS(workspaceId, projectId).catch(() => {});
-      await git.add(['-A']);
-      const status = await git.status();
-      if ((status.staged || []).length === 0) {
-        await git.raw(['commit', '--allow-empty', '-m', message]);
-      } else {
-        await git.commit(message);
-      }
+          await this.hydrateFromVFS(workspaceId, projectId).catch(() => {});
+          await isoGitAdapter.add(dir, ['-A']);
+          await isoGitAdapter.commit(dir, message, { allowEmpty: true });
+        }
+      );
       return { success: true, branch: baseBranch };
     } catch (error) {
       console.error('Git ensureBaseCommit error:', error);
@@ -778,10 +1069,13 @@ class GitService {
     try {
       assertSafeRemote(remote);
       if (branch) assertSafeBranch(branch);
-      const git = await this.getGit(workspaceId);
-      const result = branch 
-        ? await git.pull(remote, branch)
-        : await git.pull();
+      const result = await this.runGitOperation(
+        workspaceId,
+        null,
+        null,
+        (git) => (branch ? git.pull(remote, branch) : git.pull()),
+        (dir) => isoGitAdapter.pull(dir, remote, branch)
+      );
 
       return {
         success: true,
@@ -800,10 +1094,13 @@ class GitService {
     try {
       assertSafeRemote(remote);
       if (branch) assertSafeBranch(branch);
-      const git = await this.getGit(workspaceId);
-      const result = branch
-        ? await git.push(remote, branch)
-        : await git.push();
+      const result = await this.runGitOperation(
+        workspaceId,
+        null,
+        null,
+        (git) => (branch ? git.push(remote, branch) : git.push()),
+        (dir) => isoGitAdapter.push(dir, remote, branch)
+      );
 
       return {
         success: true,
@@ -822,8 +1119,13 @@ class GitService {
     try {
       assertSafeRemote(name);
       assertValidRepoUrl(url);
-      const git = await this.getGit(workspaceId);
-      await git.addRemote(name, url);
+      await this.runGitOperation(
+        workspaceId,
+        null,
+        null,
+        (git) => git.addRemote(name, url),
+        (dir) => isoGitAdapter.addRemote(dir, name, url)
+      );
 
       return { success: true, message: `Remote '${name}' added` };
     } catch (error) {
@@ -837,16 +1139,24 @@ class GitService {
    */
   async remotes(workspaceId) {
     try {
-      const git = await this.getGit(workspaceId);
-      const remotes = await git.getRemotes(true);
+      const remotes = await this.runGitOperation(
+        workspaceId,
+        null,
+        null,
+        async (git) => {
+          const list = await git.getRemotes(true);
+          return list.map(r => ({
+            name: r.name,
+            fetch: r.refs.fetch,
+            push: r.refs.push
+          }));
+        },
+        (dir) => isoGitAdapter.remotes(dir)
+      );
 
       return {
         success: true,
-        remotes: remotes.map(r => ({
-          name: r.name,
-          fetch: r.refs.fetch,
-          push: r.refs.push
-        }))
+        remotes
       };
     } catch (error) {
       console.error('Git remotes error:', error);
@@ -865,19 +1175,37 @@ class GitService {
       const workspacePath = path.join(os.tmpdir(), 'codex-git', workspaceId);
       await fs.mkdir(workspacePath, { recursive: true });
 
-      const git = simpleGit();
-      const cloneArgs = [];
-      const d = parseInt(options.depth, 10);
-      if (Number.isFinite(d) && d >= 1 && d <= 100) cloneArgs.push('--depth', String(d));
-      if (options.branch !== undefined && options.branch !== null) {
-        assertSafeBranch(options.branch);
-        cloneArgs.push('--branch', options.branch);
-      }
-      if (options.singleBranch) cloneArgs.push('--single-branch');
-      await git.clone(repoUrl, workspacePath, cloneArgs);
+      const nativeBinary = resolveNativeGitBinary();
+      let clonedWithNative = false;
+      if (nativeBinary) {
+        try {
+          const git = simpleGit(undefined, { binary: nativeBinary });
+          const cloneArgs = [];
+          const d = parseInt(options.depth, 10);
+          if (Number.isFinite(d) && d >= 1 && d <= 100) cloneArgs.push('--depth', String(d));
+          if (options.branch !== undefined && options.branch !== null) {
+            assertSafeBranch(options.branch);
+            cloneArgs.push('--branch', options.branch);
+          }
+          if (options.singleBranch) cloneArgs.push('--single-branch');
+          await git.clone(repoUrl, workspacePath, cloneArgs);
 
-      const newGit = simpleGit(workspacePath);
-      this.repositories.set(workspaceId, newGit);
+          this.repositories.set(workspaceId, simpleGit(workspacePath, { binary: nativeBinary }));
+          clonedWithNative = true;
+        } catch (error) {
+          if (!isGitMissingError(error)) throw error;
+          cachedGitBinary = null;
+        }
+      }
+
+      if (!clonedWithNative) {
+        if (options.branch !== undefined && options.branch !== null) {
+          assertSafeBranch(options.branch);
+        }
+        await isoGitAdapter.clone(repoUrl, workspacePath, options);
+        this.repositories.set(workspaceId, isoGitAdapter.createRepoHandle(workspacePath));
+      }
+
       this.workspacePaths.set(workspaceId, workspacePath);
 
       return { success: true, message: 'Repository cloned' };
@@ -894,8 +1222,13 @@ class GitService {
     try {
       assertSafeCommit(commitHash);
       assertSafePath(filePath);
-      const git = await this.getGit(workspaceId);
-      const content = await git.show([`${commitHash}:${filePath}`]);
+      const content = await this.runGitOperation(
+        workspaceId,
+        null,
+        null,
+        (git) => git.show([`${commitHash}:${filePath}`]),
+        (dir) => isoGitAdapter.show(dir, commitHash, filePath)
+      );
 
       return {
         success: true,
@@ -913,10 +1246,15 @@ class GitService {
   async stash(workspaceId, message = null) {
     try {
       if (message) assertSafeMessage(message);
-      const git = await this.getGit(workspaceId);
-      const result = message
-        ? await git.stash(['save', message])
-        : await git.stash();
+      const result = await this.runGitOperation(
+        workspaceId,
+        null,
+        null,
+        (git) => (message ? git.stash(['save', message]) : git.stash()),
+        () => {
+          throw new Error('Git stash is unavailable without native git binary');
+        }
+      );
 
       return { success: true, result: result };
     } catch (error) {
@@ -930,8 +1268,15 @@ class GitService {
    */
   async stashPop(workspaceId) {
     try {
-      const git = await this.getGit(workspaceId);
-      const result = await git.stash(['pop']);
+      const result = await this.runGitOperation(
+        workspaceId,
+        null,
+        null,
+        (git) => git.stash(['pop']),
+        () => {
+          throw new Error('Git stash pop is unavailable without native git binary');
+        }
+      );
 
       return { success: true, result: result };
     } catch (error) {

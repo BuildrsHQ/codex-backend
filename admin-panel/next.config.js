@@ -29,7 +29,6 @@ const nextConfig = {
   },
   async rewrites() {
     return [
-      { source: '/api/:path*', destination: `${API_ORIGIN}/api/:path*` },
       { source: '/uploads/:path*', destination: `${API_ORIGIN}/uploads/:path*` },
     ];
   },
