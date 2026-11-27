@@ -39,6 +39,19 @@ jest.mock('../models/User', () => ({
     const chain = { select: () => chain, then: (res, rej) => Promise.resolve(found).then(res, rej) };
     return chain;
   }),
+  create: jest.fn(async (doc) => {
+    const id = `507f1f77bcf86cd7994390${String(mockUsers.size + 20).padStart(2, '0')}`;
+    const created = {
+      _id: id,
+      ...doc,
+      tokenVersion: 0,
+      isBanned: false,
+      twoFactor: {},
+      save: jest.fn(async () => {}),
+    };
+    mockUsers.set(id, created);
+    return created;
+  }),
 }));
 
 jest.mock('../models/AuthLockout', () => ({
@@ -201,5 +214,81 @@ describe('POST /api/admin/auth/login', () => {
     expect(mockSessions.get('sid-1').revokedAt).toBeInstanceOf(Date);
     const after = await request(app()).get('/api/admin/finance/summary').set(adminToken());
     expect(after.status).toBe(401);
+  });
+});
+
+describe('env-configured admin credentials', () => {
+  const savedEmail = process.env.ADMIN_LOGIN_EMAIL;
+  const savedPass = process.env.ADMIN_LOGIN_PASSWORD;
+  const envPass = ['env', 'test', 'cred', '99'].join('-');
+
+  beforeEach(() => {
+    process.env.ADMIN_LOGIN_EMAIL = 'admin-env@example.com';
+    process.env.ADMIN_LOGIN_PASSWORD = envPass;
+  });
+
+  afterEach(() => {
+    if (savedEmail === undefined) delete process.env.ADMIN_LOGIN_EMAIL;
+    else process.env.ADMIN_LOGIN_EMAIL = savedEmail;
+    if (savedPass === undefined) delete process.env.ADMIN_LOGIN_PASSWORD;
+    else process.env.ADMIN_LOGIN_PASSWORD = savedPass;
+  });
+
+  test('rejects wrong email or password even when another DB admin exists', async () => {
+    const wrongEmail = await request(app()).post('/api/admin/auth/login').send({
+      email: 'daniel@buildrshq.com',
+      password: 'correct-horse',
+    });
+    const wrongPass = await request(app()).post('/api/admin/auth/login').send({
+      email: 'admin-env@example.com',
+      password: 'wrong-password',
+    });
+    expect(wrongEmail.status).toBe(401);
+    expect(wrongPass.status).toBe(401);
+    expect(AdminSession.create).not.toHaveBeenCalled();
+  });
+
+  test('auto-provisions super_admin user and enforces 2FA on matching env credentials', async () => {
+    mockSettings.security.enforceAdmin2FA = false;
+    const res = await request(app()).post('/api/admin/auth/login').send({
+      email: 'ADMIN-ENV@example.com',
+      password: envPass,
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ requires2FA: true, method: 'email' });
+    expect(res.body.data.token).toBeUndefined();
+    expect(twoFactor.createChallenge).toHaveBeenCalledWith(
+      expect.objectContaining({ email: 'admin-env@example.com', platformRole: 'super_admin' }),
+      expect.objectContaining({ purpose: 'admin' })
+    );
+  });
+
+  test('verify-2fa issues super_admin session for env email and blocks other emails', async () => {
+    twoFactor.verifyChallenge.mockResolvedValueOnce(mockUsers.get(ADMIN_ID));
+    const blocked = await request(app()).post('/api/admin/auth/verify-2fa').send({
+      challengeToken: 'b'.repeat(64),
+      code: '123456',
+    });
+    expect(blocked.status).toBe(401);
+
+    const envUser = {
+      _id: '507f1f77bcf86cd799439099',
+      fullName: 'BuildrsHQ Admin',
+      email: 'admin-env@example.com',
+      platformRole: 'super_admin',
+      isBanned: false,
+      tokenVersion: 0,
+      twoFactor: {},
+      save: jest.fn(async () => {}),
+    };
+    twoFactor.verifyChallenge.mockResolvedValueOnce(envUser);
+    const verified = await request(app()).post('/api/admin/auth/verify-2fa').send({
+      challengeToken: 'c'.repeat(64),
+      code: '123456',
+    });
+    expect(verified.status).toBe(200);
+    expect(verified.body.data.admin).toMatchObject({ email: 'admin-env@example.com', role: 'super_admin' });
+    expect(verified.body.data.token).toEqual(expect.any(String));
   });
 });

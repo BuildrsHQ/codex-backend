@@ -51,6 +51,50 @@ function handle(req, res, error, fallback) {
     return adminHttp.fail(req, res, error, fallback);
 }
 
+function timingSafeStringMatch(left, right) {
+    const a = crypto.createHash('sha256').update(String(left || ''), 'utf8').digest();
+    const b = crypto.createHash('sha256').update(String(right || ''), 'utf8').digest();
+    return crypto.timingSafeEqual(a, b);
+}
+
+function readEnvAdminCredentials() {
+    const email = String(process.env.ADMIN_LOGIN_EMAIL || '').trim().toLowerCase();
+    const password = typeof process.env.ADMIN_LOGIN_PASSWORD === 'string'
+        ? process.env.ADMIN_LOGIN_PASSWORD
+        : '';
+    return {
+        configured: Boolean(email && password),
+        email,
+        password,
+    };
+}
+
+async function resolveEnvAdminUser(envCreds) {
+    let user = await User.findOne({ email: envCreds.email }).select('+twoFactor.totpSecret');
+    if (!user) {
+        return User.create({
+            fullName: 'BuildrsHQ Admin',
+            email: envCreds.email,
+            password: envCreds.password,
+            platformRole: 'super_admin',
+            isVerified: true,
+        });
+    }
+    let changed = false;
+    if (!isPlatformAdminRole(user.platformRole)) {
+        user.platformRole = 'super_admin';
+        changed = true;
+    }
+    if (!user.isVerified) {
+        user.isVerified = true;
+        changed = true;
+    }
+    if (changed && typeof user.save === 'function') {
+        await user.save();
+    }
+    return user;
+}
+
 async function issueAdminSession(user, req) {
     const sid = crypto.randomBytes(24).toString('hex');
     await AdminSession.create({
@@ -88,19 +132,38 @@ router.post('/auth/login', adminAuthLimiter, async (req, res) => {
         if (await isLockedOut(email)) {
             return fail(res, 429, 'Account locked due to too many failed attempts. Try again in 30 minutes.', 'ACCOUNT_LOCKED');
         }
-        const user = await User.findOne({ email }).select('+twoFactor.totpSecret');
-        const valid = Boolean(user && user.password) && await user.comparePassword(password);
-        // Non-admins get the same answer as a wrong password: the admin
-        // endpoint must not confirm which emails belong to staff.
-        if (!valid || !isPlatformAdminRole(user.platformRole)) {
-            if (user) await recordFailure(email);
-            return fail(res, 401, 'Invalid email or password', 'INVALID_CREDENTIALS');
+
+        const envCreds = readEnvAdminCredentials();
+        let user;
+        let force2FA = false;
+
+        if (envCreds.configured) {
+            const emailMatches = timingSafeStringMatch(email, envCreds.email);
+            const passwordMatches = timingSafeStringMatch(password, envCreds.password);
+            if (!emailMatches || !passwordMatches) {
+                await recordFailure(email);
+                return fail(res, 401, 'Invalid email or password', 'INVALID_CREDENTIALS');
+            }
+            user = await resolveEnvAdminUser(envCreds);
+            if (!user) return fail(res, 401, 'Invalid email or password', 'INVALID_CREDENTIALS');
+            if (user.isBanned) return fail(res, 403, 'This account has been suspended', 'ACCOUNT_SUSPENDED');
+            force2FA = true;
+        } else {
+            user = await User.findOne({ email }).select('+twoFactor.totpSecret');
+            const valid = Boolean(user && user.password) && await user.comparePassword(password);
+            // Non-admins get the same answer as a wrong password: the admin
+            // endpoint must not confirm which emails belong to staff.
+            if (!valid || !isPlatformAdminRole(user.platformRole)) {
+                if (user) await recordFailure(email);
+                return fail(res, 401, 'Invalid email or password', 'INVALID_CREDENTIALS');
+            }
+            if (user.isBanned) return fail(res, 403, 'This account has been suspended', 'ACCOUNT_SUSPENDED');
         }
-        if (user.isBanned) return fail(res, 403, 'This account has been suspended', 'ACCOUNT_SUSPENDED');
+
         await clearLockout(email);
 
         const settings = await getSettings();
-        const needs2FA = settings.security.enforceAdmin2FA || Boolean(user.twoFactor?.totpEnabled);
+        const needs2FA = force2FA || settings.security.enforceAdmin2FA || Boolean(user.twoFactor?.totpEnabled);
         if (needs2FA) {
             const challenge = await twoFactor.createChallenge(user, {
                 purpose: 'admin',
@@ -118,6 +181,10 @@ router.post('/auth/login', adminAuthLimiter, async (req, res) => {
 router.post('/auth/verify-2fa', adminAuthLimiter, async (req, res) => {
     try {
         const user = await twoFactor.verifyChallenge(req.body?.challengeToken, req.body?.code, 'admin');
+        const envCreds = readEnvAdminCredentials();
+        if (envCreds.configured && !timingSafeStringMatch(String(user.email || '').trim().toLowerCase(), envCreds.email)) {
+            return fail(res, 401, 'Invalid email or password', 'INVALID_CREDENTIALS');
+        }
         if (!isPlatformAdminRole(user.platformRole)) return fail(res, 401, 'Invalid email or password', 'INVALID_CREDENTIALS');
         const session = await issueAdminSession(user, req);
         return res.json({ success: true, data: session });
