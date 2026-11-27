@@ -452,6 +452,16 @@ async function writeProjectFiles(project, userId, files) {
                         content: file.content,
                         encoding: file.encoding === 'base64' ? 'base64' : undefined,
                         contentOmitted: file.contentOmitted === true,
+                        ...(typeof CodeFile.pathKeyFor === 'function'
+                            ? {
+                                pathKey: CodeFile.pathKeyFor({
+                                    company: workspaceId,
+                                    project: project._id,
+                                    path: file.path,
+                                    name: file.name,
+                                }),
+                            }
+                            : {}),
                         lastModifiedBy: userId,
                         updatedAt: now,
                         size: storedSize(file)

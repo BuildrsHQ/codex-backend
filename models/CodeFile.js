@@ -120,9 +120,10 @@ function fullPathFor(file) {
 
 function pathKeyFor(file) {
     if (!file?.company || !file?.name) return undefined;
+    const projectScope = file.project ? String(file.project) : '';
     return crypto
         .createHash('sha256')
-        .update(`${file.company}:${fullPathFor(file)}`)
+        .update(`${file.company}:${projectScope}:${fullPathFor(file)}`)
         .digest('hex');
 }
 
