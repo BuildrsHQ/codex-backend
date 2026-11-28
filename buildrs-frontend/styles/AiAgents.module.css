@@ -545,6 +545,500 @@
   flex-wrap: wrap;
 }
 
+.sessionHeading {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 16px;
+  min-width: 0;
+}
+
+.sessionHeading .detailTitle {
+  grid-column: 1;
+}
+
+.sessionHeading .detailSub {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+}
+
+.sessionStatus {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px;
+  border: 1px solid #263a44;
+  border-radius: 999px;
+  color: #b6c3cc;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.sessionStatusDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.sessionStatus_thinking,
+.sessionStatus_acting {
+  border-color: rgba(229, 184, 74, 0.4);
+  color: #e5b84a;
+  background: rgba(229, 184, 74, 0.08);
+}
+
+.sessionStatus_waiting {
+  border-color: rgba(18, 220, 229, 0.35);
+  color: #12dce5;
+  background: rgba(18, 220, 229, 0.08);
+}
+
+.sessionMessages {
+  display: grid;
+  gap: 18px;
+  width: min(100%, 900px);
+  margin: 28px auto 0;
+}
+
+.sessionUserMessage,
+.sessionAgentMessage,
+.sessionActivityCard {
+  min-width: 0;
+  border: 1px solid #1b2b35;
+  border-radius: 10px;
+  padding: 16px 18px;
+}
+
+.sessionUserMessage {
+  width: min(84%, 740px);
+  justify-self: end;
+  background: #111e2c;
+}
+
+.sessionAgentMessage {
+  background: #18212d;
+}
+
+.sessionChangesView {
+  width: min(100%, 980px);
+  margin: 24px auto 0;
+}
+
+.sessionChangesView .sessionAgentMessage {
+  width: 100%;
+}
+
+.sessionActivityCard {
+  width: min(94%, 740px);
+  justify-self: start;
+  background: #0c282f;
+  border-color: rgba(18, 220, 229, 0.18);
+}
+
+.sessionMessageHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: #9aa8b6;
+  font-size: 11px;
+}
+
+.sessionMessageHead time {
+  flex: 0 0 auto;
+  color: #7c8f99;
+  font-size: 10px;
+}
+
+.sessionUserMessage p,
+.sessionAgentMessage p,
+.sessionActivityCard p {
+  margin: 9px 0 0;
+  color: #d3dce4;
+  font-size: 13px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.sessionActivityCard p {
+  color: #b7c8ce;
+  font-style: italic;
+}
+
+.sessionActivityTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #12dce5;
+  font-style: italic;
+  font-weight: 600;
+}
+
+.agentResponseIdentity {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: #e8f3f7;
+  font-weight: 600;
+}
+
+.agentResponseIdentity span + span {
+  color: #8fa3ad;
+  font-size: 10px;
+  font-weight: 400;
+}
+
+.agentApproachCard {
+  min-width: 0;
+  padding: 16px 18px;
+  border: 1px solid #263746;
+  border-radius: 10px;
+  background: #18212d;
+  box-shadow: inset 2px 0 0 #12dce5;
+}
+
+.agentApproachTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: #c4d0d9;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.agentApproachTitle svg {
+  color: #12dce5;
+}
+
+.agentApproachTitle span {
+  color: #7c8f99;
+  font-weight: 400;
+}
+
+.agentApproachList {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0 0;
+}
+
+.agentApproachRow {
+  display: grid;
+  grid-template-columns: 90px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+}
+
+.agentApproachRow dt {
+  width: fit-content;
+  padding: 3px 7px;
+  border-radius: 5px;
+  background: rgba(18, 220, 229, 0.1);
+  color: #12dce5;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.agentApproachRow dd {
+  margin: 2px 0 0;
+  color: #c6d0d8;
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.agentApproachNote {
+  margin: 12px 0 0;
+  color: #728894;
+  font-size: 10px;
+}
+
+.inlineDiff {
+  min-width: 0;
+  margin-top: 16px;
+  border: 1px solid #27343f;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #0a1017;
+}
+
+.inlineDiffHeader {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 30px;
+  padding: 0 10px;
+  background: #35414c;
+  color: #c6d0d8;
+  font-size: 10px;
+}
+
+.inlineDiffPath {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-roboto-mono), monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inlineDiffStats {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 7px;
+  font-family: var(--font-roboto-mono), monospace;
+}
+
+.inlineDiffStats span:first-child {
+  color: #30d158;
+}
+
+.inlineDiffStats span:last-child {
+  color: #ff8189;
+}
+
+.inlineDiffCopy {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #c6d0d8;
+  cursor: pointer;
+  font-size: 10px;
+}
+
+.inlineDiffCopy:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.inlineDiffCopyStatus {
+  flex: 0 0 auto;
+  color: #12dce5;
+  font-size: 10px;
+}
+
+.inlineDiffCaption {
+  margin: 0;
+  padding: 6px 10px;
+  border-bottom: 1px solid #1c2832;
+  color: #728894;
+  font-size: 10px;
+}
+
+.inlineDiffCode {
+  max-height: 520px;
+  overflow: auto;
+  padding: 8px 0;
+  color: #c6d0d8;
+  font: 11px/1.65 var(--font-roboto-mono), monospace;
+}
+
+.inlineDiffRow {
+  display: grid;
+  grid-template-columns: 22px max-content;
+  min-width: 100%;
+  padding-right: 14px;
+  white-space: pre;
+}
+
+.inlineDiffRow > span:first-child {
+  text-align: center;
+  user-select: none;
+}
+
+.inlineDiffMarker {
+  color: #71818d;
+}
+
+.inlineDiffAdded {
+  background: rgba(48, 209, 88, 0.12);
+  color: #55d68a;
+}
+
+.inlineDiffRemoved {
+  background: rgba(236, 20, 20, 0.12);
+  color: #ef9098;
+}
+
+.inlineDiffEmpty {
+  margin: 0;
+  padding: 12px;
+  color: #8fa3ad;
+}
+
+.sessionInlineLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 14px;
+  padding: 7px 10px;
+  border: 1px solid rgba(18, 220, 229, 0.25);
+  border-radius: 6px;
+  background: rgba(18, 220, 229, 0.08);
+  color: #12dce5;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.sessionInlineLink:hover {
+  background: rgba(18, 220, 229, 0.15);
+}
+
+.sessionPlanDetails,
+.sessionActivityDetails {
+  border: 1px solid #1b2b35;
+  border-radius: 8px;
+  background: #0b131a;
+  color: #9ab0ba;
+  font-size: 12px;
+}
+
+.sessionPlanDetails {
+  padding: 12px 16px;
+}
+
+.sessionPlanDetails summary,
+.sessionActivityDetails summary {
+  cursor: pointer;
+  color: #aebdc6;
+}
+
+.sessionPlanDetails[open] .actionPlanList {
+  margin-top: 10px;
+}
+
+.sessionReviewActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.sessionActivityDetails {
+  width: min(100%, 900px);
+  margin: 18px auto 0;
+  padding: 12px 16px;
+}
+
+.sessionActivityDetails[open] {
+  padding-bottom: 16px;
+}
+
+.sessionActivityDetails .panelFlat {
+  border: 0;
+  margin: 12px 0 0;
+  padding: 8px 0 0;
+}
+
+.sessionComposerArea {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  width: min(100%, 900px);
+  margin: 22px auto 0;
+  padding: 14px 0 4px;
+  background: linear-gradient(180deg, rgba(10, 14, 20, 0), #0a0e14 18%);
+}
+
+.sessionSuggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sessionComposerMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 28px;
+  margin-bottom: 8px;
+}
+
+.sessionModel {
+  max-width: 45%;
+  overflow: hidden;
+  padding: 5px 9px;
+  border: 1px solid #25333d;
+  border-radius: 6px;
+  color: #9aa8b6;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sessionSuggestion {
+  padding: 6px 10px;
+  border: 1px solid #25333d;
+  border-radius: 6px;
+  background: #101720;
+  color: #c3cdd5;
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.sessionSuggestion:hover:not(:disabled) {
+  border-color: #3a5561;
+}
+
+.sessionSuggestion:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.sessionComposer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 5px 7px 5px 12px;
+  border: 1px solid #22323d;
+  border-radius: 9px;
+  background: #080d12;
+}
+
+.sessionComposer:focus-within {
+  border-color: rgba(18, 220, 229, 0.55);
+}
+
+.sessionComposer textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 30px;
+  max-height: 120px;
+  resize: vertical;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #e8f3f7;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.sessionComposer textarea::placeholder {
+  color: #77838d;
+}
+
+.sessionComposer textarea:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.sessionComposer .buttonPrimary {
+  height: 34px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
 .metaStrip {
   display: grid;
   grid-template-columns: 1fr 1.1fr 0.8fr 0.9fr 1.3fr;
@@ -1433,4 +1927,13 @@
   .diffColumns { grid-template-columns: minmax(0, 1fr); }
   .tabs { gap: 20px; }
   .headActions { width: 100%; }
+  .sessionHeading { grid-template-columns: minmax(0, 1fr); row-gap: 8px; }
+  .sessionHeading .detailSub { grid-column: 1; }
+  .sessionUserMessage,
+  .sessionActivityCard { width: 100%; }
+  .sessionComposer { gap: 8px; }
+  .sessionComposerMeta { align-items: flex-start; }
+  .agentApproachRow { grid-template-columns: 78px minmax(0, 1fr); gap: 8px; }
+  .inlineDiffHeader { gap: 6px; padding: 0 7px; }
+  .inlineDiffStats { gap: 4px; }
 }

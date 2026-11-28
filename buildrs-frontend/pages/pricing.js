@@ -13,8 +13,8 @@ import {
 
 const TIER_BADGE = {
   // developer: 'Free',
-  pro: 'Popular',
-  pro_plus: 'Power',
+  // pro: 'Popular',
+  pro_plus: 'Most Popular',
   // team_standard: 'Team',
   // team_premium: 'Enterprise',
   // enterprise: 'Custom',
@@ -22,8 +22,8 @@ const TIER_BADGE = {
 
 const TIER_BADGE_COLORS = {
   // developer: '',
-  pro: 'bg-[#12dce5] text-[#0f131c]',
-  pro_plus: 'bg-[#59687a]',
+  // pro: 'bg-[#12dce5] text-[#0f131c]',
+  pro_plus: 'bg-[#12dce5] text-[#0f131c]',
   // team_standard: 'bg-[#03ba03]',
   // team_premium: 'bg-[#e5b84a] text-[#0f131c]',
   // enterprise: 'bg-[#ec1414]',
@@ -34,21 +34,18 @@ const PLANS = [
     name: 'Developer',
     tierKey: 'developer',
     price: 0,
-    monthlyNote: '/mo',
+    monthlyNote: '/month',
     yearly: 0,
-    blurb: 'For open-source contributors, students, and evaluation.',
-    cta: 'Start free',
+    blurb: 'Open-source contributors, students, evaluation.',
+    cta: 'Start Free',
     href: '/signup',
-    // badge: TIER_BADGE.developer,
-    // badgeColor: TIER_BADGE_COLORS.developer,
     features: [
-      ['Local models via Ollama / LM Studio', true],
-      ['In-browser WebContainers', true],
-      ['BYOM — bring your own API keys', true],
-      ['1 active preview deployment', true],
-      ['1 workspace', true],
-      ['Read-only spec viewing', true],
+      ['Credits: Local models only (Ollama, LM Studio)', true],
+      ['Sandbox: Unlimited WebContainers, no cloud compute', true],
+      ['Agent Jobs: 1 local job, 5-min timeout', true],
       ['Debug Rooms', 'Viewer Only'],
+      ['Spec engine (.spec.md)', 'Read-Only'],
+      ['Deploys: 1 subdomain, sleeps after 15m', true],
       ['AI credit pool', '$0 — cloud disabled'],
       ['WebRTC co-debugging', 'Disabled'],
     ],
@@ -58,25 +55,20 @@ const PLANS = [
     tierKey: 'pro',
     price: 20,
     yearlyPrice: 16,
-    monthlyNote: '/mo',
+    monthlyNote: '/month',
     yearly: 192,
-    featured: true,
-    blurb: 'For solo developers coding daily.',
-    cta: 'Get started',
+    featured: false,
+    blurb: 'Solo professional developers coding daily',
+    cta: 'Upgrade to Pro',
     href: '/signup',
-    badge: TIER_BADGE.pro,
-    badgeColor: TIER_BADGE_COLORS.pro,
     features: [
       ['Everything in Developer', true],
-      ['$20/month AI credit pool', true],
-      ['Unlimited auto-mode usage', true],
-      ['10 hrs/month cloud compute', true],
-      ['1 concurrent agent job', true],
-      ['15-minute task timeout', true],
-      ['Full SDD engine (.spec.md)', true],
-      ['1 active debug room (2 peers)', true],
-      ['WebRTC voice co-debugging', true],
-      ['3 active deployments', true],
+      ['Credits: Unlimited Auto Mode', true],
+      ['Sandbox: +10 hrs/mo cloud microVM', true],
+      ['Agent Jobs: 1 cloud job, 15-min timeout', true],
+      ['Debug rooms: 1 host room, 2 peers, voice', true],
+      ['Full SDD engine, AST checks', true],
+      ['Deploys: 3 subdomains with SSL', true],
       ['Local Privacy Mode', true],
       ['24-hour priority support', true],
     ],
@@ -86,23 +78,22 @@ const PLANS = [
     tierKey: 'pro_plus',
     price: 60,
     yearlyPrice: 48,
-    monthlyNote: '/mo',
+    monthlyNote: '/month',
     yearly: 576,
-    blurb: 'For power users running continuous agents.',
-    cta: 'Get started',
+    featured: true,
+    blurb: 'Power users running continuous agents, large refactors',
+    cta: 'Upgrade to Pro+',
     href: '/signup',
     badge: TIER_BADGE.pro_plus,
     badgeColor: TIER_BADGE_COLORS.pro_plus,
     features: [
       ['Everything in Pro', true],
-      ['$70/month AI credit pool', true],
-      ['50 hrs/month cloud compute', true],
-      ['3 parallel agent jobs', true],
-      ['30-minute task timeout', true],
+      ['Credits: $70/mo pool (3.5x Pro)', true],
+      ['Sandbox: +50 hrs/mo, priority queue', true],
+      ['Agent Jobs: 3 parallel jobs, 30-min timeout', true],
+      ['Debug rooms: 3 host rooms, 4 peers, voice', true],
       ['Real-time AST drift detection', true],
-      ['3 active debug rooms (4 peers)', true],
-      ['30-day data retention', true],
-      ['10 active deployments', true],
+      ['Deploys: 10 subdomains, 30-day log retention', true],
       ['Monaco gutter markers', true],
     ],
   },
@@ -111,25 +102,22 @@ const PLANS = [
     tierKey: 'team_standard',
     price: 40,
     yearlyPrice: 32,
-    monthlyNote: '/seat/mo',
+    monthlyNote: '/user/month',
     yearly: 384,
-    blurb: 'For small-to-mid engineering teams.',
-    cta: 'Contact sales',
+    blurb: 'Engineering teams of 2–15 seats',
+    cta: 'Start a Team',
     href: '/contact',
-    // badge: TIER_BADGE.team_standard,
-    // badgeColor: TIER_BADGE_COLORS.team_standard,
     features: [
       ['Everything in Pro+', true],
-      ['$40/seat/month pooled credits', true],
-      ['25 hrs/seat/month cloud compute', true],
-      ['2 active jobs per seat', true],
-      ['Unlimited debug rooms (4 peers)', true],
-      ['20 active deployments', true],
-      ['Shared Organization Spec Library', true],
-      ['Role-Based Access Control (RBAC)', true],
+      ['Credits: $40/seat pooled org-wide', true],
+      ['Sandbox: +25 hrs/seat/mo pooled', true],
+      ['Agent Jobs: 2 jobs/seat, shared Kanban + HITL', true],
+      ['Debug rooms: Unlimited, 4 peers/room', true],
+      ['Shared org.spec library', true],
+      ['RBAC · Org-wide Privacy Mode', true],
       ['Centralized billing (Paystack, Flutterwave, Stripe)', true],
       ['Seat management & spending controls', true],
-      ['Org-wide Privacy Mode', true],
+      ['20 active deployments', true],
     ],
   },
   {
@@ -137,23 +125,19 @@ const PLANS = [
     tierKey: 'team_premium',
     price: 120,
     yearlyPrice: 96,
-    monthlyNote: '/seat/mo',
+    monthlyNote: '/user/month',
     yearly: 1152,
-    blurb: 'For high-throughput engineering orgs.',
-    cta: 'Contact sales',
+    blurb: 'High-throughput orgs with heavy agent workflows',
+    cta: 'Go Premium',
     href: '/contact',
-    // badge: TIER_BADGE.team_premium,
-    // badgeColor: TIER_BADGE_COLORS.team_premium,
     features: [
       ['Everything in Team Standard', true],
-      ['$200/seat/month pooled credits', true],
-      ['120 hrs/seat/month cloud compute', true],
-      ['5 parallel agent jobs per seat', true],
-      ['60-minute task timeout', true],
+      ['Credits: $200/seat pooled (5x Standard)', true],
+      ['Sandbox: +120 hrs/seat, pre-warmed, zero cold-boot', true],
+      ['Agent Jobs: 5 jobs/seat, priority dispatch, 60-min timeout', true],
+      ['Debug rooms: 8 peers, session recording', true],
+      ['Specs: Multi-repo / monorepo AST drift', true],
       ['Priority queue dispatch', true],
-      ['Unlimited debug rooms (8 peers)', true],
-      ['Cross-repo spec engine', true],
-      ['Persistent session recording', true],
       ['Automated variable redaction', true],
     ],
   },
@@ -163,24 +147,20 @@ const PLANS = [
     price: 'Custom',
     monthlyNote: '–',
     yearly: '–',
-    blurb: 'For large regulated enterprises.',
-    cta: 'Contact sales',
+    blurb: 'Large regulated organizations needing custom security & SLAs',
+    cta: 'Talk to Sales',
     href: '/contact',
-    // badge: TIER_BADGE.enterprise,
-    // badgeColor: TIER_BADGE_COLORS.enterprise,
     features: [
       ['Everything in Team Premium', true],
-      ['Custom pooled credits & volume discounts', true],
-      ['Air-gapped gVisor / Firecracker clusters', true],
-      ['Dedicated queue — no timeout', true],
-      ['Custom model routing (Azure, AWS Bedrock)', true],
+      ['Compute: Air-gapped microVM clusters or self-hosted VPC', true],
+      ['Models: Custom fine-tuned or private Bedrock/Azure endpoints', true],
+      ['Security: SCIM provisioning, isolated vector DB', true],
       ['SAML / OIDC Single Sign-On', true],
-      ['SCIM automated provisioning', true],
       ['Centralized audit logging', true],
       ['99.9% uptime SLA', true],
       ['Dedicated account manager', true],
       ['Custom BAA / security agreements', true],
-      ['On-premise Pinecone / Weaviate', true],
+      ['Support: Dedicated account manager, 99.9% SLA', true],
     ],
   },
 ];
@@ -221,8 +201,8 @@ export default function Pricing() {
 
   const getMonthlyNote = (plan) => {
     if (plan.price === 'Custom') return '–';
-    if (plan.tierKey === 'team_standard' || plan.tierKey === 'team_premium') return '/seat/mo';
-    return '/mo';
+    if (plan.tierKey === 'team_standard' || plan.tierKey === 'team_premium') return '/user/month';
+    return '/month';
   };
 
   return (
@@ -267,18 +247,16 @@ export default function Pricing() {
                 <button
                   type="button"
                   onClick={() => setYearly(false)}
-                  className={`mkt-mono rounded-md px-4 py-2 text-xs tracking-wide transition ${
-                    !yearly ? 'bg-[#1d263b] text-white' : 'text-[#748194] hover:text-white'
-                  }`}
+                  className={`mkt-mono rounded-md px-4 py-2 text-xs tracking-wide transition ${!yearly ? 'bg-[#1d263b] text-white' : 'text-[#748194] hover:text-white'
+                    }`}
                 >
                   monthly
                 </button>
                 <button
                   type="button"
                   onClick={() => setYearly(true)}
-                  className={`mkt-mono flex items-center gap-2 rounded-md px-4 py-2 text-xs tracking-wide transition ${
-                    yearly ? 'bg-[#1d263b] text-white' : 'text-[#748194] hover:text-white'
-                  }`}
+                  className={`mkt-mono flex items-center gap-2 rounded-md px-4 py-2 text-xs tracking-wide transition ${yearly ? 'bg-[#1d263b] text-white' : 'text-[#748194] hover:text-white'
+                    }`}
                 >
                   yearly <span className="text-[#12dce5]">save ~20%</span>
                 </button>
@@ -292,71 +270,68 @@ export default function Pricing() {
           <StaggerChildren className="grid gap-px overflow-hidden rounded-xl border border-[#ffffff10] bg-[#ffffff10] lg:grid-cols-3" stagger={0.12}>
             {PLANS.map((plan) => (
               <StaggerItem key={plan.name}>
-              <div
-                className={`relative h-full bg-[#121821] p-8 ${plan.featured ? 'lg:-my-4 lg:rounded-lg lg:border lg:border-[#12dce580] lg:bg-[#121821]' : ''} ${
-                  plan.featured ? 'shadow-[0_0_60px_-20px_rgba(18,220,229,0.35)]' : ''
-                }`}
-              >
-                {plan.featured && (
-                  <span className={`mkt-pill live absolute right-6 top-6 ${plan.badgeColor}`}>
-                    {plan.badge}
-                  </span>
-                )}
-                {!plan.featured && (
-                  <span className={`mkt-pill absolute right-6 top-6 ${plan.badgeColor}`}>
-                    {plan.badge}
-                  </span>
-                )}
-                <p className="mkt-mono text-[11px] uppercase tracking-widest text-[#748194]">
-                  {plan.name}
-                </p>
-                <p className="mt-2.5 text-[13.5px] text-[#a9b7c4]">{plan.blurb}</p>
-
-                <div className="mt-7 flex items-end gap-2">
-                  <span className="text-[44px] font-semibold leading-none tracking-tight text-white">
-                    {getPrice(plan)}
-                  </span>
-                  <span className="mkt-mono pb-1 text-xs text-[#748194]">
-                    {getMonthlyNote(plan)}
-                  </span>
-                </div>
-                {yearly && plan.yearlyPrice && plan.price !== 'Custom' && (
-                  <p className="mkt-mono mt-1.5 text-[11px] text-figma-text-faint">
-                    or ${plan.yearlyPrice}/yr billed annually
-                  </p>
-                )}
-                {plan.price === 'Custom' && (
-                  <p className="mkt-mono mt-1.5 text-[11px] text-figma-text-faint">
-                    Contact sales for a custom quote
-                  </p>
-                )}
-
-                <Link
-                  href={plan.href}
-                  className={`mt-7 block rounded-lg py-3 text-center text-[14px] font-medium transition ${
-                    plan.featured
-                      ? 'mkt-btn-primary !border-0'
-                      : 'border border-[#ffffff1a] text-white hover:border-[#12dce580] hover:bg-white/5'
-                  }`}
+                <div
+                  className={`relative h-full bg-[#121821] p-8 ${plan.featured ? 'lg:-my-4 lg:rounded-lg lg:border lg:border-[#12dce580] lg:bg-[#121821]' : ''} ${plan.featured ? 'shadow-[0_0_60px_-20px_rgba(18,220,229,0.35)]' : ''
+                    }`}
                 >
-                  {plan.cta}
-                </Link>
+                  {plan.featured && (
+                    <span className={`mkt-pill live absolute right-6 top-6 ${plan.badgeColor}`}>
+                      {plan.badge}
+                    </span>
+                  )}
+                  {!plan.featured && (
+                    <span className={`mkt-pill absolute right-6 top-6 ${plan.badgeColor}`}>
+                      {plan.badge}
+                    </span>
+                  )}
+                  <p className="mkt-mono text-[11px] uppercase tracking-widest text-[#748194]">
+                    {plan.name}
+                  </p>
+                  <p className="mt-2.5 text-[13.5px] text-[#a9b7c4]">{plan.blurb}</p>
 
-                <ul className="mt-8 space-y-3">
-                  {plan.features.map(([label, on]) => (
-                    <li key={label} className="flex items-start gap-3 text-[13px]">
-                      <span
-                        className={`mkt-mono mt-0.5 flex h-4 w-4 items-center justify-center text-[10px] ${
-                          typeof on === 'boolean' ? (on ? 'text-[#12dce5]' : 'text-[#3a3d46]') : 'text-figma-text-faint'
-                        }`}
-                      >
-                        {typeof on === 'boolean' ? (on ? '✓' : '·') : on}
-                      </span>
-                      <span className={typeof on === 'boolean' ? (on ? 'text-[#a9b7c4]' : 'text-figma-text-faint') : 'text-[#a9b7c4]'}>{label}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+                  <div className="mt-7 flex items-end gap-2">
+                    <span className="text-[44px] font-semibold leading-none tracking-tight text-white">
+                      {getPrice(plan)}
+                    </span>
+                    <span className="mkt-mono pb-1 text-xs text-[#748194]">
+                      {getMonthlyNote(plan)}
+                    </span>
+                  </div>
+                  {yearly && plan.yearlyPrice && plan.price !== 'Custom' && (
+                    <p className="mkt-mono mt-1.5 text-[11px] text-figma-text-faint">
+                      or ${plan.yearlyPrice}/yr billed annually
+                    </p>
+                  )}
+                  {plan.price === 'Custom' && (
+                    <p className="mkt-mono mt-1.5 text-[11px] text-figma-text-faint">
+                      Contact sales for a custom quote
+                    </p>
+                  )}
+
+                  <Link
+                    href={plan.href}
+                    className={`mt-7 block rounded-lg py-3 text-center text-[14px] font-medium transition ${plan.featured
+                        ? 'mkt-btn-primary !border-0'
+                        : 'border border-[#ffffff1a] text-white hover:border-[#12dce580] hover:bg-white/5'
+                      }`}
+                  >
+                    {plan.cta}
+                  </Link>
+
+                  <ul className="mt-8 space-y-3">
+                    {plan.features.map(([label, on]) => (
+                      <li key={label} className="flex items-start gap-3 text-[13px]">
+                        <span
+                          className={`mkt-mono mt-0.5 flex h-4 w-4 items-center justify-center text-[10px] ${typeof on === 'boolean' ? (on ? 'text-[#12dce5]' : 'text-[#3a3d46]') : 'text-figma-text-faint'
+                            }`}
+                        >
+                          {typeof on === 'boolean' ? (on ? '✓' : '·') : on}
+                        </span>
+                        <span className={typeof on === 'boolean' ? (on ? 'text-[#a9b7c4]' : 'text-figma-text-faint') : 'text-[#a9b7c4]'}>{label}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               </StaggerItem>
             ))}
           </StaggerChildren>
@@ -375,34 +350,34 @@ export default function Pricing() {
               </p>
             </ScrollReveal>
             <ScrollReveal delay={0.1}>
-            <div className="overflow-x-auto">
-              <table className="mkt-table mkt-mono min-w-[640px] text-[13px]">
-                <thead>
-                  <tr>
-                    <th>Feature</th>
-                    <th>Developer</th>
-                    <th>Pro</th>
-                    <th>Pro+</th>
-                    <th>Team Standard</th>
-                    <th>Team Premium</th>
-                    <th>Enterprise</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {COMPARE.map((row) => (
-                    <tr key={row[0]}>
-                      <td className="!text-[#ffffff]">{row[0]}</td>
-                      <td>{row[1]}</td>
-                      <td className={row[2] !== 'Disabled' && row[2] !== 'Local Only' && row[2] !== '–' ? '!text-[#12dce5]' : ''}>{row[2]}</td>
-                      <td className={row[3] !== '–' && row[3] !== 'Disabled' ? '!text-[#8a38f5]' : ''}>{row[3]}</td>
-                      <td className={row[4] !== '–' && row[4] !== 'Disabled' ? '!text-[#03ba03]' : ''}>{row[4]}</td>
-                      <td className={row[5] !== '–' && row[5] !== 'Disabled' ? '!text-[#e5b84a]' : ''}>{row[5]}</td>
-                      <td className="!text-figma-error-soft">{row[6]}</td>
+              <div className="overflow-x-auto">
+                <table className="mkt-table mkt-mono min-w-[640px] text-[13px]">
+                  <thead>
+                    <tr>
+                      <th>Feature</th>
+                      <th>Developer</th>
+                      <th>Pro</th>
+                      <th>Pro+</th>
+                      <th>Team Standard</th>
+                      <th>Team Premium</th>
+                      <th>Enterprise</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {COMPARE.map((row) => (
+                      <tr key={row[0]}>
+                        <td className="!text-[#ffffff]">{row[0]}</td>
+                        <td>{row[1]}</td>
+                        <td className={row[2] !== 'Disabled' && row[2] !== 'Local Only' && row[2] !== '–' ? '!text-[#12dce5]' : ''}>{row[2]}</td>
+                        <td className={row[3] !== '–' && row[3] !== 'Disabled' ? '!text-[#8a38f5]' : ''}>{row[3]}</td>
+                        <td className={row[4] !== '–' && row[4] !== 'Disabled' ? '!text-[#03ba03]' : ''}>{row[4]}</td>
+                        <td className={row[5] !== '–' && row[5] !== 'Disabled' ? '!text-[#e5b84a]' : ''}>{row[5]}</td>
+                        <td className="!text-figma-error-soft">{row[6]}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </ScrollReveal>
           </div>
         </section>
@@ -417,28 +392,28 @@ export default function Pricing() {
             </ScrollReveal>
             <StaggerChildren className="space-y-4" stagger={0.1}>
               <StaggerItem>
-              <div className="bg-[#121821] border border-[#ffffff0f] rounded-xl p-6">
-                <h3 className="text-[15px] font-semibold text-white mb-2">Auto Mode is free on all paid plans</h3>
-                <p className="text-[14px] text-[#9aaeba]">Fast, cost-effective models route automatically. No credits burned. Only frontier models like Claude 3.5 Sonnet or GPT-4o draw from your monthly pool at published API rates.</p>
-              </div>
+                <div className="bg-[#121821] border border-[#ffffff0f] rounded-xl p-6">
+                  <h3 className="text-[15px] font-semibold text-white mb-2">Auto Mode is free on all paid plans</h3>
+                  <p className="text-[14px] text-[#9aaeba]">Fast, cost-effective models route automatically. No credits burned. Only frontier models like Claude 3.5 Sonnet or GPT-4o draw from your monthly pool at published API rates.</p>
+                </div>
               </StaggerItem>
               <StaggerItem>
-              <div className="bg-[#121821] border border-[#ffffff0f] rounded-xl p-6">
-                <h3 className="text-[15px] font-semibold text-white mb-2">What happens when credits run out</h3>
-                <p className="text-[14px] text-[#9aaeba]">Paid accounts automatically drop back to Unlimited Auto Mode or local BYOM. You can enable Pay-As-You-Go overages at exact model API cost with zero markup, or upgrade to a higher tier.</p>
-              </div>
+                <div className="bg-[#121821] border border-[#ffffff0f] rounded-xl p-6">
+                  <h3 className="text-[15px] font-semibold text-white mb-2">What happens when credits run out</h3>
+                  <p className="text-[14px] text-[#9aaeba]">Paid accounts automatically drop back to Unlimited Auto Mode or local BYOM. You can enable Pay-As-You-Go overages at exact model API cost with zero markup, or upgrade to a higher tier.</p>
+                </div>
               </StaggerItem>
               <StaggerItem>
-              <div className="bg-[#121821] border border-[#ffffff0f] rounded-xl p-6">
-                <h3 className="text-[15px] font-semibold text-white mb-2">Team credits are pooled</h3>
-                <p className="text-[14px] text-[#9aaeba]">On Team plans, seat credits combine into a single organization balance. If one engineer burns through their allocation, others can still use the shared pool.</p>
-              </div>
+                <div className="bg-[#121821] border border-[#ffffff0f] rounded-xl p-6">
+                  <h3 className="text-[15px] font-semibold text-white mb-2">Team credits are pooled</h3>
+                  <p className="text-[14px] text-[#9aaeba]">On Team plans, seat credits combine into a single organization balance. If one engineer burns through their allocation, others can still use the shared pool.</p>
+                </div>
               </StaggerItem>
               <StaggerItem>
-              <div className="bg-[#121821] border border-[#ffffff0f] rounded-xl p-6">
-                <h3 className="text-[15px] font-semibold text-white mb-2">Credits reset monthly</h3>
-                <p className="text-[14px] text-[#9aaeba]">Unused credits do not roll over. Your pool resets at the beginning of each billing cycle. Cloud compute hours follow the same monthly reset pattern.</p>
-              </div>
+                <div className="bg-[#121821] border border-[#ffffff0f] rounded-xl p-6">
+                  <h3 className="text-[15px] font-semibold text-white mb-2">Credits reset monthly</h3>
+                  <p className="text-[14px] text-[#9aaeba]">Unused credits do not roll over. Your pool resets at the beginning of each billing cycle. Cloud compute hours follow the same monthly reset pattern.</p>
+                </div>
               </StaggerItem>
             </StaggerChildren>
           </div>
@@ -454,15 +429,15 @@ export default function Pricing() {
           <StaggerChildren className="divide-y divide-[#ffffff0f] border-y border-[#ffffff0f]" stagger={0.06}>
             {FAQ.map(([q, a], i) => (
               <StaggerItem key={q}>
-              <details className="group py-5" open={i === 0}>
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-6 text-[15px] font-medium text-white">
-                  <span>{q}</span>
-                  <span className="mkt-mono text-[#12dce5] transition-transform duration-200 group-open:rotate-45">
-                    +
-                  </span>
-                </summary>
-                <p className="mt-3 max-w-[620px] text-[14px] leading-relaxed text-[#a9b7c4]">{a}</p>
-              </details>
+                <details className="group py-5" open={i === 0}>
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-6 text-[15px] font-medium text-white">
+                    <span>{q}</span>
+                    <span className="mkt-mono text-[#12dce5] transition-transform duration-200 group-open:rotate-45">
+                      +
+                    </span>
+                  </summary>
+                  <p className="mt-3 max-w-[620px] text-[14px] leading-relaxed text-[#a9b7c4]">{a}</p>
+                </details>
               </StaggerItem>
             ))}
           </StaggerChildren>
@@ -473,13 +448,13 @@ export default function Pricing() {
           <div className="mkt-hero-bg" />
           <div className="relative mx-auto max-w-[1200px] px-5 py-24 text-center sm:px-8">
             <ScrollReveal>
-              <h2 className="mkt-h2 mx-auto max-w-[600px]">
+              <h2 className="text-5xl font-bold mx-auto max-w-[600px]">
                 Start free. Upgrade when it matters.
               </h2>
             </ScrollReveal>
             <ScrollReveal delay={0.1}>
               <p className="mkt-sub mx-auto mt-5 max-w-[420px]">
-                The Developer tier is free forever. Teams start at $20/mo with AI credits
+                The Developer tier is free forever. Individuals start at $20/mo with AI credits
                 and cloud compute included.
               </p>
             </ScrollReveal>

@@ -3,11 +3,25 @@ const path = require('path');
 
 const read = (rel) => fs.readFileSync(path.resolve(__dirname, '..', rel), 'utf8');
 
-describe('AI agent session activity view', () => {
-  test('shows a parsed action plan, latest activity, and a readable progress timeline', () => {
+describe('AI agent view session', () => {
+  test('shows the request, live session state, and a readable progress timeline', () => {
     const page = read('buildrs-frontend/pages/ai-agents.js');
     const styles = read('buildrs-frontend/styles/AiAgents.module.css');
 
+    expect(page).toContain('function sessionPrompt(execution)');
+    expect(page).toContain('function sessionActivityState(execution, latestLog)');
+    expect(page).toContain("'Waiting for review'");
+    expect(page).toContain("'Thinking'");
+    expect(page).toContain("'Acting'");
+    expect(page).toContain('aria-label="Session conversation"');
+    expect(page).toContain('Run in Background');
+    expect(page).toContain('Review Now');
+    expect(page).toContain('Ask agent to edit, debug, or test...');
+    expect(page).toContain('function AgentApproachCard(');
+    expect(page).toContain('function AgentResponseCard(');
+    expect(page).toContain('function InlineCodeDiff(');
+    expect(page).toContain('navigator.clipboard.writeText(copyText)');
+    expect(page).toContain('aria-label="Agent response and code changes"');
     expect(page).toContain('function actionPlanSteps(plan)');
     expect(page).toContain('() => actionPlanSteps(execution.plan)');
     expect(page).not.toContain('actionPlanSteps(execution.plan || execution.summary)');

@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   ChevronRight,
+  Copy,
   FileCode2,
   GitMerge,
   Loader2,
@@ -76,6 +77,13 @@ function formatClock(value) {
   return date.toLocaleTimeString([], { hour12: false });
 }
 
+function formatMessageTime(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+
 function isoDateTime(value) {
   if (!value) return undefined;
   const date = new Date(value);
@@ -138,10 +146,18 @@ function normalizeAction(action) {
   return 'modified';
 }
 
-function splitUnifiedDiff(diff) {
-  const original = [];
-  const working = [];
-  for (const line of String(diff || '').split('\n')) {
+function inlineDiffRows(file) {
+  const diff = String(file?.diff || '');
+  if (!diff) {
+    const type = normalizeAction(file?.action) === 'created'
+      ? 'added'
+      : normalizeAction(file?.action) === 'deleted'
+        ? 'removed'
+        : 'context';
+    return String(file?.content || '').split(/\r?\n/).map((text) => ({ type, text }));
+  }
+
+  return diff.split(/\r?\n/).flatMap((line) => {
     if (
       line.startsWith('@@') ||
       line.startsWith('---') ||
@@ -149,21 +165,13 @@ function splitUnifiedDiff(diff) {
       line.startsWith('diff ') ||
       line.startsWith('index ') ||
       line.startsWith('new file') ||
-      line.startsWith('deleted file')
-    ) {
-      continue;
-    }
-    if (line.startsWith('+')) working.push(line.slice(1));
-    else if (line.startsWith('-')) original.push(line.slice(1));
-    else if (line.startsWith(' ')) {
-      original.push(line.slice(1));
-      working.push(line.slice(1));
-    } else {
-      original.push(line);
-      working.push(line);
-    }
-  }
-  return { original, working };
+      line.startsWith('deleted file') ||
+      line.startsWith('\\ No newline at end of file')
+    ) return [];
+    if (line.startsWith('+')) return [{ type: 'added', text: line.slice(1) }];
+    if (line.startsWith('-')) return [{ type: 'removed', text: line.slice(1) }];
+    return [{ type: 'context', text: line.startsWith(' ') ? line.slice(1) : line }];
+  });
 }
 
 function terminalRows(execution) {
@@ -219,6 +227,20 @@ function actionPlanSteps(plan) {
     .map((paragraph) => paragraph.replace(/^#{1,6}\s*/gm, '').trim())
     .filter(Boolean)
     .slice(0, 5);
+}
+
+function sessionPrompt(execution) {
+  const description = execution?.contextSnapshot?.task?.description;
+  return typeof description === 'string' ? description.trim() : '';
+}
+
+function sessionActivityState(execution, latestLog) {
+  if (REVIEWABLE.includes(execution?.status)) return 'waiting';
+  if (!IN_PROGRESS.includes(execution?.status) || execution?.status === 'approving') return '';
+  const phase = String(latestLog?.type || '').toLowerCase();
+  return ['generation', 'file_change', 'tool_start', 'tool_result', 'verification'].some((value) => phase.includes(value))
+    ? 'acting'
+    : 'thinking';
 }
 
 function terminalTone(type, metadata = null) {
@@ -343,26 +365,103 @@ function ResultPill({ status }) {
   return <span className={`${s.statusPill} ${className}`}>{label}</span>;
 }
 
-function CodeColumn({ title, lines, tone }) {
+function InlineCodeDiff({ file }) {
+  const [copyStatus, setCopyStatus] = useState('');
+  const rows = inlineDiffRows(file);
+  const additions = rows.filter((row) => row.type === 'added').length;
+  const removals = rows.filter((row) => row.type === 'removed').length;
+  const copyText = file.diff || file.content || '';
+
+  const copyChanges = async () => {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard access is unavailable');
+      await navigator.clipboard.writeText(copyText);
+      setCopyStatus('Copied');
+    } catch (error) {
+      setCopyStatus(error.message || 'Could not copy changes');
+    }
+  };
+
   return (
-    <div>
-      <p className={s.diffColumnLabel}>{title}</p>
-      <div className={s.codeBox}>
-        {lines && lines.length ? (
-          lines.map((line, index) => (
-            <div
-              key={`${index}-${line}`}
-              className={`${s.codeLine} ${tone === 'added' ? s.lineAdded : tone === 'removed' ? s.lineRemoved : ''}`}
-            >
-              <span className={s.lineNumber}>{index + 1}</span>
-              <span>{line || ' '}</span>
-            </div>
-          ))
-        ) : (
-          <div className={s.codeEmpty}>No previous version to display</div>
-        )}
+    <div className={s.inlineDiff}>
+      <div className={s.inlineDiffHeader}>
+        <span className={s.inlineDiffPath}><FileCode2 size={13} /> {file.path}</span>
+        <span className={s.inlineDiffStats}>
+          <span>+{additions}</span> <span>−{removals}</span>
+        </span>
+        <button type="button" className={s.inlineDiffCopy} onClick={copyChanges} disabled={!copyText}>
+          <Copy size={12} /> Copy
+        </button>
+        {copyStatus && <span className={s.inlineDiffCopyStatus} role="status">{copyStatus}</span>}
+      </div>
+      {file.diff && (
+        <p className={s.inlineDiffCaption}>Unified diff</p>
+      )}
+      {!file.diff && file.content && (
+        <p className={s.inlineDiffCaption}>Full file content · diff unavailable</p>
+      )}
+      <div className={s.inlineDiffCode} role="region" aria-label={`Changes in ${file.path}`} tabIndex={0}>
+        {rows.length ? rows.map((row, index) => (
+          <div
+            key={`${index}-${row.type}`}
+            className={`${s.inlineDiffRow} ${row.type === 'added' ? s.inlineDiffAdded : row.type === 'removed' ? s.inlineDiffRemoved : ''}`}
+          >
+            <span className={s.inlineDiffMarker}>{row.type === 'added' ? '+' : row.type === 'removed' ? '−' : ' '}</span>
+            <span>{row.text || ' '}</span>
+          </div>
+        )) : <p className={s.inlineDiffEmpty}>No diff content is available for this file.</p>}
       </div>
     </div>
+  );
+}
+
+function AgentApproachCard({ prompt, planSteps, latestLogMessage }) {
+  return (
+    <section className={s.agentApproachCard} aria-label="Agent approach summary">
+      <h2 className={s.agentApproachTitle}><Sparkles size={15} /> Agent Reasoning <span>· Why</span></h2>
+      <dl className={s.agentApproachList}>
+        {prompt && (
+          <div className={s.agentApproachRow}>
+            <dt>Goal</dt>
+            <dd>{prompt}</dd>
+          </div>
+        )}
+        {planSteps.length > 0 && (
+          <div className={s.agentApproachRow}>
+            <dt>Approach</dt>
+            <dd>{planSteps.join(' · ')}</dd>
+          </div>
+        )}
+        {latestLogMessage && (
+          <div className={s.agentApproachRow}>
+            <dt>Latest step</dt>
+            <dd>{latestLogMessage}</dd>
+          </div>
+        )}
+      </dl>
+      <p className={s.agentApproachNote}>Summary of the task, implementation plan, and recorded progress.</p>
+    </section>
+  );
+}
+
+function AgentResponseCard({ execution, files, running }) {
+  const responseTime = execution.completedAt || execution.updatedAt;
+
+  return (
+    <article className={s.sessionAgentMessage}>
+      <div className={s.sessionMessageHead}>
+        <div className={s.agentResponseIdentity}>
+          <span>AI Agent</span>
+          {execution.model && <span>{execution.model}</span>}
+          {execution.startedAt && <span>{formatDuration(execution.startedAt, endOf(execution))}</span>}
+        </div>
+        {formatMessageTime(responseTime) && (
+          <time dateTime={isoDateTime(responseTime)}>{formatMessageTime(responseTime)}</time>
+        )}
+      </div>
+      <p>{execution.summary || (running ? 'The agent is working on your request. Its response and code changes will appear here.' : 'No response summary was recorded for this session.')}</p>
+      {files.map((file) => <InlineCodeDiff key={file.path} file={file} />)}
+    </article>
   );
 }
 
@@ -589,14 +688,15 @@ function StartSession({ initialTitle, model, company, onBack, onStarted, onOpenM
   );
 }
 
-function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onNewSession, busy, notice, error, onApprove, onReject, onCancel, onRetry }) {
-  const [selectedPath, setSelectedPath] = useState('');
+function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onSubmitTweak, onNewSession, busy, notice, error, onApprove, onReject, onCancel, onRetry }) {
   const [confirmReject, setConfirmReject] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [instruction, setInstruction] = useState('');
   const terminalListRef = useRef(null);
   const meta = statusMeta(execution.status);
   const reviewable = REVIEWABLE.includes(execution.status);
   const running = IN_PROGRESS.includes(execution.status);
+  const prompt = sessionPrompt(execution);
   // Stop is not offered while a merge is in flight (`approving`): cancelling
   // then would race the branch cleanup against the merge.
   const stoppable = ['queued', 'running'].includes(execution.status);
@@ -604,7 +704,6 @@ function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onNe
   const rejected = execution.status === 'rejected';
   const cancelled = execution.status === 'cancelled';
   const files = useMemo(() => filesOf(execution), [execution]);
-  const selectedFile = files.find((file) => file.path === selectedPath) || files[0] || null;
   const logs = useMemo(() => terminalRows(execution), [execution]);
   const latestLogMessage = logs.length ? logs[logs.length - 1].message : '';
   const planSteps = useMemo(
@@ -612,6 +711,16 @@ function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onNe
     [execution.plan]
   );
   const latestLog = logs.length ? logs[logs.length - 1] : null;
+  const activityState = sessionActivityState(execution, latestLog);
+  const activityLabel = activityState === 'waiting'
+    ? 'Waiting for review'
+    : activityState === 'thinking'
+      ? 'Thinking'
+      : activityState === 'acting'
+        ? 'Acting'
+        : meta.label;
+  const sessionTime = formatMessageTime(execution.createdAt || execution.startedAt);
+  const followUps = (execution.tweaks || []).filter((tweak) => tweak?.instruction);
 
   useEffect(() => {
     if (tab === 'terminal' && running && terminalListRef.current) {
@@ -631,27 +740,13 @@ function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onNe
         : notEvaluatedChecks
           ? 'Needs evaluation'
           : 'All checks passed';
-  const progress = progressOf(execution);
-
-  useEffect(() => {
-    if (files.length && !files.some((file) => file.path === selectedPath)) {
-      setSelectedPath(files[0].path);
-    }
-  }, [execution._id, files, selectedPath]);
-
-  const diffData = useMemo(() => {
-    if (!selectedFile) return { original: null, working: [] };
-    if (selectedFile.diff) return splitUnifiedDiff(selectedFile.diff);
-    if (selectedFile.content) {
-      return {
-        original: normalizeAction(selectedFile.action) === 'created' ? null : null,
-        working: selectedFile.content.split('\n'),
-      };
-    }
-    return { original: null, working: [] };
-  }, [selectedFile]);
-
   const fileCount = files.length || execution.diffSummary?.filesChanged || 0;
+  const submitInstruction = async (event) => {
+    event.preventDefault();
+    const value = instruction.trim();
+    if (!value || (!reviewable && execution.status !== 'failed') || busy) return;
+    if (await onSubmitTweak(value)) setInstruction('');
+  };
 
   return (
     <>
@@ -660,28 +755,29 @@ function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onNe
       </button>
 
       <div className={s.detailHead}>
-        <div>
+        <div className={s.sessionHeading}>
           <h1 className={s.detailTitle}>{execution.taskTitle || 'Untitled session'}</h1>
           <p className={s.detailSub}>
             {execution.taskId ? `${String(execution.taskId).slice(-8).toUpperCase()} · ` : ''}
             {execution.branch || 'Branch pending'}
           </p>
+          <span className={`${s.sessionStatus} ${activityState ? s[`sessionStatus_${activityState}`] : TONE_CLASS[meta.tone] || ''}`} aria-live="polite">
+            <span className={s.sessionStatusDot} />
+            {activityLabel}
+          </span>
         </div>
         <div className={s.detailActions}>
-          {reviewable && (
+          {reviewable && <button type="button" className={s.buttonPrimary} onClick={() => onTab('diff')}><FileCode2 size={16} /> Review Now</button>}
+          {reviewable && tab === 'diff' && (
             <>
               <button type="button" className={s.buttonPrimary} onClick={onApprove} disabled={busy}>
-                {busy ? <Loader2 size={16} className={s.spinner} /> : <GitMerge size={16} />}
-                Approve &amp; Merge
+                {busy ? <Loader2 size={16} className={s.spinner} /> : <GitMerge size={16} />} Approve &amp; Merge
               </button>
-              <button type="button" className={s.button} onClick={onTweak} disabled={busy}>
-                <Wrench size={15} /> Tweak
-              </button>
-              <button type="button" className={s.buttonDanger} onClick={() => setConfirmReject(true)} disabled={busy}>
-                Reject
-              </button>
+              <button type="button" className={s.button} onClick={onTweak} disabled={busy}><Wrench size={15} /> Tweak</button>
+              <button type="button" className={s.buttonDanger} onClick={() => setConfirmReject(true)} disabled={busy}>Reject</button>
             </>
           )}
+          {running && <button type="button" className={s.buttonPrimary} onClick={onBack}>Run in Background</button>}
           {stoppable && (
             <button type="button" className={s.buttonDanger} onClick={() => setConfirmCancel(true)} disabled={busy}>
               <X size={15} /> Stop Session
@@ -697,7 +793,7 @@ function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onNe
               <Sparkles size={15} /> Start New Session
             </button>
           )}
-          {!reviewable && !merged && !rejected && !cancelled && (
+          {!running && !reviewable && !merged && !rejected && !cancelled && execution.status !== 'failed' && (
             <button type="button" className={s.button} onClick={onRefresh} disabled={busy}>
               <RefreshCw size={15} /> Refresh
             </button>
@@ -757,47 +853,6 @@ function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onNe
       {notice && <p className={s.alertSuccess}>{notice}</p>}
       {error && <p className={s.alert}>{error}</p>}
 
-      <div className={s.metaStrip}>
-        <div>
-          <p className={s.metaStripLabel}>Status</p>
-          <p className={s.metaStripValue} style={{ color: meta.tone === 'running' ? '#e5b84a' : meta.tone === 'review' ? '#12dce5' : meta.tone === 'merged' ? '#30d158' : meta.tone === 'rejected' ? '#ff8189' : '#e8f3f7' }}>
-            {meta.label}
-          </p>
-        </div>
-        <div>
-          <p className={s.metaStripLabel}>Model</p>
-          <p className={s.metaStripValue}>{execution.model || '—'}</p>
-        </div>
-        <div>
-          <p className={s.metaStripLabel}>Duration</p>
-          <p className={s.metaStripValue}>{formatDuration(execution.startedAt || execution.createdAt, endOf(execution))}</p>
-        </div>
-        <div>
-          <p className={s.metaStripLabel}>Files changed</p>
-          <p className={s.metaStripValue}>{fileCount}</p>
-        </div>
-        <div>
-          <p className={s.metaStripLabel}>Progress</p>
-          <div className={s.progressWrap}>
-            <span className={s.metaStripValue} style={{ minWidth: 42 }}>
-              {progress === null ? (cancelled ? '—' : 'In progress') : `${progress}%`}
-            </span>
-            {!(cancelled && progress === null) && (
-              <span className={s.progressTrack}>
-                {progress === null ? (
-                  <span className={s.progressIndeterminate} />
-                ) : (
-                  <span
-                    className={`${s.progressFill} ${running ? s.progressFillRunning : ''} ${meta.tone === 'merged' ? s.progressFillMerged : ''}`}
-                    style={{ width: `${progress}%` }}
-                  />
-                )}
-              </span>
-            )}
-          </div>
-        </div>
-      </div>
-
       {rejected && (
         <>
           <div className={s.rejectedBanner}>
@@ -825,10 +880,10 @@ function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onNe
       <>
       <div className={s.tabs} role="tablist" aria-label="Session views">
         <button type="button" role="tab" aria-selected={tab === 'terminal'} className={`${s.tab} ${tab === 'terminal' ? s.tabActive : ''}`} onClick={() => onTab('terminal')}>
-          Terminal
+          Conversation
         </button>
         <button type="button" role="tab" aria-selected={tab === 'diff'} className={`${s.tab} ${tab === 'diff' ? s.tabActive : ''}`} onClick={() => onTab('diff')}>
-          Diff {fileCount ? fileCount : ''}
+          Changes {fileCount ? fileCount : ''}
         </button>
         <button type="button" role="tab" aria-selected={tab === 'validation'} className={`${s.tab} ${tab === 'validation' ? s.tabActive : ''}`} onClick={() => onTab('validation')}>
           Validation
@@ -836,6 +891,78 @@ function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onNe
       </div>
 
       {tab === 'terminal' && (
+        <>
+        <section className={s.sessionMessages} aria-label="Session conversation">
+          {prompt ? (
+            <article className={s.sessionUserMessage}>
+              <div className={s.sessionMessageHead}>
+                <span>You</span>
+                {sessionTime && <time dateTime={isoDateTime(execution.createdAt || execution.startedAt)}>{sessionTime}</time>}
+              </div>
+              <p>{prompt}</p>
+            </article>
+          ) : (
+            <article className={s.sessionUserMessage}>
+              <div className={s.sessionMessageHead}><span>You</span></div>
+              <p>No task description was saved for this session.</p>
+            </article>
+          )}
+
+          {followUps.map((followUp, index) => (
+            <article className={s.sessionUserMessage} key={`${followUp.addedAt || 'follow-up'}-${index}`}>
+              <div className={s.sessionMessageHead}>
+                <span>You</span>
+                {formatMessageTime(followUp.addedAt) && <time dateTime={isoDateTime(followUp.addedAt)}>{formatMessageTime(followUp.addedAt)}</time>}
+              </div>
+              <p>{followUp.instruction}</p>
+            </article>
+          ))}
+
+          {(running || latestLogMessage) && (
+            <article className={s.sessionActivityCard} aria-live="polite">
+              <div className={s.sessionMessageHead}>
+                <span className={s.sessionActivityTitle}>
+                  {running && <Loader2 size={15} className={s.spinner} />}
+                  {running ? 'Live update' : 'Latest update'}
+                </span>
+                {latestLog?.timestamp && (
+                  <time dateTime={isoDateTime(latestLog.timestamp)}>{formatMessageTime(latestLog.timestamp)}</time>
+                )}
+              </div>
+              <p>{latestLogMessage || 'The agent is preparing the first progress update.'}</p>
+            </article>
+          )}
+
+          {(prompt || planSteps.length > 0 || latestLogMessage) && (
+            <AgentApproachCard prompt={prompt} planSteps={planSteps} latestLogMessage={latestLogMessage} />
+          )}
+
+          {(execution.summary || files.length > 0 || running) && (
+            <AgentResponseCard execution={execution} files={files} running={running} />
+          )}
+
+          {planSteps.length > 0 && (
+            <details className={s.sessionPlanDetails}>
+              <summary>Show action plan ({planSteps.length} steps)</summary>
+              <ol className={s.actionPlanList}>
+                {planSteps.map((step, index) => <li className={s.actionPlanItem} key={`${index}-${step}`}><span className={s.actionPlanNumber}>{String(index + 1).padStart(2, '0')}</span><span className={s.actionPlanText}>{step}</span></li>)}
+              </ol>
+            </details>
+          )}
+
+          {reviewable && (
+            <div className={s.sessionReviewActions}>
+              <button type="button" className={s.buttonPrimary} onClick={onApprove} disabled={busy}>
+                {busy ? <Loader2 size={16} className={s.spinner} /> : <GitMerge size={16} />} Approve &amp; Merge
+              </button>
+              <button type="button" className={s.button} onClick={onTweak} disabled={busy}><Wrench size={15} /> Open tweak form</button>
+              <button type="button" className={s.buttonDanger} onClick={() => setConfirmReject(true)} disabled={busy}>Reject</button>
+            </div>
+          )}
+        </section>
+
+        <details className={s.sessionActivityDetails}>
+          <summary>Detailed activity · {logs.length} updates</summary>
         <section className={s.panelFlat}>
           <div className={s.terminalHead}>
             <div>
@@ -964,72 +1091,41 @@ function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onNe
             </span>
           </div>
         </section>
+        </details>
+
+        <div className={s.sessionComposerArea}>
+          <div className={s.sessionComposerMeta}>
+            {reviewable && (
+              <div className={s.sessionSuggestions}>
+                <button type="button" className={s.sessionSuggestion} onClick={() => setInstruction('Run the test suite')} disabled={busy}>Run the test suite</button>
+                <button type="button" className={s.sessionSuggestion} onClick={() => setInstruction('Explain the changes')} disabled={busy}>Explain the changes</button>
+              </div>
+            )}
+            {execution.model && <span className={s.sessionModel} aria-label="Session model">{execution.model}</span>}
+          </div>
+          <form className={s.sessionComposer} onSubmit={submitInstruction}>
+            <textarea
+              value={instruction}
+              onChange={(event) => setInstruction(event.target.value)}
+              placeholder={running ? 'The agent is working. You can send a follow-up when it is ready for review.' : 'Ask agent to edit, debug, or test...'}
+              aria-label="Message the agent"
+              maxLength={4000}
+              disabled={running || busy || (!reviewable && execution.status !== 'failed')}
+              rows={1}
+            />
+            <button type="submit" className={s.buttonPrimary} disabled={!instruction.trim() || running || busy || (!reviewable && execution.status !== 'failed')}>
+              {busy ? <Loader2 size={15} className={s.spinner} /> : 'Execute'}
+              {!busy && <span aria-hidden="true">↑</span>}
+            </button>
+          </form>
+        </div>
+        </>
       )}
 
       {tab === 'diff' && (
-        <section className={s.panelFlat}>
+        <section className={s.sessionChangesView} aria-label="Agent response and code changes">
           {files.length ? (
-            <div className={s.diffLayout}>
-              <div>
-                <h2 className={s.terminalTitle}>Changed files</h2>
-                <p className={s.muted} style={{ marginBottom: 12 }}>{fileCount} file{fileCount === 1 ? '' : 's'}{running ? ' · updating live' : ''}</p>
-                <div className={s.fileList}>
-                  {files.map((file) => {
-                    const action = normalizeAction(file.action);
-                    return (
-                      <button
-                        key={file.path}
-                        type="button"
-                        className={`${s.fileItem} ${selectedFile?.path === file.path ? s.fileItemActive : ''}`}
-                        onClick={() => setSelectedPath(file.path)}
-                      >
-                        <span className={s.fileName}>{file.path.split('/').pop()}</span>
-                        <span className={s.fileMeta}>
-                          <span>{file.path.includes('/') ? file.path.slice(0, file.path.lastIndexOf('/')) : 'root'}</span>
-                          <span className={action === 'created' ? s.actionCreated : action === 'deleted' ? s.actionDeleted : s.actionModified}>
-                            {action}
-                          </span>
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-              <div className={s.diffPane}>
-                {selectedFile ? (
-                  <>
-                    <div className={s.diffHead}>
-                      <p className={s.diffPath}>{selectedFile.path}</p>
-                      <span className={`${s.statusPill} ${normalizeAction(selectedFile.action) === 'created' ? s.statusMerged : normalizeAction(selectedFile.action) === 'deleted' ? s.statusRejected : s.statusRunning}`}>
-                        {normalizeAction(selectedFile.action)}
-                      </span>
-                    </div>
-                    <div className={s.diffColumns}>
-                      <CodeColumn
-                        title="Original"
-                        lines={normalizeAction(selectedFile.action) === 'created' ? null : diffData.original}
-                        tone="removed"
-                      />
-                      <CodeColumn title={cancelled ? 'Discarded changes' : 'Working changes'} lines={diffData.working} tone="added" />
-                    </div>
-                    <div className={s.diffFooter}>
-                      <span>
-                        {merged
-                          ? 'Changes are archived. This session is complete.'
-                          : cancelled
-                            ? 'Session stopped. These changes were discarded.'
-                            : running
-                              ? 'Changes update while the agent is running.'
-                              : 'Final changes for review.'}
-                      </span>
-                      <span className={s.readOnly}>Read-only</span>
-                    </div>
-                  </>
-                ) : (
-                  <div className={s.stateBlock}>Select a file to inspect its changes.</div>
-                )}
-              </div>
-            </div>
+            <AgentResponseCard execution={execution} files={files} running={running} />
           ) : (
             <div className={s.stateBlock}>
               <FileCode2 size={26} />
@@ -1348,7 +1444,17 @@ function AiAgentsPage() {
       setNotice('Session approved and merged.');
       await refreshSessions();
     } catch (err) {
-      setActionError(err.message || 'The session could not be approved.');
+      const requestId = err?.requestId || err?.data?.requestId;
+      console.error('[ai-agent] approve and merge failed', {
+        executionId: String(session._id),
+        taskId: session.taskId ? String(session.taskId) : null,
+        status: err?.status || null,
+        code: err?.code || err?.data?.code || null,
+        requestId: requestId || null,
+        message: err?.message || 'Unknown error',
+      });
+      const message = err?.message || 'The session could not be approved.';
+      setActionError(requestId ? `${message} (Request ID: ${requestId})` : message);
     } finally {
       setBusy(false);
     }
@@ -1401,7 +1507,7 @@ function AiAgentsPage() {
   }, [session, refreshSessions]);
 
   const submitTweak = useCallback(async (instruction) => {
-    if (!session) return;
+    if (!session) return false;
     setBusy(true);
     setActionError('');
     try {
@@ -1409,8 +1515,10 @@ function AiAgentsPage() {
       setNotice('Tweak submitted. The agent will update this branch.');
       await refreshSessions();
       router.push({ pathname: '/ai-agents', query: { session: session._id } });
+      return true;
     } catch (err) {
       setActionError(err.message || 'The tweak could not be submitted.');
+      return false;
     } finally {
       setBusy(false);
     }
@@ -1490,6 +1598,7 @@ function AiAgentsPage() {
           onTweak={() => router.push({ pathname: '/ai-agents', query: { session: session._id, view: 'tweak' } })}
           onRefresh={() => refreshSessions()}
           onRetry={retrySession}
+          onSubmitTweak={submitTweak}
           onNewSession={() => router.push('/ai-agents?view=start')}
           busy={busy}
           notice={notice}
