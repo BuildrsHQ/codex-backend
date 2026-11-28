@@ -765,11 +765,13 @@ function ModelPicker({ current, onClose, onSave }) {
   );
 }
 
-function StartSession({ initialTitle, model, company, onBack, onStarted, onOpenModelPicker }) {
+function StartSession({ initialTitle, model, company, companies, onBack, onStarted, onOpenModelPicker }) {
   const [name, setName] = useState(initialTitle || '');
   const [prompt, setPrompt] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const workspaceList = Array.isArray(companies) && companies.length > 0 ? companies : (company ? [company] : []);
+  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState(company?._id || '');
 
   const submit = async (event) => {
     event.preventDefault();
@@ -792,7 +794,8 @@ function StartSession({ initialTitle, model, company, onBack, onStarted, onOpenM
         payload.provider = model.provider;
         payload.model = model.model;
       }
-      if (company?._id) payload.workspaceId = company._id;
+      const chosenId = selectedWorkspaceId || company?._id;
+      if (chosenId) payload.workspaceId = chosenId;
       const data = await agentApi.delegate(payload);
       const execution = data.execution || {};
       await onStarted(execution._id || execution.id);
@@ -843,10 +846,23 @@ function StartSession({ initialTitle, model, company, onBack, onStarted, onOpenM
 
         <div className={s.fieldRow}>
           <div className={s.field}>
-            <span className={s.fieldLabel}>Repository</span>
-            <div className={s.input} style={{ color: '#9ab0ba' }}>
-              {company?.name || 'Personal workspace'}
-            </div>
+            <span className={s.fieldLabel}>Repository / Workspace</span>
+            {workspaceList.length > 1 ? (
+              <select
+                className={s.select}
+                value={selectedWorkspaceId}
+                onChange={(e) => setSelectedWorkspaceId(e.target.value)}
+              >
+                <option value="">Personal workspace</option>
+                {workspaceList.map((ws) => (
+                  <option key={ws._id} value={ws._id}>{ws.name}</option>
+                ))}
+              </select>
+            ) : (
+              <div className={s.input} style={{ color: '#9ab0ba' }}>
+                {workspaceList[0]?.name || 'Personal workspace'}
+              </div>
+            )}
             <p className={s.hint}>The agent reads the codebase in this workspace.</p>
           </div>
           <div className={s.field}>
@@ -936,7 +952,7 @@ function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onSu
   const submitInstruction = async (event) => {
     event.preventDefault();
     const value = instruction.trim();
-    if (!value || (!reviewable && execution.status !== 'failed') || busy) return;
+    if (!value || running || busy || (!reviewable && execution.status !== 'failed')) return;
     if (await onSubmitTweak(value)) setInstruction('');
   };
 
@@ -1319,16 +1335,51 @@ function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onSu
             <textarea
               value={instruction}
               onChange={(event) => setInstruction(event.target.value)}
-              placeholder={running ? 'The agent is working. You can send a follow-up when it is ready for review.' : 'Ask agent or type @ to mention a subagent'}
+              placeholder={
+                running
+                  ? 'The agent is working…'
+                  : reviewable
+                    ? 'Ask agent or type @ to mention a subagent'
+                    : merged
+                      ? 'Session complete — start a new session to continue.'
+                      : cancelled
+                        ? 'Session stopped — start a new session to try again.'
+                        : rejected
+                          ? 'Session rejected — start a new session to try again.'
+                          : execution.status === 'failed'
+                            ? 'Describe the fix you want and retry…'
+                            : 'Ask agent or type @ to mention a subagent'
+              }
               aria-label="Message the agent"
               maxLength={4000}
-              disabled={running || busy || (!reviewable && execution.status !== 'failed')}
+              disabled={busy}
               rows={1}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  submitInstruction(e);
+                }
+              }}
             />
-            <button type="submit" className={s.buttonPrimary} disabled={!instruction.trim() || running || busy || (!reviewable && execution.status !== 'failed')}>
-              {busy ? <Loader2 size={15} className={s.spinner} /> : 'Execute'}
-              {!busy && <span aria-hidden="true">↑</span>}
-            </button>
+            {(reviewable || execution.status === 'failed') ? (
+              <button
+                type="submit"
+                className={s.buttonPrimary}
+                disabled={!instruction.trim() || running || busy}
+              >
+                {busy ? <Loader2 size={15} className={s.spinner} /> : 'Execute'}
+                {!busy && <span aria-hidden="true">↑</span>}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className={s.buttonPrimary}
+                onClick={onNewSession}
+                disabled={running || busy}
+              >
+                <Sparkles size={14} /> New Session
+              </button>
+            )}
           </form>
         </div>
         </>
@@ -1500,7 +1551,7 @@ function AiAgentsPage() {
   const router = useRouter();
   const user = useAuthStore((state) => state.user);
   const subscription = useAuthStore((state) => state.subscription);
-  const { selectedCompany } = useCurrentCompany();
+  const { selectedCompany, companies } = useCurrentCompany();
   const userId = user?._id || user?.id || user?.userId || null;
 
   const view = router.query.view;
@@ -1751,6 +1802,7 @@ function AiAgentsPage() {
           initialTitle={typeof router.query.title === 'string' ? router.query.title : ''}
           model={model}
           company={selectedCompany}
+          companies={companies}
           onBack={() => router.push('/ai-agents')}
           onStarted={async (id) => {
             setActionError('');
