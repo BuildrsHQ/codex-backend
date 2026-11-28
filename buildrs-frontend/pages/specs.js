@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
-import { AlertTriangle, Check, CheckCircle2, CircleHelp, FileCode2, FolderGit2, Loader2, Plus, Play, ShieldAlert, X } from 'lucide-react';
+import { AlertTriangle, Check, CheckCircle2, CircleHelp, Loader2, Plus, Play, ShieldAlert, X } from 'lucide-react';
 import Sidebar from '../components/Sidebar';
 import AuthGuard from '../components/AuthGuard';
 import useAuthStore from '../store/authStore';
 import { apiFetch, projectApi } from '../lib/api';
 import PageHeader from '../components/PageHeader';
+import { EmptySchematic, SpecContractGlyph } from '../components/DashboardIcons';
 
 const CHECK_TYPES = ['code_pattern', 'test_name', 'file_exists', 'ast_import', 'route', 'contract_test', 'ai_review', 'manual'];
 const CHECK_VALUE_TYPES = ['code_pattern', 'file_exists', 'test_name', 'ast_import', 'route', 'contract_test'];
@@ -18,13 +19,100 @@ const EMPTY_FORM = {
 };
 
 const STATUS_STYLE = {
-  unvalidated: { color: '#9aa1ae', Icon: CircleHelp },
-  healthy: { color: '#34d399', Icon: CheckCircle2 },
+  unvalidated: { color: '#9aaeba', Icon: CircleHelp },
+  healthy: { color: '#56e5a9', Icon: CheckCircle2 },
   warning: { color: '#e5b84a', Icon: AlertTriangle },
-  partial: { color: '#9aa1ae', Icon: CircleHelp },
-  failing: { color: '#f87171', Icon: ShieldAlert },
-  drifted: { color: '#f87171', Icon: AlertTriangle },
+  partial: { color: '#9aaeba', Icon: CircleHelp },
+  failing: { color: '#ec8f8f', Icon: ShieldAlert },
+  drifted: { color: '#ec8f8f', Icon: AlertTriangle },
 };
+
+function SpecsLibraryListSkeleton() {
+  return (
+    <div className="specs-library-list" role="status" aria-label="Loading specifications">
+      {[0, 1, 2, 3].map((item) => (
+        <div key={item} className="specs-library-item pointer-events-none">
+          <div className="flex items-center justify-between gap-2">
+            <div className="h-3.5 w-32 animate-pulse rounded bg-white/[0.08]" />
+            <div className="h-3.5 w-14 animate-pulse rounded-full bg-white/[0.06]" />
+          </div>
+          <div className="h-3 w-44 max-w-full animate-pulse rounded bg-white/[0.05]" />
+          <div className="h-2.5 w-28 animate-pulse rounded bg-white/[0.04]" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function SpecsDetailSkeleton() {
+  return (
+    <div role="status" aria-label="Loading specification details">
+      <div className="specs-detail-header">
+        <div className="space-y-2 flex-1">
+          <div className="flex items-center gap-2.5">
+            <div className="h-5 w-44 animate-pulse rounded bg-white/[0.09]" />
+            <div className="h-4 w-20 animate-pulse rounded bg-[#12dce5]/15" />
+          </div>
+          <div className="h-3 w-56 animate-pulse rounded bg-white/[0.05]" />
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="h-8 w-16 animate-pulse rounded-lg bg-[#0a0d15]" />
+          <div className="h-8 w-8 animate-pulse rounded-lg bg-[#0a0d15]" />
+          <div className="h-8 w-32 animate-pulse rounded-lg bg-[#12dce5]/25" />
+        </div>
+      </div>
+
+      <div className="specs-stats">
+        {[0, 1, 2, 3, 4].map((cell) => (
+          <div key={cell}>
+            <div className="h-2.5 w-14 animate-pulse rounded bg-white/[0.05]" />
+            <div className="mt-1 h-4 w-10 animate-pulse rounded bg-white/[0.09]" />
+          </div>
+        ))}
+      </div>
+
+      <div className="specs-scope space-y-2">
+        <div className="h-3.5 w-28 animate-pulse rounded bg-white/[0.07]" />
+        <div className="h-3 w-4/5 animate-pulse rounded bg-white/[0.05]" />
+      </div>
+
+      <div className="specs-requirements">
+        {[0, 1, 2].map((row) => (
+          <div key={row} className="specs-requirement">
+            <div className="h-6 w-6 shrink-0 animate-pulse rounded-full bg-white/[0.07]" />
+            <div className="flex-1 space-y-2">
+              <div className="flex items-center gap-2">
+                <div className="h-3.5 w-24 animate-pulse rounded bg-[#12dce5]/20" />
+                <div className="h-4 w-16 animate-pulse rounded-full bg-white/[0.06]" />
+              </div>
+              <div className="h-3 w-11/12 animate-pulse rounded bg-white/[0.05]" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function SpecsWorkspaceSkeleton() {
+  return (
+    <div className="specs-workspace" role="status" aria-label="Loading specs workspace">
+      <section className="specs-library">
+        <div className="specs-library-heading">
+          <div className="space-y-1.5">
+            <div className="h-4 w-28 animate-pulse rounded bg-white/[0.09]" />
+            <div className="h-3 w-24 animate-pulse rounded bg-white/[0.05]" />
+          </div>
+          <div className="h-8 w-24 animate-pulse rounded-lg bg-[#12dce5]/25" />
+        </div>
+        <SpecsLibraryListSkeleton />
+      </section>
+      <section className="specs-detail">
+        <SpecsDetailSkeleton />
+      </section>
+    </div>
+  );
+}
 
 function statusLabel(status) {
   if (status === 'healthy') return 'All Pass';
@@ -334,8 +422,15 @@ export default function SpecsPage() {
               </div>
               <form className="specs-editor-form" onSubmit={saveSpec}>
                 <div className="specs-editor-banner">
-                  <h2>{editing._id ? 'Edit Specification' : 'New Specification'}</h2>
-                  <p>Define executable rules that keep architecture, security, and implementation decisions aligned.</p>
+                  <div className="flex items-start gap-3">
+                    <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#9a4ff8]/30 bg-[#9a4ff8]/10">
+                      <SpecContractGlyph className="h-4 w-4" />
+                    </div>
+                    <div>
+                      <h2>{editing._id ? 'Edit Specification' : 'New Specification'}</h2>
+                      <p>Define executable rules that keep architecture, security, and implementation decisions aligned.</p>
+                    </div>
+                  </div>
                 </div>
                 {notice && <div className="std-alert std-alert-error specs-editor-alert">{notice}</div>}
 
@@ -484,31 +579,36 @@ export default function SpecsPage() {
           <div className="specs-content">
             {notice && <div className="std-alert std-alert-error">{notice}</div>}
             {loadError && <div className="std-alert std-alert-error">{loadError}</div>}
-            {loadingProjects ? <div className="specs-empty"><Loader2 className="w-5 h-5 animate-spin" /></div> : !projects.length ? (
+            {loadingProjects ? <SpecsWorkspaceSkeleton /> : !projects.length ? (
               <div className="specs-empty-card">
-                <FolderGit2 className="w-7 h-7 text-[#2fd6e6] mb-4" />
+                <EmptySchematic variant="projects" className="h-14 w-14 mb-4" />
                 <p className="dash-empty-title">No projects yet</p>
                 <p className="dash-empty-sub mb-5">Specs belong to a project. Create a project to start writing executable contracts — no workspace needed.</p>
-                <button className="btn-workspace btn-primary" type="button" onClick={() => router.push('/workspace')}><Plus className="w-4 h-4" /> Create a project</button>
+                <button className="ov-btn-primary" type="button" onClick={() => router.push('/projects')}><Plus className="w-3.5 h-3.5 stroke-[2.2]" /> Create a project</button>
               </div>
             ) : (
               <div className="specs-workspace">
                 <section className="specs-library" aria-label="Specifications">
                   <div className="specs-library-heading">
-                    <div>
-                      <h2>Specifications</h2>
-                      <p>{specs.length} executable contract{specs.length === 1 ? '' : 's'}</p>
+                    <div className="flex items-center gap-2.5">
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#9a4ff8]/30 bg-[#9a4ff8]/10">
+                        <SpecContractGlyph className="h-4 w-4" />
+                      </div>
+                      <div>
+                        <h2>Specifications</h2>
+                        <p>{loading ? 'Syncing contracts…' : `${specs.length} executable contract${specs.length === 1 ? '' : 's'}`}</p>
+                      </div>
                     </div>
-                    <button type="button" className="btn-workspace btn-primary" onClick={() => openEditor()} disabled={!projectId}>
-                      <Plus className="w-4 h-4" /><span>New Spec</span>
+                    <button type="button" className="ov-btn-primary" onClick={() => openEditor()} disabled={!projectId}>
+                      <Plus className="w-3.5 h-3.5 stroke-[2.2]" /><span>New Spec</span>
                     </button>
                   </div>
-                  {loading ? <div className="specs-empty"><Loader2 className="w-5 h-5 animate-spin" /><span>Loading specs...</span></div> : specs.length === 0 ? (
+                  {loading ? <SpecsLibraryListSkeleton /> : specs.length === 0 ? (
                     <div className="specs-empty">
-                      <FileCode2 className="w-6 h-6" />
+                      <EmptySchematic variant="specs" className="w-12 h-12" />
                       <p>No specs in this project</p>
                       <span>Create a scoped contract with requirements agents can check against code.</span>
-                      <button className="btn-workspace btn-primary" type="button" onClick={() => openEditor()}><Plus className="w-4 h-4" /> Create first spec</button>
+                      <button className="ov-btn-primary" type="button" onClick={() => openEditor()}><Plus className="w-3.5 h-3.5 stroke-[2.2]" /> Create first spec</button>
                     </div>
                   ) : (
                     <div className="specs-library-list">
@@ -542,7 +642,9 @@ export default function SpecsPage() {
                 </section>
 
                 <section className="specs-detail" aria-label="Selected specification">
-                  {selectedSpec ? (() => {
+                  {loading && !selectedSpec ? (
+                    <SpecsDetailSkeleton />
+                  ) : selectedSpec ? (() => {
                     const requirementResults = selectedSpec.lastValidationResult?.requirements || [];
                     const passedCount = requirementResults.filter((item) => item.status === 'pass').length;
                     const failedCount = requirementResults.filter((item) => item.status === 'fail').length;
@@ -560,10 +662,10 @@ export default function SpecsPage() {
                             <p>{(selectedSpec.targetModules || []).join(', ')}</p>
                           </div>
                           <div className="specs-detail-actions">
-                            <button type="button" className="btn-workspace btn-secondary" onClick={() => openEditor(selectedSpec)}>Edit</button>
-                            <button type="button" className="specs-delete-button" onClick={() => deleteSpec(selectedSpec)} title="Delete spec" aria-label="Delete spec"><X /></button>
-                            <button type="button" className="btn-workspace btn-primary" onClick={() => runValidation(selectedSpec)} disabled={verifyingId === selectedSpec._id}>
-                              {verifyingId === selectedSpec._id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
+                            <button type="button" className="ov-btn-outline" onClick={() => openEditor(selectedSpec)}>Edit</button>
+                            <button type="button" className="specs-delete-button" onClick={() => deleteSpec(selectedSpec)} title="Delete spec" aria-label="Delete spec"><X className="w-4 h-4" /></button>
+                            <button type="button" className="ov-btn-primary" onClick={() => runValidation(selectedSpec)} disabled={verifyingId === selectedSpec._id}>
+                              {verifyingId === selectedSpec._id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
                               Run Validation
                             </button>
                           </div>
@@ -604,7 +706,7 @@ export default function SpecsPage() {
                                 </div>
                               </article>
                             );
-                          }) : <div className="specs-empty"><FileCode2 className="w-6 h-6" /><p>No requirements defined</p><span>Edit this spec to add executable requirements.</span></div>}
+                          }) : <div className="specs-empty"><EmptySchematic variant="specs" className="w-12 h-12" /><p>No requirements defined</p><span>Edit this spec to add executable requirements.</span></div>}
                         </div>
                         {(selectedSpec.architecturalRules?.length > 0 || selectedSpec.forbiddenImports?.length > 0 || selectedSpec.constraints?.length > 0 || selectedSpec.verificationCommand) && (
                           <div className="specs-extra-details">
@@ -617,7 +719,7 @@ export default function SpecsPage() {
                       </>
                     );
                   })() : (
-                    <div className="specs-empty specs-detail-empty"><FileCode2 className="w-7 h-7" /><p>Select a specification</p><span>Choose a contract from your library to inspect its rules and validation status.</span></div>
+                    <div className="specs-empty specs-detail-empty"><EmptySchematic variant="specs" className="w-12 h-12" /><p>Select a specification</p><span>Choose a contract from your library to inspect its rules and validation status.</span></div>
                   )}
                 </section>
               </div>
@@ -631,12 +733,21 @@ export default function SpecsPage() {
             <section className="specs-success-dialog" role="dialog" aria-modal="true" aria-labelledby="specs-success-title">
               <span className="specs-success-icon"><Check /></span>
               <p className="specs-success-eyebrow">Specification created</p>
-              <h2 id="specs-success-title">New SPEC Created Successfully</h2>
+              <h2 id="specs-success-title">Specification Created Successfully</h2>
+              <div className="mt-4 w-full rounded-lg border border-white/[0.08] bg-[#0a0d15] px-4 py-3 text-left">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate text-[13px] font-semibold text-white">{successSpec.title || 'Untitled Specification'}</span>
+                  {successSpec.specId && <span className="font-mono text-[11px] text-[#12dce5]">{successSpec.specId}</span>}
+                </div>
+                <p className="mt-1 text-[11px] text-[#909cad]">
+                  {(successSpec.requirements || []).length} executable rule{(successSpec.requirements || []).length === 1 ? '' : 's'} attached
+                </p>
+              </div>
               <div className="specs-success-actions">
-                <button type="button" className="btn-workspace btn-secondary" onClick={() => setSuccessSpec(null)}>Cancel</button>
+                <button type="button" className="ov-btn-outline" onClick={() => setSuccessSpec(null)}>Done</button>
                 <button
                   type="button"
-                  className="btn-workspace btn-primary"
+                  className="ov-btn-primary"
                   onClick={() => {
                     setSelectedSpecId(successSpec._id);
                     setSuccessSpec(null);

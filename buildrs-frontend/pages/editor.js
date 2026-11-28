@@ -3383,7 +3383,7 @@ export default function Editor() {
       // API via `sha`). Dropping them would deploy just the handful of files
       // the user happened to open — a stylesheet nobody opened would be left
       // out and the site would publish unstyled.
-      if (selectedRepo && !selectedProject && !hasBuffer && !hasParked && file.content === undefined && !file.sha) {
+      if (selectedRepo && !selectedProject && !hasBuffer && !hasParked && f.content === undefined && !f.sha) {
         return false;
       }
       return true;

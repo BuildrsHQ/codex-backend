@@ -4,6 +4,7 @@ const vfs = require('./virtualFileSystem');
 const { ensurePersonalWorkspace } = require('./personalWorkspace');
 const { getGitHubIntegration, githubAPI } = require('./githubApiClient');
 const { listRepoTree } = require('./githubTree');
+const realtimeBus = require('./realtimeBus');
 
 // There is deliberately no file-count or total-size limit here. Large
 // repositories are imported in batches and large individual files are listed
@@ -744,6 +745,12 @@ async function provisionProject(projectId, userId) {
         return LocalProject.findById(projectId);
     }
 
+    realtimeBus.emitProjectUpdate(userId || project.userId, {
+        projectId: String(project._id),
+        type: 'provisioning',
+        provisioningStatus: project.provisioningStatus,
+    });
+
     try {
         let fileCount = 0;
         if (project.sourceType === 'github') {
@@ -754,7 +761,7 @@ async function provisionProject(projectId, userId) {
             fileCount = await writeProjectFiles(project, userId, await provisionScratch(project));
         }
 
-        return LocalProject.findByIdAndUpdate(
+        const updated = await LocalProject.findByIdAndUpdate(
             projectId,
             {
                 $set: {
@@ -766,8 +773,21 @@ async function provisionProject(projectId, userId) {
             },
             { new: true }
         );
+        realtimeBus.emitProjectUpdate(userId || project.userId, {
+            projectId: String(project._id),
+            type: 'provisioning',
+            provisioningStatus: 'ready',
+            provisionedFileCount: fileCount,
+        });
+        return updated;
     } catch (error) {
-        return markFailed(projectId, error);
+        const failed = await markFailed(projectId, error);
+        realtimeBus.emitProjectUpdate(userId || project.userId, {
+            projectId: String(project._id),
+            type: 'provisioning',
+            provisioningStatus: 'failed',
+        });
+        return failed;
     }
 }
 

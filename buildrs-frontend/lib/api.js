@@ -669,13 +669,13 @@ export const projectApi = {
       method: 'POST',
       body: JSON.stringify(data),
     }),
-  get: (projectId) => apiFetch(`/api/projects/${projectId}`),
+  get: (projectId, options = {}) => apiFetch(`/api/projects/${projectId}`, options),
   getProvisioning: (projectId, options = {}) => apiFetch(`/api/projects/${projectId}/provisioning`, options),
   retryProvisioning: (projectId) =>
     apiFetch(`/api/projects/${projectId}/provisioning/retry`, {
       method: 'POST',
     }),
-  listProjectFiles: (projectId) => apiFetch(`/api/projects/${projectId}/files`),
+  listProjectFiles: (projectId, options = {}) => apiFetch(`/api/projects/${projectId}/files`, options),
   listTasks: (options = {}) => apiFetch('/api/projects/tasks', options),
   getTask: (taskId) => apiFetch(`/api/projects/tasks/${taskId}`),
   createTask: (data) =>
