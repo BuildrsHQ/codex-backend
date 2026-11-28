@@ -37,28 +37,28 @@ const STACK = [
     desc: 'Plan, assign, and track work two tabs away from the code.',
   },
   {
-    name: 'Meetings',
+    name: 'Specs',
     status: 'live',
-    badge: 'standups · review',
-    desc: 'Standups and live code review, inside the workspace.',
+    badge: 'contracts · verification',
+    desc: 'Executable acceptance specs verified automatically against your real codebase.',
   },
   {
-    name: 'Chat',
+    name: 'Deployments',
     status: 'live',
-    badge: 'threads · search',
-    desc: 'Async talk that lives beside the code it is about.',
+    badge: 'docker · .buildrshq.dev',
+    desc: 'Ship full-stack apps to isolated containers with live logs and self-healing.',
   },
   {
     name: 'Integrations',
     status: 'live',
-    badge: 'github · slack · figma',
-    desc: 'Connect the stack you already run today.',
+    badge: 'github · figma · mcp',
+    desc: 'Connect your repositories and Figma designs directly into your build flow.',
   },
   {
     name: 'Support agents',
     status: 'live',
     badge: 'ai · tickets',
-    desc: 'Tickets answered by AI with full project context.',
+    desc: 'Get contextual help with full visibility into your active workspace.',
   },
 ];
 
@@ -92,23 +92,23 @@ const BUILD = [
 const COLLAB = [
   {
     num: '01',
-    title: 'Live co-editing',
-    desc: 'Cursors, selections, and edits stream in real time over Yjs CRDT — no lock files, no merge pain.',
+    title: 'Design-to-code sync',
+    desc: 'Pull real Figma frames and typography directly into your workspace without OAuth setup friction.',
   },
   {
     num: '02',
-    title: 'Presence & rooms',
-    desc: 'See who is on, where they are working, and hop into a room or a standup without leaving the tab.',
+    title: 'Spec verification',
+    desc: 'Every task binds to concrete checks so AI changes are validated before you merge.',
   },
   {
     num: '03',
-    title: 'Threads on code',
-    desc: 'Chat and review threads anchor to files and lines, so decisions keep their context.',
+    title: 'Self-healing deploys',
+    desc: 'Live Docker containers stream build and runtime logs, with automatic agent diagnosis on failure.',
   },
   {
     num: '04',
-    title: 'Roles that scale',
-    desc: 'Company profiles, role-based permissions, and audit logs from two-person teams to enterprise.',
+    title: 'Team spaces (coming soon)',
+    desc: 'Shared workspaces, debug rooms, and org-wide RBAC are staged right behind our solo developer launch.',
   },
 ];
 
@@ -116,17 +116,17 @@ const RUN = [
   {
     tag: 'projects',
     title: 'Everything in scope',
-    desc: 'Projects, tasks, activity, and deployments tracked in one surface you can route a whole sprint through.',
+    desc: 'Projects, tasks, specs, and deployments tracked in one surface you can ship an entire app through.',
   },
   {
     tag: 'billing',
     title: 'Paid how you pay',
-    desc: 'Stripe, Paystack, and Flutterwave — localized rails for teams in Africa, Asia, and everywhere.',
+    desc: 'Stripe, Paystack, and Flutterwave — localized rails for developers in Africa, Asia, and everywhere.',
   },
   {
     tag: 'security',
-    title: 'Enterprise-ready',
-    desc: 'JWT + OAuth, audit logs, and SOC 2-ready infrastructure with SSO on the enterprise tier.',
+    title: 'Production-ready',
+    desc: 'JWT + OAuth, verified billing webhooks, isolated branch runs, and container resource limits.',
   },
 ];
 
@@ -139,17 +139,17 @@ const WHY = [
   {
     num: '02',
     title: 'Kill the switch-tax',
-    desc: 'Developers lose up to 40% of their week to context-switching across a scattered toolchain. Buildrs keeps code, chat, and AI in one place.',
+    desc: 'Developers lose up to 40% of their week juggling disconnected tools. Buildrs keeps editor, specs, AI, and deploy in one place.',
   },
   {
     num: '03',
     title: 'Real-time by design',
-    desc: 'CRDT co-editing, presence, standups, and threads are the kernel of the product, not bolt-on plugins.',
+    desc: 'Live build streams, WebSocket status updates, and instant previews are baked into the core loop.',
   },
   {
     num: '04',
     title: 'Global and secure',
-    desc: 'Stripe, Paystack, Flutterwave with verified webhooks. SSO, audit logs, SOC 2-ready. Priced honestly, built to ship anywhere.',
+    desc: 'Stripe, Paystack, Flutterwave with verified webhooks. Priced transparently for solo builders everywhere.',
   },
 ];
 
@@ -191,8 +191,7 @@ export default function Index() {
                 <p className="mkt-sub mt-7 max-w-[560px] mx-auto">
                   Buildrs runs AI agents in isolated branches from your spec. They propose changes
                   you review and approve — nothing merges without checks and your sign-off. Editor,
-                  terminal, git, meetings and billing live in one workspace, so the whole dev stack
-                  stays beside your code.
+                  terminal, git, Figma sync, and live deploys live in one workspace, built for solo builders.
                 </p>
               </ScrollReveal>
               <ScrollReveal delay={0.3}>
@@ -314,31 +313,30 @@ export default function Index() {
               <div>
                 <ScrollReveal>
                   <p className="mkt-eyebrow mb-4">
-                    <span className="dot">●</span> collaborate
+                    <span className="dot">●</span> workflow
                   </p>
                 </ScrollReveal>
                 <ScrollReveal delay={0.1}>
-                  <h2 className="mkt-h2">Built live, from the first commit.</h2>
+                  <h2 className="mkt-h2">Shipped live, from the first commit.</h2>
                 </ScrollReveal>
                 <ScrollReveal delay={0.2}>
                   <p className="mkt-sub mt-5 max-w-[420px]">
-                    The workspace is real-time at its core — because shipping is a team sport,
-                    not a relay of file drops.
+                    Every step stays connected in real time — from Figma designs and spec contracts to live subdomains.
                   </p>
                 </ScrollReveal>
                 <div className="mt-8 rounded-lg border border-[#ffffff10] bg-[#121821] p-5">
                   <div className="mkt-live mb-3">
                     <span className="dot" />
                     <span className="mkt-mono text-[11px] uppercase tracking-widest text-[#748194]">
-                      4 teammates online in acme/core
+                      live build pipeline · acme/core
                     </span>
                   </div>
                   <div className="space-y-2">
                     {[
-                      ['ada', 'src/components/dashboard.tsx', '#12dce5'],
-                      ['rowan', 'reviewing PR #128', '#e5b84a'],
-                      ['kai', 'room: standup in 12m', '#748194'],
-                      ['you', 'editing cards.tsx', '#12dce5'],
+                      ['figma', 'synced hero + pricing frames', '#12dce5'],
+                      ['spec', '12/12 checks passing', '#56e5a9'],
+                      ['agent', 'staged branch diff for review', '#e5b84a'],
+                      ['deploy', 'live on acme.buildrshq.dev', '#12dce5'],
                     ].map(([name, act, color]) => (
                       <div key={name} className="flex items-center gap-3 text-[13px]">
                         <span
@@ -377,9 +375,9 @@ export default function Index() {
               <p className="mkt-eyebrow mb-4">
                 <span className="dot">●</span> run
               </p>
-              <h2 className="mkt-h2 max-w-[680px]">The platform your org actually operates on.</h2>
+              <h2 className="mkt-h2 max-w-[680px]">The platform your builds actually ship on.</h2>
               <p className="mkt-sub mt-5 max-w-[560px]">
-                Projects, billing, and security that hold up under real load — never a bolt-on afterthought.
+                Projects, billing, and deployments that hold up under real load — never a bolt-on afterthought.
               </p>
             </div>
           </ScrollReveal>
@@ -425,7 +423,7 @@ export default function Index() {
                 <p className="mkt-eyebrow mb-4">
                   <span className="dot">●</span> why buildrs
                 </p>
-                <h2 className="mkt-h2">Designed for teams that ship.</h2>
+                <h2 className="mkt-h2">Designed for builders who ship.</h2>
               </div>
             </ScrollReveal>
             <StaggerChildren className="grid gap-x-16 gap-y-12 md:grid-cols-2" stagger={0.08}>
@@ -516,14 +514,14 @@ export default function Index() {
           <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Real-time co-editing (Yjs)</p><span className="mkt-pill live">Live</span></div></div>
           <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Terminal (node-pty)</p><span className="mkt-pill live">Live</span></div></div>
           <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Git operations (branches/commits/diff)</p><span className="mkt-pill live">Live</span></div></div>
-          <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Meetings / RTC</p><span className="mkt-pill live">Live</span></div></div>
+          <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Team rooms &amp; collaboration</p><span className="mkt-pill partial">Coming soon</span></div></div>
           <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">AI Pair (chat/session)</p><span className="mkt-pill live">Live</span></div></div>
           <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">AI providers (Groq/Gemini/etc)</p><span className="mkt-pill live">Live</span></div></div>
           <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Multi-rail billing (Stripe/Paystack/Flutterwave)</p><span className="mkt-pill partial">Partial</span></div></div>
           <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Verified webhooks (3 rails)</p><span className="mkt-pill live">Live</span></div></div>
           <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Entitlements & credit pool</p><span className="mkt-pill partial">Partial</span></div></div>
           <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Authentication (JWT/OAuth)</p><span className="mkt-pill live">Live</span></div></div>
-          <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Projects / Tasks / Teams / Companies</p><span className="mkt-pill live">Live</span></div></div>
+          <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Projects / Tasks / Specs</p><span className="mkt-pill live">Live</span></div></div>
           <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Notifications</p><span className="mkt-pill live">Live</span></div></div>
           <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Deployments + VPS/SSH + Docker sandbox</p><span className="mkt-pill partial">Partial</span></div></div>
           <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Pipelines / CI</p><span className="mkt-pill partial">Partial</span></div></div>

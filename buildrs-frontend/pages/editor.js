@@ -4128,7 +4128,7 @@ export default function Editor() {
       .map((f) => ({ kind: 'file', label: f.name, icon: FileCode, file: f }));
     const cmds = [
       { kind: 'command', label: 'File: New File', icon: FilePlus, run: () => startInlineCreate() },
-      { kind: 'command', label: 'File: New Folder', icon: FolderPlus, run: () => setShowNewFolderModal(true) },
+      { kind: 'command', label: 'File: New Folder', icon: FolderPlus, run: () => startInlineCreate('folder') },
       { kind: 'command', label: 'File: Save', icon: Save, run: handleSave },
       { kind: 'command', label: 'File: Close Editor', icon: X, run: () => { if (selectedFileRef.current) closeTab(selectedFileRef.current); } },
       { kind: 'command', label: 'Run: Run File', icon: Play, run: handleRun },
