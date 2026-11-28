@@ -1,33 +1,7 @@
 import Head from 'next/head';
-import Image from 'next/image';
 import Link from 'next/link';
-import {
-  Activity,
-  Bot,
-  Briefcase,
-  Check,
-  CheckCircle2,
-  Code2,
-  Cpu,
-  Database,
-  Figma,
-  FileCode2,
-  FolderKanban,
-  GitBranch,
-  Layers,
-  Lock,
-  MessageSquare,
-  Plug2,
-  Rocket,
-  ShieldCheck,
-  Sparkles,
-  Terminal,
-  TrendingUp,
-  Users,
-  Video,
-  Zap,
-} from 'lucide-react';
 import SiteShell from '../components/SiteShell';
+import WorkflowDemo from '../components/WorkflowDemo';
 import {
   ScrollReveal,
   StaggerChildren,
@@ -35,905 +9,530 @@ import {
   ParticleField,
   MouseGlow,
   MagneticButton,
-  GlowCard,
 } from '../components/AnimationKit';
 
-const HERO_PILLS = [
-  { icon: Bot, label: 'Github' },
-  { icon: Code2, label: 'AI Development' },
-  { icon: Plug2, label: 'Integrations' },
-  { icon: Users, label: 'Team Collaboration' },
-  { icon: GitBranch, label: 'Deploy' },
-];
-
-const PILLARS = [
+const STACK = [
   {
-    icon: Bot,
-    title: 'AI Development',
-    items: [
-      { icon: Sparkles, label: 'Pair Programming' },
-      { icon: FileCode2, label: 'Code Review' },
-      { icon: Terminal, label: 'Debugging' },
-      { icon: Database, label: 'Codebase Memory' },
-      { icon: Cpu, label: 'Sandbox Execution' },
-    ],
+    name: 'Workspace',
+    status: 'live',
+    badge: 'CRDT · yjs',
+    desc: 'Co-edit files with live cursors and presence — conflict-free.',
   },
   {
-    icon: Users,
-    title: 'Team Collaboration',
-    items: [
-      { icon: Code2, label: 'Live Code Editing' },
-      { icon: FolderKanban, label: 'Projects & Tasks' },
-      { icon: MessageSquare, label: 'Team Chat' },
-      { icon: Video, label: 'Video Standups' },
-      { icon: Activity, label: 'Activity Tracking' },
-    ],
+    name: 'AI pair',
+    status: 'live',
+    badge: 'Groq · Gemini',
+    desc: 'An assistant with real memory of your codebase, not a paste-in tab.',
   },
   {
-    icon: Plug2,
-    title: 'Ecosystem Integration',
-    items: [
-      { icon: GitBranch, label: 'GitHub' },
-      { icon: MessageSquare, label: 'Slack' },
-      { icon: Users, label: 'Discord' },
-      { icon: Layers, label: 'Notion' },
-      { icon: Figma, label: 'Figma' },
-    ],
-  },
-];
-
-const PIPELINE_CHAIN = [
-  { label: 'Design Handoff', tone: 'neutral' },
-  { label: 'Smart Planning', tone: 'neutral' },
-  { label: 'AI Building', tone: 'cyan' },
-  { label: 'Live Teesting', tone: 'neutral' },
-  { label: 'Review', tone: 'green' },
-  { label: 'Team Collaboration', tone: 'purple' },
-  { label: 'Version History', tone: 'neutral' },
-  { label: 'Instant Launch', tone: 'solid-green' },
-];
-
-const PIPELINE_STEPS = [
-  {
-    step: 'STEP 01',
-    icon: Figma,
-    iconTone: 'text-[#c795e8] border-[#8a38f5]/30 bg-[#8a38f5]/10',
-    title: 'Design-to-Code Pipeline',
-    desc: "Authenticate design tool with OAuth and inspect live frames directly. One click transforms auto-layouts and token styles into production Tailwind + React/Vue/Svelte components.",
-    badgeTitle: 'Always in Sync',
-    badgeSub: 'Change a button or header in Figma and your working app updates automatically.',
-    badgeTone: 'text-[#56e5a9]',
+    name: 'Terminal',
+    status: 'live',
+    badge: 'xterm · sandbox',
+    desc: 'Run, debug, and test in a secure in-browser sandbox.',
   },
   {
-    step: 'STEP 02',
-    icon: Bot,
-    iconTone: 'text-[#12dce5] border-[#12dce5]/30 bg-[#12dce5]/10',
-    title: 'Intelligent AI Builders',
-    desc: 'Delegate full-stack architectural modules to specialized AI agents. Audit their step-by-step reasoning tree, review terminal logs, and enforce human sign-off before changes apply.',
-    badgeTitle: 'Custom Directions',
-    badgeSub: 'Prompt in plain everyday language: "Make the checkout button sticky on mobile."',
-    badgeTone: 'text-[#12dce5]',
+    name: 'Tasks',
+    status: 'live',
+    badge: 'roles · kanban',
+    desc: 'Plan, assign, and track work two tabs away from the code.',
   },
   {
-    step: 'STEP 03',
-    icon: CheckCircle2,
-    iconTone: 'text-[#56e5a9] border-[#03ba03]/30 bg-[#03ba03]/10',
-    title: 'Continuous Validation',
-    desc: 'Every file alteration is executed inside an ephemeral test runner. Automatic Vitest suites, TypeScript linting, and accessibility audits confirm code health before git commits exist',
-    badgeTitle: 'Pixel Perfect',
-    badgeSub: 'Automatic side-by-side inspection ensures your live app looks identical to your design.',
-    badgeTone: 'text-[#56e5a9]',
+    name: 'Meetings',
+    status: 'live',
+    badge: 'standups · review',
+    desc: 'Standups and live code review, inside the workspace.',
   },
   {
-    step: 'STEP 04',
-    icon: Users,
-    iconTone: 'text-[#c795e8] border-[#8a38f5]/30 bg-[#8a38f5]/10',
-    title: 'Multiplayer & Github',
-    desc: 'Live presence for pair debugging with teammates. Automatically dispatch structured GitHub Pull Requests with architectural changelogs and launch preview edge staging environments.',
-    badgeTitle: 'Instant Sharing',
-    badgeSub: 'Send a live interactive preview link to stakeholders for instant approval.',
-    badgeTone: 'text-[#c7d2dd]',
+    name: 'Chat',
+    status: 'live',
+    badge: 'threads · search',
+    desc: 'Async talk that lives beside the code it is about.',
+  },
+  {
+    name: 'Integrations',
+    status: 'live',
+    badge: 'github · slack · figma',
+    desc: 'Connect the stack you already run today.',
+  },
+  {
+    name: 'Support agents',
+    status: 'live',
+    badge: 'ai · tickets',
+    desc: 'Tickets answered by AI with full project context.',
   },
 ];
 
-const DIFF_PREVIEW = [
-  { no: '14', type: 'del', code: '- const invoice = await stripe.invoices.retrieve(event.data.object.id);' },
-  { no: '15', type: 'add', code: '+ const { data: invoice, error } = await validateAndParseInvoice(event.payload);' },
-  { no: '16', type: 'add', code: '+ if (error) return new Response("Signature Verification Failed", { status: 400 });' },
-];
-
-const RELIABILITY_PILLS = [
-  { icon: ShieldCheck, label: 'Instant Loading', tone: 'text-[#12dce5]' },
-  { icon: Lock, label: 'Encrypted & Safe', tone: 'text-[#56e5a9]' },
-  { icon: Zap, label: '99.9% Uptime', tone: 'text-[#c7d2dd]' },
-];
-
-const SOLUTIONS = [
+const BUILD = [
   {
-    icon: Code2,
-    title: 'Freelancers & Devs',
-    desc: '10x shipping velocity. Turn Figma design specs into fully functioning full-stack client deliverable within hours instead of weeks.',
-    bullets: ['Direct Figma file sync', 'Pixel-perfect visual fidelity', 'Interactive prototype sharing'],
-    cta: 'Explore Designer Tools',
-    ctaTone: 'text-[#12dce5]',
-    href: '/signup',
+    icon: '⌥',
+    title: 'Code editor',
+    tag: 'LSP · multi-cursor',
+    desc: 'An editor with language intelligence, inline AI completions, and a virtual file system.',
   },
   {
-    icon: Rocket,
-    title: 'Startup Founders',
-    desc: 'Launch your MVPs and validate new product ideas in days, not months, without hiring an expensive engineering team.',
-    bullets: ['10x faster time-to-market', 'One-click live hosting', 'Instant customer feedback'],
-    cta: 'Explore Founder Workflows',
-    ctaTone: 'text-[#12dce5]',
-    href: '/features',
+    icon: 'AI',
+    title: 'AI pair programmer',
+    tag: 'memory · refactor',
+    desc: 'Explains code, writes tests, and refactors against your real repository context.',
   },
   {
-    icon: FolderKanban,
-    title: 'Product Managers',
-    desc: 'Keep your design team and engineering team aligned in a single shared source of truth with zero lost context.',
-    bullets: ['Visual change reviews', 'Real-time team commenting', 'Clear version history'],
-    cta: 'Explore Team Workspaces',
-    ctaTone: 'text-[#c7d2dd]',
-    href: '/demo',
+    icon: '>_',
+    title: 'Sandbox terminal',
+    tag: 'xterm · gated exec',
+    desc: 'Full shell in the browser with command gating — experiment without risk.',
   },
   {
-    icon: Briefcase,
-    title: 'Agencies & Teams',
-    desc: 'Deliver high-impact client web apps and digital experiences in record time while giving clients an easy way to sign off.',
-    bullets: ['White-label client reviews', 'Enterprise-grade security', 'Multiple team workspaces'],
-    cta: 'Explore Agency Solutions',
-    ctaTone: 'text-[#56e5a9]',
-    href: '/integrations',
+    icon: '⌘',
+    title: 'Source control',
+    tag: 'PRs · diffs',
+    desc: 'Pull requests, reviews, and diffs rendered inside the workspace, not a separate app.',
   },
 ];
 
-const PRICING_TIERS = [
+const COLLAB = [
   {
-    name: 'Developer',
-    tag: 'FREE',
-    tagTone: 'text-[#748194]',
-    blurb: 'Open-source contributors, students, evaluation.',
-    price: '$0',
-    period: '/month',
-    cta: 'Start Free',
-    href: '/signup',
-    featured: false,
-    bullets: [
-      'Credits: Local models only (Ollama, LM Studio)',
-      'Sandbox: Unlimited Web Containers, no cloud compute',
-      'Agent Jobs: 1 local job, 5-min timeout',
-      'Debug rooms: Viewer-only',
-      'Specs: Read-only .spec.md',
-      'Deploys: 1 subdomain, sleeps after 15m',
-    ],
+    num: '01',
+    title: 'Live co-editing',
+    desc: 'Cursors, selections, and edits stream in real time over Yjs CRDT — no lock files, no merge pain.',
   },
   {
-    name: 'Pro',
-    tag: 'INDIVIDUAL',
-    tagTone: 'text-[#12dce5]',
-    blurb: 'Solo professional developers coding daily',
-    price: '$20',
-    period: '/month',
-    cta: 'Upgrade to Pro',
-    href: '/signup',
-    featured: false,
-    bullets: [
-      'Credits: Unlimited Auto Mode',
-      'Sandbox: +10hrs/mo cloud microVM',
-      '10 hrs/month cloud compute',
-      'Agent Jobs: 1 cloud job, 15-min timeout',
-      'Debug rooms: 1 host room, 2 peers, voice',
-      'Specs: Full SDD engine, AST checks',
-      'Deploys: 3 subdomains with SSL'
-    ],
+    num: '02',
+    title: 'Presence & rooms',
+    desc: 'See who is on, where they are working, and hop into a room or a standup without leaving the tab.',
   },
   {
-    name: 'Pro+',
-    badge: 'MOST POPULAR',
-    tag: 'POWER USER',
-    tagTone: 'text-[#12dce5]',
-    blurb: 'Power users running continues agents, large refactors',
-    price: '$60',
-    period: '/month',
-    cta: 'Upgrade to Pro+',
-    href: '/signup',
-    featured: true,
-    bullets: [
-      'Credits: $70/mo pool (-3.5x Pro)',
-      'Sandbox: +50 hrs/mo, priority queue',
-      'Agent Jobs: 3 parallel jobs, 30-min timeout',
-      'Debug rooms: 3 host rooms, 4 peers, voice',
-      'Specs: Real-time AST drift detection',
-      'Deploys: 10 subdomains, 30-day log retention',
-    ],
+    num: '03',
+    title: 'Threads on code',
+    desc: 'Chat and review threads anchor to files and lines, so decisions keep their context.',
   },
   {
-    name: 'Team Standard',
-    tag: 'COLLABORATIVE',
-    tagTone: 'text-[#12dce5]',
-    blurb: 'Engineering teams of 2-15 seats',
-    price: '$40',
-    period: '/user/month',
-    cta: 'Start a Team',
-    href: '/contact',
-    featured: false,
-    bullets: [
-      'Credits: $40/seat pooled org-wide',
-      'Sandbox: +25hrs/seat/mo pooled',
-      'Agent Jobs: 2 jobs/seat, shared Kanban + HITL',
-      'Debug rooms: Unlimited, 4 peers/room',
-      'Specs: Shared org.spec library',
-      'Admin: RBAC, org privacy mode, 20 deploys',
-    ],
-  },
-  {
-    name: 'Team Premium',
-    tag: 'HIGH VELOCITY',
-    tagTone: 'text-[#12dce5]',
-    blurb: 'High-throughput orgs with heavy agent workflows.',
-    price: '$120',
-    period: '/user/month',
-    cta: 'Go Premium',
-    href: '/contact',
-    featured: false,
-    bullets: [
-      'Credits: $200/seat pooled (5x Standard)',
-      'Sandbox: +120hrs/seat, pre-warmed, zero cold-boot',
-      'Agent Jobs: 5 jobs/seat, Priority dispatch 60-min timeout',
-      'Debug rooms: 8 peers, session recording',
-      'Specs: Multi-repo / monorepo AST drift',
-      'Admin: SSO, free admin seats, audit log',
-    ],
-  },
-  {
-    name: 'Enterprise',
-    tag: 'CUSTOM',
-    tagTone: 'text-[#12dce5]',
-    blurb: 'Large regulated organization needing custom security & SLAs',
-    price: 'Custom',
-    period: '',
-    cta: 'Talk to Sales',
-    href: '/contact',
-    featured: false,
-    bullets: [
-      'Compute: Air-gapped microVM clusters or self-hosted VPC',
-      'Models: Custom fine-tuned or private Bedrock/Azure endpoints',
-      'Security: SCIM provisioning, isolated vector DB',
-      'Support: Dedicated account manager, 99.9 SLA',
-    ],
+    num: '04',
+    title: 'Roles that scale',
+    desc: 'Company profiles, role-based permissions, and audit logs from two-person teams to enterprise.',
   },
 ];
 
-const TESTIMONIALS = [
+const RUN = [
   {
-    quote:
-      '“Before BuildrsHQ, turning designs into working screens took weeks of back-and-forth reviews and endless tickets. Now our design team connects Figma, the AI builds the interactions, and we launch in days. It completely changed our pace.”',
-    avatar: '/marchus-chen.png',
-    name: 'Marcus Chen',
-    role: 'Product Lead, HyperScale Systems',
+    tag: 'projects',
+    title: 'Everything in scope',
+    desc: 'Projects, tasks, activity, and deployments tracked in one surface you can route a whole sprint through.',
   },
   {
-    quote:
-      "“What gives me peace of mind is the visual review step. You're never blind to what's happening. You see the live preview, click  through every button yourself, and approve when you're 100% happy with how it works.”",
-    avatar: '/elena.png',
-    name: 'Elena Rostova',
-    role: 'Co-Founder & Creative Director, OrbitFlow',
+    tag: 'billing',
+    title: 'Paid how you pay',
+    desc: 'Stripe, Paystack, and Flutterwave — localized rails for teams in Africa, Asia, and everywhere.',
+  },
+  {
+    tag: 'security',
+    title: 'Enterprise-ready',
+    desc: 'JWT + OAuth, audit logs, and SOC 2-ready infrastructure with SSO on the enterprise tier.',
   },
 ];
 
-function SectionHeader({ eyebrow, title, subtitle }) {
-  return (
-    <div className="mx-auto max-w-[720px] text-center">
-      <ScrollReveal>
-        <p className="mkt-eyebrow mb-4 inline-flex items-center gap-2 rounded-full border border-[#ffffff14] bg-[#121821]/85 px-3.5 py-1">
-          <span className="dot">●</span> {eyebrow}
-        </p>
-      </ScrollReveal>
-      <ScrollReveal delay={0.08}>
-        <h2 className="mkt-h2">{title}</h2>
-      </ScrollReveal>
-      {subtitle && (
-        <ScrollReveal delay={0.16}>
-          <p className="mkt-sub mx-auto mt-4 max-w-[580px]">{subtitle}</p>
-        </ScrollReveal>
-      )}
-    </div>
-  );
-}
+const WHY = [
+  {
+    num: '01',
+    title: 'Spec-driven, approval-gated agents',
+    desc: 'Agents run from a spec in an isolated branch and stage a changeset you review. Nothing touches your files until you approve — and every diff, check and decision is logged.',
+  },
+  {
+    num: '02',
+    title: 'Kill the switch-tax',
+    desc: 'Developers lose up to 40% of their week to context-switching across a scattered toolchain. Buildrs keeps code, chat, and AI in one place.',
+  },
+  {
+    num: '03',
+    title: 'Real-time by design',
+    desc: 'CRDT co-editing, presence, standups, and threads are the kernel of the product, not bolt-on plugins.',
+  },
+  {
+    num: '04',
+    title: 'Global and secure',
+    desc: 'Stripe, Paystack, Flutterwave with verified webhooks. SSO, audit logs, SOC 2-ready. Priced honestly, built to ship anywhere.',
+  },
+];
 
 export default function Index() {
   return (
     <>
       <Head>
-        <title>BuildrsHQ — Your Entire Development Workflow. One Workspace.</title>
+        <title>BuildrsHQ — Spec-driven Agents with Approval Gate</title>
         <meta
           name="description"
-          content="Build, collaborate, and ship from one workspace. Spec-driven AI agents in isolated branches, real-time CRDT co-editing, sandboxed terminal, and strict human-in-the-loop oversight."
+          content="Spec-driven AI agents that run in isolated branches. Review proposed changes, approve or reject before they merge. Built for technical founders and devs who need verifiable automation."
         />
         <link rel="icon" href="/buildrs.png" />
-        <meta
-          name="google-site-verification"
-          content="NInX_C65m0qT6XHwkGnzhfNT-uR1ZbkUdm6BhFJNTVc"
-        />
+        <meta name="google-site-verification" content="NInX_C65m0qT6XHwkGnzhfNT-uR1ZbkUdm6BhFJNTVc" />
       </Head>
 
       <SiteShell>
         <MouseGlow />
-        <div className="relative">
-          <ParticleField count={20} />
-
-          {/* ── Hero ─────────────────────────────────────────── */}
-          <section className="relative overflow-hidden pt-32 pb-16 sm:pt-40 sm:pb-24">
-            <Image
-              src="/hero-team.png"
-              alt=""
-              aria-hidden="true"
-              fill
-              priority
-              sizes="100vw"
-              className="pointer-events-none object-cover object-center opacity-60"
-              style={{
-                filter: 'brightness(2.1) contrast(1.25) saturate(1.1)',
-              }}
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0"
-              style={{
-                background:
-                  'linear-gradient(180deg, rgba(10,13,21,0.58) 0%, rgba(12,18,28,0.48) 45%, rgba(10,13,21,0.92) 92%, #0a0d15 100%)',
-              }}
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0"
-              style={{
-                background:
-                  'radial-gradient(ellipse at 50% 42%, rgba(10,13,21,0.55) 0%, transparent 70%)',
-              }}
-            />
-            <div className="mkt-hero-bg" />
-            <div className="mkt-dots" />
-
-            <div className="relative mx-auto max-w-[1200px] px-5 sm:px-8">
-              <div className="mx-auto max-w-[780px] text-center">
-                <ScrollReveal>
-                  <p className="mkt-eyebrow mb-6 inline-flex items-center gap-2 rounded-full border border-[#ffffff1f] bg-[#0a0d15]/75 px-3.5 py-1.5 backdrop-blur-sm">
-                    <span className="dot">●</span> buildrshq · unified development workspace
-                  </p>
-                </ScrollReveal>
-
-                <ScrollReveal delay={0.1}>
-                  <h1 className="mkt-h1 drop-shadow-[0_4px_24px_rgba(0,0,0,0.65)]">
-                    Your Entire Development
-                    <br />
-                    Workflow. <span className="accent">One workspace.</span>
-                  </h1>
-                </ScrollReveal>
-
-                <ScrollReveal delay={0.2}>
-                  <p className="mkt-sub mx-auto mt-6 max-w-[580px] text-[#d5dee7] drop-shadow-[0_2px_12px_rgba(0,0,0,0.7)]">
-                    Stop juggling fragmented tabs. BuildrsHQ unites AI pair programming,
-                    spec-driven branch agents, real-time CRDT co-editing, terminal, and git into
-                    one command center.
-                  </p>
-                </ScrollReveal>
-
-                <ScrollReveal delay={0.3}>
-                  <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
-                    <MagneticButton strength={0.15}>
-                      <Link
-                        href="/signup"
-                        className="mkt-btn mkt-btn-primary !px-6 !py-3 !text-[15px]"
-                      >
-                        Start Building Free <span className="mkt-arrow">→</span>
-                      </Link>
-                    </MagneticButton>
-                    <Link
-                      href="/"
-                      className="mkt-btn bg-[#0a0d15]/75 !px-6 !py-3 !text-[15px] backdrop-blur-sm"
-                    >
-                      Explore BuildrsHQ <span className="mkt-arrow">↗</span>
+        <ParticleField count={20} />
+        {/* ── Hero ─────────────────────────────────────────── */}
+        <section className="relative overflow-hidden pt-32 pb-16 sm:pt-40">
+          <div className="mkt-hero-bg" />
+          <div className="mkt-dots" />
+          <div className="relative mx-auto max-w-[1240px] px-5 sm:px-8">
+            <div className="mx-auto max-w-[680px] text-center">
+              <ScrollReveal>
+                <p className="mkt-eyebrow mb-7">
+                  <span className="dot">●</span> buildrs · spec-driven agents with approval gate
+                </p>
+              </ScrollReveal>
+              <ScrollReveal delay={0.1}>
+                <h1 className="mkt-h1">
+                  Spec-driven agents.
+                  <br />
+                  <span className="accent">Your approval</span> before they touch main.
+                </h1>
+              </ScrollReveal>
+              <ScrollReveal delay={0.2}>
+                <p className="mkt-sub mt-7 max-w-[560px] mx-auto">
+                  Buildrs runs AI agents in isolated branches from your spec. They propose changes
+                  you review and approve — nothing merges without checks and your sign-off. Editor,
+                  terminal, git, meetings and billing live in one workspace, so the whole dev stack
+                  stays beside your code.
+                </p>
+              </ScrollReveal>
+              <ScrollReveal delay={0.3}>
+                <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
+                  <MagneticButton strength={0.15}>
+                    <Link href="/signup" className="mkt-btn mkt-btn-primary !px-6 !py-3 !text-[15px]">
+                      Start building <span className="mkt-arrow">→</span>
                     </Link>
-                  </div>
-                </ScrollReveal>
-              </div>
+                  </MagneticButton>
+                  <Link href="/demo" className="mkt-btn !px-6 !py-3 !text-[15px]">
+                    Explore the platform <span className="mkt-arrow">↗</span>
+                  </Link>
+                </div>
+                <p className="mkt-mono mt-8 text-xs text-figma-text-faint">
+                  free plan · no credit card · ready in under a minute
+                </p>
+              </ScrollReveal>
             </div>
-          </section>
-
-          {/* ── Hero Integration Strip ───────────────────────── */}
-          <div className="border-y border-[#ffffff0f] bg-[#0a0d15] py-5">
-            <StaggerChildren
-              className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-center gap-2.5 px-5 sm:gap-3.5 sm:px-8"
-              stagger={0.06}
-            >
-              {HERO_PILLS.map((pill) => {
-                const Icon = pill.icon;
-                return (
-                  <StaggerItem key={pill.label}>
-                    <div className="inline-flex items-center gap-2 rounded-lg border border-[#ffffff12] bg-[#121821] px-4 py-2 text-xs text-[#c7d2dd] transition-colors hover:border-[#12dce5]/40 hover:text-white">
-                      <Icon className="h-3.5 w-3.5 text-[#12dce5]" />
-                      <span>{pill.label}</span>
-                    </div>
-                  </StaggerItem>
-                );
-              })}
-            </StaggerChildren>
           </div>
 
-          {/* ── 3-Column Pillars ─────────────────────────────── */}
-          <section className="mx-auto max-w-[1200px] px-5 py-24 sm:px-8">
-            <SectionHeader
-              eyebrow="core pillars"
-              title="Build, Collaborate, and Ship from One Workspace"
-              subtitle="Stop switching between tools. BuildersHQ brings AI development, real-time teamwork, and key integration together so your team can ship faster."
-            />
+          {/* Self-running product walkthrough, presented as a full-bleed workspace. */}
+          {/* <div className="pdemo-full-bleed mt-16">
+            <WorkflowDemo />
+          </div> */}
+        </section>
 
-            <StaggerChildren className="mt-14 grid gap-5 md:grid-cols-3" stagger={0.08}>
-              {PILLARS.map((pillar) => {
-                const HeaderIcon = pillar.icon;
-                return (
-                  <StaggerItem key={pillar.title} className="h-full">
-                    <GlowCard className="h-full" glowColor="rgba(18,220,229,0.12)">
-                      <div className="flex h-full flex-col rounded-xl border border-[#ffffff10] bg-[#121821] p-6 transition-colors hover:border-[#12dce5]/35">
-                        <div className="mb-5 flex items-center gap-3">
-                          <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#ffffff14] bg-[#0a0d15] text-[#12dce5]">
-                            <HeaderIcon className="h-4 w-4" />
-                          </span>
-                          <h3 className="mkt-h3">{pillar.title}</h3>
-                        </div>
-
-                        <ul className="flex-1 space-y-3 rounded-lg border border-[#ffffff0a] bg-[#0a0d15] p-4">
-                          {pillar.items.map((item) => {
-                            const ItemIcon = item.icon;
-                            return (
-                              <li
-                                key={item.label}
-                                className="flex items-center gap-2.5 text-[13px] text-[#a9b7c4]"
-                              >
-                                <ItemIcon className="h-3.5 w-3.5 shrink-0 text-[#12dce5]" />
-                                <span>{item.label}</span>
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      </div>
-                    </GlowCard>
-                  </StaggerItem>
-                );
-              })}
-            </StaggerChildren>
-          </section>
-
-          {/* ── 4-Column Pipeline ────────────────────────────── */}
-          <section className="border-t border-[#ffffff0f] py-24">
-            <div className="mx-auto max-w-[1200px] px-5 sm:px-8">
-              <SectionHeader
-                eyebrow="how it works"
-                title="A Streamlined Process from Vector Layer to Deployment"
-                subtitle="Eliminate the broken chain of tickets, ad-hoc terminal runs, unreviewed AI code snippets, and endless context loss. Everything happens in a single synchronized timeline"
-              />
-
-              <ScrollReveal delay={0.2}>
-                <div className="mt-10 flex flex-wrap items-center justify-center gap-2">
-                  {PIPELINE_CHAIN.map((node, idx) => (
-                    <div key={node.label} className="flex items-center gap-2">
-                      <span
-                        className={`mkt-mono rounded-md border px-2.5 py-1 text-[11px] ${node.tone === 'solid-green'
-                          ? 'border-[#03ba03]/50 bg-[#03ba03]/20 text-[#56e5a9]'
-                          : node.tone === 'cyan'
-                            ? 'border-[#12dce5]/35 bg-[#12dce5]/10 text-[#12dce5]'
-                            : node.tone === 'green'
-                              ? 'border-[#03ba03]/35 bg-[#03ba03]/10 text-[#56e5a9]'
-                              : node.tone === 'purple'
-                                ? 'border-[#8a38f5]/35 bg-[#8a38f5]/10 text-[#c795e8]'
-                                : 'border-[#ffffff14] bg-[#121821] text-[#c7d2dd]'
-                          }`}
-                      >
-                        {node.label}
-                      </span>
-                      {idx < PIPELINE_CHAIN.length - 1 && (
-                        <span className="mkt-mono text-xs text-[#748194]">→</span>
-                      )}
-                    </div>
-                  ))}
+        {/* ── Live strip ───────────────────────────────────── */}
+        <section className="border-y border-[#ffffff0f]">
+          <StaggerChildren className="mx-auto grid max-w-[1200px] grid-cols-2 gap-px px-5 py-0 sm:px-8 lg:grid-cols-4" stagger={0.08}>
+            {[
+              { k: '10+', v: 'tools replaced by one workspace', note: 'github · slack · figma · notion' },
+              { k: '3', v: 'payment rails · Stripe · Paystack · Flutterwave', note: 'priced in USD, paid locally' },
+              { k: '0', v: 'merge conflicts on live co-edits', note: 'yjs CRDT conflict resolution' },
+              { k: '24/7', v: 'AI pair programmer, always on', note: 'groq + google generative ai' },
+            ].map((s) => (
+              <StaggerItem key={s.k}>
+                <div className="px-2 py-8 sm:px-4">
+                  <p className="mkt-num text-3xl text-white sm:text-4xl">{s.k}</p>
+                  <p className="mt-3 text-[13px] leading-snug text-[#a9b7c4]">{s.v}</p>
+                  <p className="mkt-mono mt-2 text-[10.5px] text-figma-text-faint">{s.note}</p>
                 </div>
-              </ScrollReveal>
+              </StaggerItem>
+            ))}
+          </StaggerChildren>
+        </section>
 
-              <StaggerChildren
-                className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4"
-                stagger={0.08}
-              >
-                {PIPELINE_STEPS.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <StaggerItem key={item.step} className="h-full">
-                      <div className="flex h-full flex-col rounded-xl border border-[#ffffff10] bg-[#121821] p-6 transition-colors hover:border-[#12dce5]/35 hover:bg-[#161d29]">
-                        <span
-                          className={`mb-4 flex h-9 w-9 items-center justify-center rounded-lg border ${item.iconTone}`}
-                        >
-                          <Icon className="h-4 w-4" />
-                        </span>
-                        <p className="mkt-mono text-[10px] uppercase tracking-widest text-[#748194]">
-                          {item.step}
-                        </p>
-                        <h3 className="mkt-h3 mt-2">{item.title}</h3>
-                        <p className="mt-3 flex-1 text-[13px] leading-relaxed text-[#a9b7c4]">
-                          {item.desc}
-                        </p>
-                        <div className="mt-5 rounded-lg border border-[#ffffff0d] bg-[#0a0d15] p-3">
-                          <p className={`mkt-mono text-[11px] font-medium ${item.badgeTone}`}>
-                            {item.badgeTitle}
-                          </p>
-                          <p className="mt-1 text-[11px] text-[#748194]">{item.badgeSub}</p>
-                        </div>
-                      </div>
-                    </StaggerItem>
-                  );
-                })}
-              </StaggerChildren>
-            </div>
-          </section>
-
-          {/* ── 2x2 Asymmetric Bento Grid ────────────────────── */}
-          <section className="mx-auto max-w-[1200px] px-5 py-24 sm:px-8">
-            <SectionHeader
-              eyebrow="built for engineering rigor"
-              title="Designed so Anyone can Build with Confidence"
-              subtitle="Built without the usual complexity, with everything you need to create and ship in one place"
-            />
-
-            <div className="mt-14 space-y-5">
-              {/* Row 1: 7 + 5 */}
-              <div className="grid gap-5 lg:grid-cols-12">
-                <ScrollReveal direction="left" className="lg:col-span-7">
-                  <div className="flex h-full flex-col justify-between rounded-xl border border-[#ffffff10] bg-[#121821] p-6 sm:p-7">
-                    <div>
-                      <p className="mkt-eyebrow mb-3 inline-flex items-center gap-2 rounded-full border border-[#ffffff14] bg-[#0a0d15] px-3 py-1">
-                        <span className="dot">●</span> human verification
-                      </p>
-                      <h3 className="mkt-h3 text-xl">Strict Human-in-the-Loop Oversight</h3>
-                      <p className="mt-2.5 max-w-[520px] text-[13.5px] leading-relaxed text-[#a9b7c4]">
-                        AI agents propose architectural changes through a visual diff
-                        portal. Developers hold complete veto power, checkpoint rollbacks,
-                        and parameter boundaries before files are pushed to production
-                        branches.
-                      </p>
-                    </div>
-
-                    <div className="mt-6 overflow-hidden rounded-lg border border-[#ffffff10] bg-[#0a0d15] font-mono text-[11.5px]">
-                      <div className="flex items-center justify-between border-b border-[#ffffff0d] px-3.5 py-2 text-[10.5px] text-[#748194]">
-                        <span>agent/feat-approval-gate · diff</span>
-                        <span className="text-[#56e5a9]">AST Spec Passed</span>
-                      </div>
-                      <div className="divide-y divide-[#ffffff06] py-1">
-                        {DIFF_PREVIEW.map((line) => (
-                          <div
-                            key={line.no}
-                            className={`flex items-center gap-3 px-3.5 py-1.5 ${line.type === 'add'
-                              ? 'bg-[#03ba03]/10 text-[#56e5a9]'
-                              : 'bg-[#ec1414]/10 text-[#ec8f8f]'
-                              }`}
-                          >
-                            <span className="w-5 select-none text-right text-[#59687a]">
-                              {line.no}
-                            </span>
-                            <code className="overflow-x-auto whitespace-pre">{line.code}</code>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                </ScrollReveal>
-
-                <ScrollReveal direction="right" delay={0.08} className="lg:col-span-5">
-                  <div className="relative flex h-full flex-col justify-between overflow-hidden rounded-xl border border-[#ffffff10] bg-[#121821] p-6 sm:p-7">
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute -right-10 -bottom-10 h-44 w-44 rounded-full bg-[#12dce5]/12 blur-3xl"
-                    />
-                    <div className="relative">
-                      <span className="mb-4 inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#12dce5]/25 bg-[#12dce5]/10 text-[#12dce5]">
-                        <TrendingUp className="h-4 w-4" />
-                      </span>
-                      <h3 className="mkt-h3 text-xl">Zero Context Switching</h3>
-                      <p className="mt-2.5 text-[13.5px] leading-relaxed text-[#a9b7c4]">
-                        No more jumping across confusing email
-                        chains, design tools, chat threads, and
-                        complicated servers. Your designs, interactive
-                        previews, and feedback stay in one clear
-                        home.
-                      </p>
-                    </div>
-
-                    <div className="relative mt-8 grid grid-cols-2 gap-3">
-                      <div className="rounded-lg border border-[#ffffff10] bg-[#0a0d15] p-4 text-center">
-                        <p className="mkt-num text-2xl text-[#12dce5]">0</p>
-                        <p className="mkt-mono mt-1 text-[11px] text-[#748194]">Lost Details</p>
-                      </div>
-                      <div className="rounded-lg border border-[#ffffff10] bg-[#0a0d15] p-4 text-center">
-                        <p className="mkt-num text-2xl text-[#56e5a9]">100%</p>
-                        <p className="mkt-mono mt-1 text-[11px] text-[#748194]">Visual Clarity</p>
-                      </div>
-                    </div>
-                  </div>
-                </ScrollReveal>
+        {/* ── The stack ────────────────────────────────────── */}
+        <section className="mx-auto max-w-[1200px] px-5 py-24 sm:px-8">
+          <ScrollReveal>
+            <div className="mb-10 flex items-end justify-between gap-6">
+              <div>
+                <p className="mkt-eyebrow mb-4">
+                  <span className="dot">●</span> buildrs · the stack
+                </p>
+                <h2 className="mkt-h2">One workspace, every layer.</h2>
               </div>
-
-              {/* Row 2: 4 + 8 */}
-              <div className="grid gap-5 lg:grid-cols-12">
-                <ScrollReveal direction="left" className="lg:col-span-4">
-                  <div className="flex h-full flex-col justify-between rounded-xl border border-[#ffffff10] bg-[#121821] p-6 sm:p-7">
-                    <div>
-                      <span className="mb-4 inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#8a38f5]/30 bg-[#8a38f5]/10 text-[#c795e8]">
-                        <Users className="h-4 w-4" />
-                      </span>
-                      <h3 className="mkt-h3 text-xl">Real-Time Teamwork</h3>
-                      <p className="mt-2.5 text-[13.5px] leading-relaxed text-[#a9b7c4]">
-                        Pair program in real-time. Share active agent
-                        reasoning runs, collaborate on code diffs, drop
-                        line comments, and share ephemeral test
-                        sandboxes with a single URL.
-                      </p>
-                    </div>
-                    <div className="mt-6 flex items-center justify-between rounded-lg border border-[#ffffff0e] bg-[#0a0d15] px-3.5 py-2.5">
-                      <div className="flex -space-x-2">
-                        <span className="mkt-mono flex h-7 w-7 items-center justify-center rounded-full border border-[#0a0d15] bg-[#12dce5] text-[10px] font-bold text-[#0a0d15]">
-                          A
-                        </span>
-                        <span className="mkt-mono flex h-7 w-7 items-center justify-center rounded-full border border-[#0a0d15] bg-[#8a38f5] text-[10px] font-bold text-white">
-                          M
-                        </span>
-                        <span className="mkt-mono flex h-7 w-7 items-center justify-center rounded-full border border-[#0a0d15] bg-[#03ba03] text-[10px] font-bold text-[#0a0d15]">
-                          K
-                        </span>
-                      </div>
-                      <span className="mkt-mono text-[11px] text-[#a9b7c4]">Live in project</span>
-                    </div>
-                  </div>
-                </ScrollReveal>
-
-                <ScrollReveal direction="right" delay={0.08} className="lg:col-span-8">
-                  <div className="flex h-full flex-col justify-between rounded-xl border border-[#ffffff10] bg-[#121821] p-6 sm:p-7">
-                    <div>
-                      <p className="mkt-eyebrow mb-3 inline-flex items-center gap-2 rounded-full border border-[#03ba03]/25 bg-[#03ba03]/10 px-3 py-1 text-[#56e5a9]">
-                        <span className="text-[#03ba03]">●</span> production hardened
-                      </p>
-                      <h3 className="mkt-h3 text-xl">Rock-Solid Reliability Built In</h3>
-                      <p className="mt-2.5 max-w-[560px] text-[13.5px] leading-relaxed text-[#a9b7c4]">
-                        Connect natively to your target hosting environment. Automated GitHub PR generation with rich structural diagrams, changelogs, unit test assertions, and zero-drift deployments.
-                      </p>
-                    </div>
-
-                    <div className="mt-6 grid gap-3 sm:grid-cols-3">
-                      {RELIABILITY_PILLS.map((item) => {
-                        const Icon = item.icon;
-                        return (
-                          <div
-                            key={item.label}
-                            className="flex items-center gap-2.5 rounded-lg border border-[#ffffff0e] bg-[#0a0d15] p-3.5"
-                          >
-                            <Icon className={`h-4 w-4 shrink-0 ${item.tone}`} />
-                            <span className="text-xs font-medium text-[#dee2f6]">{item.label}</span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </ScrollReveal>
-              </div>
+              <p className="mkt-mono hidden text-[11px] uppercase tracking-widest text-figma-text-faint lg:block">
+                click a layer
+              </p>
             </div>
-          </section>
+          </ScrollReveal>
 
-          {/* ── 4-Column Tailored Solutions ──────────────────── */}
-          <section className="border-y border-[#ffffff0f] bg-[#121821]/55 py-24">
-            <div className="mx-auto max-w-[1200px] px-5 sm:px-8">
-              <SectionHeader
-                eyebrow="built for every stage"
-                title="Tailored Solution for High-Velocity Teams"
-                subtitle="Whether you ship solo or coordinate across distributed engineering squads, BuildrsHQ adapts to your workflow."
-              />
-
-              <StaggerChildren
-                className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-4"
-                stagger={0.08}
-              >
-                {SOLUTIONS.map((sol) => {
-                  const Icon = sol.icon;
-                  return (
-                    <StaggerItem key={sol.title} className="h-full">
-                      <div className="flex h-full flex-col rounded-xl border border-[#ffffff10] bg-[#0f131c] p-6 transition-colors hover:border-[#12dce5]/35">
-                        <div className="flex items-center gap-2.5">
-                          <Icon className="h-4 w-4 text-[#12dce5]" />
-                          <h3 className="mkt-h3">{sol.title}</h3>
-                        </div>
-                        <p className="mt-3 text-[13px] leading-relaxed text-[#a9b7c4]">
-                          {sol.desc}
-                        </p>
-                        <ul className="mt-5 flex-1 space-y-2 border-t border-[#ffffff0d] pt-4 text-xs text-[#c7d2dd]">
-                          {sol.bullets.map((b) => (
-                            <li key={b} className="flex items-start gap-2">
-                              <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#56e5a9]" />
-                              <span>{b}</span>
-                            </li>
-                          ))}
-                        </ul>
-                        <Link
-                          href={sol.href}
-                          className={`mkt-mono mt-5 inline-flex items-center gap-1.5 text-xs transition hover:opacity-80 ${sol.ctaTone}`}
-                        >
-                          {sol.cta} <span>→</span>
-                        </Link>
-                      </div>
-                    </StaggerItem>
-                  );
-                })}
-              </StaggerChildren>
-            </div>
-          </section>
-
-          {/* ── 6-Card Pricing Grid ──────────────────────────── */}
-          <section className="mx-auto max-w-[1200px] px-5 py-24 sm:px-8">
-            <SectionHeader
-              eyebrow="simple pricing"
-              title="Choose the Plan that Fits your Ambition"
-              subtitle="Start free with local models and WebContainers, or scale up with pooled AI credits and dedicated cloud compute."
-            />
-
-            <StaggerChildren
-              className="mt-14 grid gap-5 md:grid-cols-2 lg:grid-cols-3"
-              stagger={0.06}
-            >
-              {PRICING_TIERS.map((tier) => (
-                <StaggerItem key={tier.name} className="h-full">
-                  <div
-                    className={`relative flex h-full flex-col rounded-xl border p-6 transition-colors ${tier.featured
-                      ? 'border-[#12dce5]/60 bg-[#121821] shadow-[0_0_40px_rgba(18,220,229,0.08)]'
-                      : 'border-[#ffffff10] bg-[#121821] hover:border-[#ffffff26]'
-                      }`}
-                  >
-                    {tier.badge && (
-                      <span className="mkt-mono absolute -top-2.5 right-5 rounded-full bg-[#12dce5] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#0a0d15]">
-                        {tier.badge}
-                      </span>
-                    )}
-
-                    <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <h3 className="mkt-h3">{tier.name}</h3>
-                        <span className={`mkt-mono text-[10px] tracking-wider ${tier.tagTone}`}>
-                          {tier.tag}
-                        </span>
-                      </div>
-                      <p className="mt-1.5 text-xs text-[#748194]">{tier.blurb}</p>
-                      <div className="mt-5 flex items-baseline gap-1">
-                        <span className="mkt-num text-3xl text-white">{tier.price}</span>
-                        {tier.period && (
-                          <span className="mkt-mono text-xs text-[#748194]">{tier.period}</span>
-                        )}
-                      </div>
-                    </div>
-
-                    <ul className="mt-6 flex-1 space-y-2.5 border-t border-[#ffffff0d] pt-5 text-[13px] text-[#a9b7c4]">
-                      {tier.bullets.map((b) => (
-                        <li key={b} className="flex items-start gap-2">
-                          <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#56e5a9]" />
-                          <span>{b}</span>
-                        </li>
-                      ))}
-                    </ul>
-
-                    <Link
-                      href={tier.href}
-                      className={`mt-6 inline-flex w-full items-center justify-center rounded-full px-4 py-2.5 text-xs font-semibold transition ${tier.featured
-                        ? 'bg-[#12dce5] text-[#0a0d15] hover:bg-[#68f7ff]'
-                        : 'border border-[#ffffff1a] bg-[#0a0d15] text-white hover:border-[#12dce5]/50 hover:bg-[#161d29]'
-                        }`}
-                    >
-                      {tier.cta}
-                    </Link>
+          <StaggerChildren className="mkt-grid grid-cols-1 md:grid-cols-2" stagger={0.06}>
+            {STACK.map((s) => (
+              <StaggerItem key={s.name}>
+                <Link href="/features" className="mkt-cell group block h-full">
+                  <div className="flex items-center justify-between gap-3">
+                    <h3 className="mkt-h3 flex items-center gap-3">
+                      <span className="mkt-mono text-sm text-figma-text-faint">▸</span>
+                      {s.name}
+                    </h3>
+                    <span className={`mkt-pill ${s.status}`}>{s.status}</span>
                   </div>
-                </StaggerItem>
-              ))}
-            </StaggerChildren>
-
-            <ScrollReveal delay={0.15}>
-              <div className="mt-8 text-center">
-                <Link
-                  href="/pricing"
-                  className="mkt-mono inline-flex items-center gap-1.5 text-xs text-[#a9b7c4] transition hover:text-[#12dce5]"
-                >
-                  Compare all 6 tiers &amp; compute limits <span>→</span>
+                  <p className="mt-3 text-[13.5px] leading-relaxed text-[#a9b7c4]">
+                    <span className="mkt-mono text-[10.5px] uppercase tracking-widest text-[#748194]">it can: </span>
+                    {s.desc}
+                  </p>
+                  <p className="mkt-mono mt-4 text-[10.5px] uppercase tracking-widest text-figma-text-faint">
+                    {s.badge}
+                  </p>
                 </Link>
-              </div>
-            </ScrollReveal>
-          </section>
+              </StaggerItem>
+            ))}
+          </StaggerChildren>
+        </section>
 
-          {/* ── 2-Column Testimonials ────────────────────────── */}
-          <section className="border-y border-[#ffffff0f] bg-[#121821]/55 py-24">
-            <div className="mx-auto max-w-[1200px] px-5 sm:px-8">
-              <SectionHeader
-                eyebrow="testimonials"
-                title="What our Users Say"
-                subtitle="Feedback from users building, collaborating, and shipping with us"
-              />
+        {/* ── Build ────────────────────────────────────────── */}
+        <section className="mx-auto max-w-[1200px] px-5 pb-24 sm:px-8">
+          <ScrollReveal>
+            <div className="mb-10">
+              <p className="mkt-eyebrow mb-4">
+                <span className="dot">●</span> build
+              </p>
+              <h2 className="mkt-h2 max-w-[640px]">
+                Every surface you need to write and ship code.
+              </h2>
+            </div>
+          </ScrollReveal>
+          <StaggerChildren className="grid gap-px overflow-hidden rounded-xl border border-[#ffffff10] bg-[#ffffff10] sm:grid-cols-2" stagger={0.08}>
+            {BUILD.map((b) => (
+              <StaggerItem key={b.title}>
+                <div className="group h-full bg-[#121821] p-7 transition-colors hover:bg-[#161d29]">
+                  <div className="mkt-mono mb-5 flex h-9 w-9 items-center justify-center rounded-md border border-[#ffffff10] text-[13px] text-[#12dce5]">
+                    {b.icon}
+                  </div>
+                  <h3 className="mkt-h3">{b.title}</h3>
+                  <p className="mkt-mono mt-1 text-[10.5px] uppercase tracking-widest text-figma-text-faint">{b.tag}</p>
+                  <p className="mt-3 text-[13.5px] leading-relaxed text-[#a9b7c4]">{b.desc}</p>
+                </div>
+              </StaggerItem>
+            ))}
+          </StaggerChildren>
+        </section>
 
-              <StaggerChildren className="mt-14 grid gap-6 md:grid-cols-2" stagger={0.1}>
-                {TESTIMONIALS.map((t) => (
-                  <StaggerItem key={t.name} className="h-full">
-                    <div className="flex h-full flex-col justify-between rounded-xl border border-[#ffffff10] bg-[#0f131c] p-7">
-                      <p className="text-[14.5px] leading-relaxed text-[#c7d2dd]">{t.quote}</p>
-                      <div className="mt-6 flex items-center gap-3 border-t border-[#ffffff0d] pt-5">
-                        <Image
-                          src={t.avatar}
-                          alt={t.name}
-                          width={36}
-                          height={36}
-                          className="h-9 w-9 shrink-0 rounded-lg border border-[#ffffff18] object-cover"
-                        />
-                        <div>
-                          <p className="text-sm font-medium text-white">{t.name}</p>
-                          <p className="mkt-mono text-[11px] text-[#748194]">{t.role}</p>
-                        </div>
+        {/* ── Collaborate ──────────────────────────────────── */}
+        <section className="border-y border-[#ffffff0f] bg-[#0a0d15]">
+          <div className="mx-auto max-w-[1200px] px-5 py-24 sm:px-8">
+            <div className="grid gap-12 lg:grid-cols-[0.9fr_1.1fr]">
+              <div>
+                <ScrollReveal>
+                  <p className="mkt-eyebrow mb-4">
+                    <span className="dot">●</span> collaborate
+                  </p>
+                </ScrollReveal>
+                <ScrollReveal delay={0.1}>
+                  <h2 className="mkt-h2">Built live, from the first commit.</h2>
+                </ScrollReveal>
+                <ScrollReveal delay={0.2}>
+                  <p className="mkt-sub mt-5 max-w-[420px]">
+                    The workspace is real-time at its core — because shipping is a team sport,
+                    not a relay of file drops.
+                  </p>
+                </ScrollReveal>
+                <div className="mt-8 rounded-lg border border-[#ffffff10] bg-[#121821] p-5">
+                  <div className="mkt-live mb-3">
+                    <span className="dot" />
+                    <span className="mkt-mono text-[11px] uppercase tracking-widest text-[#748194]">
+                      4 teammates online in acme/core
+                    </span>
+                  </div>
+                  <div className="space-y-2">
+                    {[
+                      ['ada', 'src/components/dashboard.tsx', '#12dce5'],
+                      ['rowan', 'reviewing PR #128', '#e5b84a'],
+                      ['kai', 'room: standup in 12m', '#748194'],
+                      ['you', 'editing cards.tsx', '#12dce5'],
+                    ].map(([name, act, color]) => (
+                      <div key={name} className="flex items-center gap-3 text-[13px]">
+                        <span
+                          className="mkt-mono flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-semibold text-[#0a0d15]"
+                          style={{ background: color }}
+                        >
+                          {name.slice(0, 1).toUpperCase()}
+                        </span>
+                        <span className="mkt-mono text-[#a9b7c4]">{name}</span>
+                        <span className="mkt-mono text-figma-text-faint">{act}</span>
                       </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <StaggerChildren className="grid gap-px overflow-hidden rounded-xl border border-[#ffffff10] bg-[#ffffff10] sm:grid-cols-2" stagger={0.08}>
+                {COLLAB.map((c) => (
+                  <StaggerItem key={c.num}>
+                    <div className="bg-[#121821] p-7 h-full transition-colors hover:bg-[#161d29]">
+                      <p className="mkt-num text-sm text-[#12dce5]">{c.num}</p>
+                      <h3 className="mkt-h3 mt-4">{c.title}</h3>
+                      <p className="mt-3 text-[13.5px] leading-relaxed text-[#a9b7c4]">{c.desc}</p>
                     </div>
                   </StaggerItem>
                 ))}
               </StaggerChildren>
             </div>
-          </section>
+          </div>
+        </section>
 
-          {/* ── Final CTA ────────────────────────────────────── */}
-          <section className="relative overflow-hidden bg-[#0d121a] py-28 text-center">
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute top-0 left-1/2 h-44 w-[520px] -translate-x-1/2 rounded-full bg-[#12dce5]/15 blur-3xl"
-            />
-            <div className="mkt-hero-bg" />
-
-            <div className="relative mx-auto max-w-[1200px] px-5 text-center sm:px-8">
-              <ScrollReveal>
-                <p className="mkt-mono mb-6 inline-flex items-center gap-2 rounded-full border border-[#ffffff14] bg-[#0a0f18]/90 px-4 py-1.5 text-[10.5px] uppercase tracking-[0.12em] text-[#9aaeba] shadow-[0_8px_24px_rgba(0,0,0,0.45)]">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#12dce5] shadow-[0_0_8px_#12dce5]" />
-                  ZERO SETUP REQUIRED - CLOUD MANAGED RUNNERS
-                </p>
-              </ScrollReveal>
-              <ScrollReveal delay={0.1}>
-                <h2 className="text-5xl font-bold mx-auto max-w-[920px] text-center">
-                  Stop context switching.
-                  <br />
-                  <span className="bg-gradient-to-r from-[#60a5fa] via-[#12dce5] to-[#4ade80] bg-clip-text text-transparent">
-                    Start shipping software at lightspeed.
-                  </span>
-                </h2>
-              </ScrollReveal>
-              <ScrollReveal delay={0.2}>
-                <p className="mkt-sub mx-auto mt-5 max-w-[540px] text-[15px] text-[#9aaeba]">
-                  Connect your GitHub repository and design workspace in 60 seconds. Experience the
-                  only platform that orchestrates the entire development lifecycle in one pane.
-                </p>
-              </ScrollReveal>
-              <ScrollReveal delay={0.3}>
-                <div className="mt-9 flex flex-wrap items-center justify-center gap-3.5">
-                  <MagneticButton strength={0.15}>
-                    <Link
-                      href="/signup"
-                      className="mkt-btn mkt-btn-primary !px-7 !py-3 !text-[14px] font-semibold shadow-[0_0_28px_rgba(18,220,229,0.35)]"
-                    >
-                      Get Started Free
-                    </Link>
-                  </MagneticButton>
-                  <Link
-                    href="/demo"
-                    className="inline-flex items-center justify-center rounded-lg border border-[#12dce5]/30 bg-[#0b131e] px-7 py-3 text-[14px] font-semibold text-white transition hover:border-[#12dce5]/60 hover:bg-[#111c2b]"
-                  >
-                    Talk to Solution Agent
-                  </Link>
-                </div>
-              </ScrollReveal>
+        {/* ── Run / production ─────────────────────────────── */}
+        <section className="mx-auto max-w-[1200px] px-5 py-24 sm:px-8">
+          <ScrollReveal>
+            <div className="mb-10">
+              <p className="mkt-eyebrow mb-4">
+                <span className="dot">●</span> run
+              </p>
+              <h2 className="mkt-h2 max-w-[680px]">The platform your org actually operates on.</h2>
+              <p className="mkt-sub mt-5 max-w-[560px]">
+                Projects, billing, and security that hold up under real load — never a bolt-on afterthought.
+              </p>
             </div>
-          </section>
-        </div>
+          </ScrollReveal>
+          <StaggerChildren className="grid gap-px overflow-hidden rounded-xl border border-[#ffffff10] bg-[#ffffff10] md:grid-cols-3" stagger={0.08}>
+            {RUN.map((r) => (
+              <StaggerItem key={r.title}>
+                <div className="bg-[#121821] p-7 h-full transition-colors hover:bg-[#161d29]">
+                  <p className="mkt-mono text-[10.5px] uppercase tracking-widest text-[#748194]">{r.tag}</p>
+                  <h3 className="mkt-h3 mt-4">{r.title}</h3>
+                  <p className="mt-3 text-[13.5px] leading-relaxed text-[#a9b7c4]">{r.desc}</p>
+                </div>
+              </StaggerItem>
+            ))}
+          </StaggerChildren>
+
+          <div className="mkt-term mt-8">
+            <div className="mkt-term-bar">
+              <span className="dot" />
+              <span className="dot" />
+              <span className="dot" />
+              <span className="title mkt-mono">buildrs — live status</span>
+              <span className="mkt-live ml-auto">
+                <span className="dot" />
+                <span className="text-[11px] capitalize text-[#12dce5]">live</span>
+              </span>
+            </div>
+            <div className="mkt-term-body grid gap-x-8 gap-y-1 sm:grid-cols-2">
+              <div><span className="d">next.js</span> · edge rendering</div>
+              <div><span className="d">yjs</span> · conflict-free editing</div>
+              <div><span className="d">xterm.js</span> · sandboxed shell</div>
+              <div><span className="d">paystack</span> · <span className="d">flutterwave</span> · <span className="d">stripe</span></div>
+              <div><span className="d">mongo</span> · audit-logged</div>
+              <div><span className="ok">● buildrshq.dev — stable</span></div>
+            </div>
+          </div>
+        </section>
+
+        {/* ── Why ──────────────────────────────────────────── */}
+        <section className="border-t border-[#ffffff0f]">
+          <div className="mx-auto max-w-[1200px] px-5 py-24 sm:px-8">
+            <ScrollReveal>
+              <div className="mb-12">
+                <p className="mkt-eyebrow mb-4">
+                  <span className="dot">●</span> why buildrs
+                </p>
+                <h2 className="mkt-h2">Designed for teams that ship.</h2>
+              </div>
+            </ScrollReveal>
+            <StaggerChildren className="grid gap-x-16 gap-y-12 md:grid-cols-2" stagger={0.08}>
+              {WHY.map((w) => (
+                <StaggerItem key={w.num}>
+                  <div className="flex gap-6 border-t border-[#ffffff10] pt-6">
+                    <p className="mkt-num text-sm text-figma-text-faint">{w.num}</p>
+                    <div>
+                      <h3 className="mkt-h3">{w.title}</h3>
+                      <p className="mt-2.5 text-[14px] leading-relaxed text-[#a9b7c4]">{w.desc}</p>
+                    </div>
+                  </div>
+                </StaggerItem>
+              ))}
+            </StaggerChildren>
+          </div>
+        </section>
+
+        {/* ── Community ────────────────────────────────────── */}
+        <section className="mx-auto max-w-[1200px] px-5 pb-24 sm:px-8">
+          <ScrollReveal>
+            <div className="mb-10">
+              <p className="mkt-eyebrow mb-4">
+                <span className="dot">●</span> community
+              </p>
+              <h2 className="mkt-h2">Built in the open. Join in.</h2>
+            </div>
+          </ScrollReveal>
+          <StaggerChildren className="mkt-grid grid-cols-1 md:grid-cols-3" stagger={0.08}>
+            {[
+
+              { name: 'Discord', handle: 'buildrshq community', desc: 'Talk to the builders — dev, feedback, and showcase.' },
+            ].map((c) => (
+              <StaggerItem key={c.name}>
+                <div className="mkt-cell h-full">
+                  <div className="flex items-center justify-between">
+                    <h3 className="mkt-h3">{c.name}</h3>
+                    <span className="mkt-link-arrow">↗</span>
+                  </div>
+                  <p className="mkt-mono mt-1.5 text-xs text-[#748194]">{c.handle}</p>
+                  <p className="mt-3 text-[13.5px] leading-relaxed text-[#a9b7c4]">{c.desc}</p>
+                </div>
+              </StaggerItem>
+            ))}
+          </StaggerChildren>
+        </section>
+
+        {/* ── Final CTA ────────────────────────────────────── */}
+        <section className="relative overflow-hidden border-t border-[#ffffff0f]">
+          <div className="mkt-hero-bg" />
+          <div className="relative mx-auto max-w-[1200px] px-5 py-28 text-center sm:px-8">
+            <ScrollReveal>
+              <p className="mkt-eyebrow mb-6">
+                <span className="dot">●</span> get started
+              </p>
+            </ScrollReveal>
+            <ScrollReveal delay={0.1}>
+              <h2 className="mkt-h2 mx-auto max-w-[640px]">Pick a layer. Start there.</h2>
+            </ScrollReveal>
+            <ScrollReveal delay={0.2}>
+              <p className="mkt-sub mx-auto mt-5 max-w-[440px]">
+                One workspace, no credit card, no migration project. Your first build is minutes away.
+              </p>
+            </ScrollReveal>
+            <ScrollReveal delay={0.3}>
+              <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
+                <MagneticButton strength={0.15}>
+                  <Link href="/signup" className="mkt-btn mkt-btn-primary !px-7 !py-3 !text-[15px]">
+                    Start building <span className="mkt-arrow">→</span>
+                  </Link>
+                </MagneticButton>
+                <Link href="/features" className="mkt-btn !px-7 !py-3 !text-[15px]">
+                  See the features
+                </Link>
+              </div>
+            </ScrollReveal>
+          </div>
+        </section>
+        <section className="mx-auto max-w-[1200px] px-5 sm:px-8 py-14">
+          <p className="mkt-eyebrow mb-3"><span className="dot">●</span> platform · full feature set</p>
+          <h2 className="mkt-h2 text-2xl sm:text-3xl md:text-4xl">All features</h2>
+          <p className="mt-3 max-w-2xl text-[14px] sm:text-[15px] text-[#a9b7c4]">Straight from our codebase — everything we have built, complete or in progress. <span className="mkt-pill live">live</span> is ready today; <span className="mkt-pill partial">partial</span> ships but is still being hardened. Nothing hidden.</p>
+          <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Spec-driven agents (proposed changes + approvals)</p><span className="mkt-pill partial">Partial</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Branch-isolated execution (agent branches)</p><span className="mkt-pill partial">Partial</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">SDD/spec verification (AST)</p><span className="mkt-pill partial">Partial</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">VFS + editor integration</p><span className="mkt-pill partial">Partial</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Real-time co-editing (Yjs)</p><span className="mkt-pill live">Live</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Terminal (node-pty)</p><span className="mkt-pill live">Live</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Git operations (branches/commits/diff)</p><span className="mkt-pill live">Live</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Meetings / RTC</p><span className="mkt-pill live">Live</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">AI Pair (chat/session)</p><span className="mkt-pill live">Live</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">AI providers (Groq/Gemini/etc)</p><span className="mkt-pill live">Live</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Multi-rail billing (Stripe/Paystack/Flutterwave)</p><span className="mkt-pill partial">Partial</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Verified webhooks (3 rails)</p><span className="mkt-pill live">Live</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Entitlements & credit pool</p><span className="mkt-pill partial">Partial</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Authentication (JWT/OAuth)</p><span className="mkt-pill live">Live</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Projects / Tasks / Teams / Companies</p><span className="mkt-pill live">Live</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Notifications</p><span className="mkt-pill live">Live</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Deployments + VPS/SSH + Docker sandbox</p><span className="mkt-pill partial">Partial</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Pipelines / CI</p><span className="mkt-pill partial">Partial</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Specs CRUD</p><span className="mkt-pill partial">Partial</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Support tickets + dashboard</p><span className="mkt-pill partial">Partial</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">GitHub / Slack / Discord / Figma / Notion / MCP</p><span className="mkt-pill partial">Partial</span></div></div>
+          </div>
+        </section>
+
       </SiteShell>
     </>
   );
