@@ -5,9 +5,11 @@ import {
   AlertCircle,
   ArrowLeft,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
   Copy,
   FileCode2,
+  FileText,
   GitMerge,
   Loader2,
   RefreshCw,
@@ -415,42 +417,223 @@ function InlineCodeDiff({ file }) {
   );
 }
 
-function AgentApproachCard({ prompt, planSteps, latestLogMessage }) {
+function renderInlineCode(text) {
+  const parts = String(text || '').split(/(`[^`]+`|\*\*[^*]+\*\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+      return <code key={idx} className={s.inlineCode}>{part.slice(1, -1)}</code>;
+    }
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return <strong key={idx}>{part.slice(2, -2)}</strong>;
+    }
+    return part;
+  });
+}
+
+function parseAgentSummary(raw) {
+  const text = String(raw || '').trim();
+  if (!text) return { isLong: false, intro: '', sections: [], fileBlocks: [], lineCount: 0, stepCount: 0 };
+
+  const lines = text.split(/\r?\n/);
+  const hasPlanHeading = /(?:^|\n)\s*#{1,4}\s*implementation\s+plan\b/im.test(text);
+  const hasFileBlocks = /(?:^|\n)\s*#{1,6}\s*(?:file|path|filename|filepath|target)\s*[:=]/im.test(text);
+  const hasCodeFence = text.includes('```');
+  const isLong = hasPlanHeading || hasFileBlocks || hasCodeFence || lines.length > 8 || text.length > 450;
+
+  if (!isLong) {
+    return { isLong: false, intro: text, sections: [], fileBlocks: [], lineCount: lines.length, stepCount: 0 };
+  }
+
+  // Extract intro before the first ## Implementation Plan or ### file: marker
+  const splitMatch = /(?:^|\n)\s*(?:#{1,4}\s*implementation\s+plan\b|#{1,6}\s*(?:file|path|filename|filepath|target)\s*[:=])/im.exec(text);
+  let intro = '';
+  let body = text;
+  if (splitMatch && splitMatch.index > 0) {
+    intro = text.slice(0, splitMatch.index).trim();
+    body = text.slice(splitMatch.index).trim();
+  }
+
+  // Extract ### file: <path> blocks with their fenced code
+  const fileBlocks = [];
+  const proseParts = [];
+  const fileHeaderRe = /(?:^|\n)\s*#{1,6}\s*(?:file|path|filename|filepath|target)\s*[:=]\s*([^\n]+)\n+```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/gi;
+  let lastIdx = 0;
+  let match;
+  while ((match = fileHeaderRe.exec(body)) !== null) {
+    const before = body.slice(lastIdx, match.index).trim();
+    if (before) proseParts.push(before);
+    fileBlocks.push({
+      path: match[1].trim().replace(/^`|`$/g, ''),
+      lang: match[2] || '',
+      code: match[3].replace(/\n$/, ''),
+    });
+    lastIdx = match.index + match[0].length;
+  }
+  const trailing = body.slice(lastIdx).trim();
+  if (trailing) proseParts.push(trailing);
+
+  const prose = proseParts.join('\n\n');
+  const stepMatches = prose.match(/^\s*(?:\d+[.)]\s+|[-*+]\s+)/gm) || [];
+
+  // Preview line: first non-heading, non-empty line from prose
+  const previewLine = prose
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^#{1,6}\s*/, '').trim())
+    .find((line) => line && !/^implementation\s+plan$/i.test(line)) || '';
+
+  return {
+    isLong: true,
+    hasPlanHeading,
+    intro,
+    prose,
+    fileBlocks,
+    previewLine,
+    lineCount: lines.length,
+    stepCount: stepMatches.length,
+  };
+}
+
+function CollapsibleFileBlock({ file }) {
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const lines = file.code.split(/\r?\n/).length;
+
+  const copyCode = async (event) => {
+    event.stopPropagation();
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(file.code);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1800);
+      }
+    } catch {
+      // clipboard optional
+    }
+  };
+
+  return (
+    <div className={s.planFileCard}>
+      <button type="button" className={s.planFileHead} onClick={() => setOpen((prev) => !prev)} aria-expanded={open}>
+        <span className={s.planFilePath}>
+          <FileCode2 size={13} />
+          {file.path}
+        </span>
+        <span className={s.planFileMeta}>{lines} lines</span>
+        <span className={s.planFileActions}>
+          <span role="button" tabIndex={0} className={s.inlineDiffCopy} onClick={copyCode} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') copyCode(e); }}>
+            <Copy size={12} /> {copied ? 'Copied' : 'Copy'}
+          </span>
+          <ChevronDown size={14} className={`${s.planChevron} ${open ? s.planChevronOpen : ''}`} />
+        </span>
+      </button>
+      {open && (
+        <pre className={s.planFileCode}><code>{file.code}</code></pre>
+      )}
+    </div>
+  );
+}
+
+function CollapsiblePlanSection({ parsed }) {
+  const [expanded, setExpanded] = useState(false);
+
+  const metaParts = [];
+  if (parsed.stepCount > 0) metaParts.push(`${parsed.stepCount} steps`);
+  if (parsed.fileBlocks.length > 0) metaParts.push(`${parsed.fileBlocks.length} files`);
+  if (!metaParts.length) metaParts.push(`${parsed.lineCount} lines`);
+
+  return (
+    <div className={s.collapsiblePlan}>
+      <button
+        type="button"
+        className={s.collapsiblePlanHead}
+        onClick={() => setExpanded((prev) => !prev)}
+        aria-expanded={expanded}
+      >
+        <span className={s.collapsiblePlanTitle}>
+          <FileText size={14} />
+          <span>{parsed.hasPlanHeading ? 'Implementation Plan' : 'Detailed Response'}</span>
+          <span className={s.collapsiblePlanBadge}>{metaParts.join(' · ')}</span>
+        </span>
+        <span className={s.collapsiblePlanToggle}>
+          <span>{expanded ? 'Hide plan' : 'Show plan'}</span>
+          <ChevronDown size={15} className={`${s.planChevron} ${expanded ? s.planChevronOpen : ''}`} />
+        </span>
+      </button>
+
+      {!expanded && parsed.previewLine && (
+        <p className={s.collapsiblePlanPreview}>{renderInlineCode(parsed.previewLine)}</p>
+      )}
+
+      {expanded && (
+        <div className={s.collapsiblePlanBody}>
+          {parsed.prose && (
+            <div className={s.collapsiblePlanProse}>
+              {parsed.prose.split(/\r?\n/).map((line, idx) => {
+                const trimmed = line.trim();
+                if (!trimmed) return <div key={idx} style={{ height: 8 }} />;
+                if (/^#{1,4}\s+/.test(trimmed)) {
+                  return <h4 key={idx} className={s.planHeading}>{trimmed.replace(/^#{1,4}\s+/, '')}</h4>;
+                }
+                return <p key={idx} className={s.planParagraph}>{renderInlineCode(trimmed)}</p>;
+              })}
+            </div>
+          )}
+          {parsed.fileBlocks.length > 0 && (
+            <div className={s.planFileList}>
+              {parsed.fileBlocks.map((file, idx) => (
+                <CollapsibleFileBlock key={`${file.path}-${idx}`} file={file} />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AgentApproachCard({ prompt, planSteps, latestLogMessage, time }) {
   return (
     <section className={s.agentApproachCard} aria-label="Agent approach summary">
-      <h2 className={s.agentApproachTitle}><Sparkles size={15} /> Agent Reasoning <span>· Why</span></h2>
+      <div className={s.sessionMessageHead}>
+        <h2 className={s.agentApproachTitle}><Sparkles size={15} /> Agent Reasoning <span>· Why</span></h2>
+        {time && <time dateTime={isoDateTime(time)}>{formatMessageTime(time)}</time>}
+      </div>
       <dl className={s.agentApproachList}>
         {prompt && (
           <div className={s.agentApproachRow}>
-            <dt>Goal</dt>
+            <dt className={s.badgeGoal}>Goal</dt>
             <dd>{prompt}</dd>
           </div>
         )}
         {planSteps.length > 0 && (
           <div className={s.agentApproachRow}>
-            <dt>Approach</dt>
+            <dt className={s.badgeApproach}>Approach</dt>
             <dd>{planSteps.join(' · ')}</dd>
           </div>
         )}
         {latestLogMessage && (
           <div className={s.agentApproachRow}>
-            <dt>Latest step</dt>
+            <dt className={s.badgeThought}>Final Thought</dt>
             <dd>{latestLogMessage}</dd>
           </div>
         )}
       </dl>
-      <p className={s.agentApproachNote}>Summary of the task, implementation plan, and recorded progress.</p>
     </section>
   );
 }
 
 function AgentResponseCard({ execution, files, running }) {
   const responseTime = execution.completedAt || execution.updatedAt;
+  const fallbackText = running
+    ? 'The agent is working on your request. Its response and code changes will appear here.'
+    : 'No response summary was recorded for this session.';
+  const parsed = useMemo(() => parseAgentSummary(execution.summary), [execution.summary]);
 
   return (
     <article className={s.sessionAgentMessage}>
       <div className={s.sessionMessageHead}>
         <div className={s.agentResponseIdentity}>
+          <Sparkles size={14} className={s.agentResponseIcon} />
           <span>AI Agent</span>
           {execution.model && <span>{execution.model}</span>}
           {execution.startedAt && <span>{formatDuration(execution.startedAt, endOf(execution))}</span>}
@@ -459,7 +642,16 @@ function AgentResponseCard({ execution, files, running }) {
           <time dateTime={isoDateTime(responseTime)}>{formatMessageTime(responseTime)}</time>
         )}
       </div>
-      <p>{execution.summary || (running ? 'The agent is working on your request. Its response and code changes will appear here.' : 'No response summary was recorded for this session.')}</p>
+      {!execution.summary ? (
+        <p>{fallbackText}</p>
+      ) : parsed.isLong ? (
+        <>
+          {parsed.intro && <p>{renderInlineCode(parsed.intro)}</p>}
+          <CollapsiblePlanSection parsed={parsed} />
+        </>
+      ) : (
+        <p>{renderInlineCode(parsed.intro)}</p>
+      )}
       {files.map((file) => <InlineCodeDiff key={file.path} file={file} />)}
     </article>
   );
@@ -688,7 +880,7 @@ function StartSession({ initialTitle, model, company, onBack, onStarted, onOpenM
   );
 }
 
-function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onSubmitTweak, onNewSession, busy, notice, error, onApprove, onReject, onCancel, onRetry }) {
+function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onSubmitTweak, onNewSession, onOpenModelPicker, selectedModel, busy, notice, error, onApprove, onReject, onCancel, onRetry }) {
   const [confirmReject, setConfirmReject] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [instruction, setInstruction] = useState('');
@@ -922,8 +1114,13 @@ function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onSu
             <article className={s.sessionActivityCard} aria-live="polite">
               <div className={s.sessionMessageHead}>
                 <span className={s.sessionActivityTitle}>
-                  {running && <Loader2 size={15} className={s.spinner} />}
-                  {running ? 'Live update' : 'Latest update'}
+                  <Loader2 size={15} className={running ? s.spinner : ''} />
+                  Ephemeral Thought
+                  {execution.startedAt && (
+                    <span className={s.sessionActivityDuration}>
+                      {formatDuration(execution.startedAt, endOf(execution))}
+                    </span>
+                  )}
                 </span>
                 {latestLog?.timestamp && (
                   <time dateTime={isoDateTime(latestLog.timestamp)}>{formatMessageTime(latestLog.timestamp)}</time>
@@ -934,7 +1131,12 @@ function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onSu
           )}
 
           {(prompt || planSteps.length > 0 || latestLogMessage) && (
-            <AgentApproachCard prompt={prompt} planSteps={planSteps} latestLogMessage={latestLogMessage} />
+            <AgentApproachCard
+              prompt={prompt}
+              planSteps={planSteps}
+              latestLogMessage={latestLogMessage}
+              time={execution.completedAt || execution.updatedAt || latestLog?.timestamp}
+            />
           )}
 
           {(execution.summary || files.length > 0 || running) && (
@@ -1101,13 +1303,23 @@ function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onSu
                 <button type="button" className={s.sessionSuggestion} onClick={() => setInstruction('Explain the changes')} disabled={busy}>Explain the changes</button>
               </div>
             )}
-            {execution.model && <span className={s.sessionModel} aria-label="Session model">{execution.model}</span>}
+            {(execution.model || selectedModel?.model) && (
+              <button
+                type="button"
+                className={s.sessionModel}
+                onClick={onOpenModelPicker}
+                aria-label="Session model"
+              >
+                <span>{selectedModel?.model || execution.model}</span>
+                <ChevronDown size={13} />
+              </button>
+            )}
           </div>
           <form className={s.sessionComposer} onSubmit={submitInstruction}>
             <textarea
               value={instruction}
               onChange={(event) => setInstruction(event.target.value)}
-              placeholder={running ? 'The agent is working. You can send a follow-up when it is ready for review.' : 'Ask agent to edit, debug, or test...'}
+              placeholder={running ? 'The agent is working. You can send a follow-up when it is ready for review.' : 'Ask agent or type @ to mention a subagent'}
               aria-label="Message the agent"
               maxLength={4000}
               disabled={running || busy || (!reviewable && execution.status !== 'failed')}
@@ -1306,10 +1518,7 @@ function AiAgentsPage() {
     let active = true;
     (async () => {
       try {
-        const data = await Promise.race([
-          agentApi.sessions({ noCache: true }),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('Request timed out')), 8000))
-        ]);
+        const data = await agentApi.sessions({ noCache: true, timeoutMs: 30000 });
         if (!active) return;
         if (data.success && Array.isArray(data.sessions)) {
           setSessions(data.sessions);
@@ -1318,7 +1527,8 @@ function AiAgentsPage() {
         }
       } catch (err) {
         if (!active) return;
-        console.error('Failed to load agent sessions:', err.message);
+        console.warn('Failed to load agent sessions:', err.message);
+        setLoadError(err.message || 'Could not load agent sessions. Please try refreshing.');
         setSessions([]);
       } finally {
         if (active) setLoadingSessions(false);
@@ -1329,12 +1539,10 @@ function AiAgentsPage() {
 
   const refreshSessions = useCallback(async () => {
     try {
-      const data = await Promise.race([
-        agentApi.sessions({ noCache: true }),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('Request timed out')), 8000))
-      ]);
+      const data = await agentApi.sessions({ noCache: true, timeoutMs: 30000 });
       if (data.success && Array.isArray(data.sessions)) {
         setSessions(data.sessions);
+        setLoadError('');
       }
     } catch {
       // keep previous data on error
@@ -1600,6 +1808,8 @@ function AiAgentsPage() {
           onRetry={retrySession}
           onSubmitTweak={submitTweak}
           onNewSession={() => router.push('/ai-agents?view=start')}
+          onOpenModelPicker={() => setShowModelPicker(true)}
+          selectedModel={model}
           busy={busy}
           notice={notice}
           error={actionError}

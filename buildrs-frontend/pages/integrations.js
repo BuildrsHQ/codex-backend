@@ -25,13 +25,13 @@ const PROVIDERS = [
     iconBg: '#ffffff',
     iconColor: '#000000',
     capabilities: [
-      { icon: LayoutGrid, label: 'Workspace activity',    desc: 'Recent events and synchronization',           enabled: true },
-      { icon: Settings,   label: 'Workflow automation',   desc: 'Notifications, updates, and agent summaries', enabled: false },
+      { icon: LayoutGrid, label: 'Workspace activity', desc: 'Recent events and synchronization', enabled: true },
+      { icon: Settings, label: 'Workflow automation', desc: 'Notifications, updates, and agent summaries', enabled: false },
     ],
     activities: [
-      { icon: CheckCircle2, label: 'GitHub workspace checked',    desc: 'Permission and connection status were verified for BuildrHQ', time: '4 minutes ago' },
-      { icon: ArrowUpDown,  label: 'Project updates synchronized', desc: 'Nexus Commerce activity was routed through the prototype connection', time: '4 minutes ago' },
-      { icon: Zap,          label: 'Agent summary delivered',      desc: 'CodePilot shared a completion summary with the connected workspace', time: '4 minutes ago' },
+      { icon: CheckCircle2, label: 'GitHub workspace checked', desc: 'Permission and connection status were verified for BuildrHQ', time: '4 minutes ago' },
+      { icon: ArrowUpDown, label: 'Project updates synchronized', desc: 'Nexus Commerce activity was routed through the prototype connection', time: '4 minutes ago' },
+      { icon: Zap, label: 'Agent summary delivered', desc: 'CodePilot shared a completion summary with the connected workspace', time: '4 minutes ago' },
     ],
   },
   {
@@ -45,11 +45,11 @@ const PROVIDERS = [
     iconColor: '#e879f9',
     capabilities: [
       { icon: BellRing, label: 'Channel notifications', desc: 'Post build and deployment alerts to channels', enabled: true },
-      { icon: Zap,      label: 'Slash commands',         desc: 'Trigger agent tasks from Slack',             enabled: false },
+      { icon: Zap, label: 'Slash commands', desc: 'Trigger agent tasks from Slack', enabled: false },
     ],
     activities: [
-      { icon: CheckCircle2, label: 'Slack channel synced',    desc: 'Notifications enabled for #dev-alerts',          time: '12 minutes ago' },
-      { icon: BellRing,     label: 'Deploy alert dispatched', desc: 'Production deploy summary sent to #releases',     time: '1 hour ago' },
+      { icon: CheckCircle2, label: 'Slack channel synced', desc: 'Notifications enabled for #dev-alerts', time: '12 minutes ago' },
+      { icon: BellRing, label: 'Deploy alert dispatched', desc: 'Production deploy summary sent to #releases', time: '1 hour ago' },
     ],
   },
   {
@@ -62,8 +62,8 @@ const PROVIDERS = [
     iconBg: 'rgba(255,255,255,0.08)',
     iconColor: '#d4d4d8',
     capabilities: [
-      { icon: LayoutGrid, label: 'Spec sync',       desc: 'Pull spec pages into BuildrsHQ automatically', enabled: false },
-      { icon: Settings,   label: 'Note publishing', desc: 'Push meeting notes and summaries to Notion',   enabled: false },
+      { icon: LayoutGrid, label: 'Spec sync', desc: 'Pull spec pages into BuildrsHQ automatically', enabled: false },
+      { icon: Settings, label: 'Note publishing', desc: 'Push meeting notes and summaries to Notion', enabled: false },
     ],
     activities: [],
   },
@@ -78,7 +78,7 @@ const PROVIDERS = [
     iconColor: '#8b9cf6',
     capabilities: [
       { icon: BellRing, label: 'Server notifications', desc: 'Real-time build and agent alerts in your server', enabled: true },
-      { icon: Shield,   label: 'Role-based routing',   desc: 'Route alerts to specific roles or channels',      enabled: false },
+      { icon: Shield, label: 'Role-based routing', desc: 'Route alerts to specific roles or channels', enabled: false },
     ],
     activities: [
       { icon: CheckCircle2, label: 'Discord bot connected', desc: 'Bot added to BuildrsHQ server successfully', time: '2 hours ago' },
@@ -95,12 +95,12 @@ const PROVIDERS = [
     iconColor: '#c084fc',
     isFigma: true,
     capabilities: [
-      { icon: Code2,    label: 'Design-to-code',   desc: 'Convert Figma frames to production-ready components', enabled: true },
-      { icon: Settings, label: 'Token sync',       desc: 'Sync design tokens and variables automatically',      enabled: false },
+      { icon: Code2, label: 'Design-to-code', desc: 'Convert Figma frames to production-ready components', enabled: true },
+      { icon: Settings, label: 'Token sync', desc: 'Sync design tokens and variables automatically', enabled: false },
     ],
     activities: [
-      { icon: CheckCircle2, label: 'Figma file indexed',      desc: 'Design tokens and frames catalogued for BuildrsHQ', time: '30 minutes ago' },
-      { icon: Zap,          label: 'Component export queued', desc: '3 frames queued for design-to-code conversion',      time: '45 minutes ago' },
+      { icon: CheckCircle2, label: 'Figma file indexed', desc: 'Design tokens and frames catalogued for BuildrsHQ', time: '30 minutes ago' },
+      { icon: Zap, label: 'Component export queued', desc: '3 frames queued for design-to-code conversion', time: '45 minutes ago' },
     ],
   },
 ];
@@ -383,18 +383,18 @@ export default function Integrations() {
   const subscription = useAuthStore((s) => s.subscription);
 
   const [integrations, setIntegrations] = useState([]);
-  const [loading, setLoading]           = useState(true);
-  const [error, setError]               = useState(null);
-  const [connecting, setConnecting]     = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [connecting, setConnecting] = useState(null);
   const [disconnecting, setDisconnecting] = useState(null);
-  const [figmaPat, setFigmaPat]         = useState('');
-  const [savingPat, setSavingPat]       = useState(false);
-  const [patSaved, setPatSaved]         = useState(false);
-  const toast                           = useToastStore();
+  const [figmaPat, setFigmaPat] = useState('');
+  const [savingPat, setSavingPat] = useState(false);
+  const [patSaved, setPatSaved] = useState(false);
+  const toast = useToastStore();
 
   /* search & filter */
-  const [search, setSearch]   = useState('');
-  const [filter, setFilter]   = useState('all'); // 'all' | 'connected' | 'not-connected'
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState('all'); // 'all' | 'connected' | 'not-connected'
 
   /* management modal */
   const [managingKey, setManagingKey] = useState(null);
@@ -433,7 +433,7 @@ export default function Integrations() {
     try {
       setConnecting(key);
       const data = await apiFetch(`/api/integrations/${key}/auth`);
-      const url  = data.authUrl || data.url;
+      const url = data.authUrl || data.url;
       if (url) window.location.href = url;
     } catch (err) {
       toast.error(`Failed to start ${key} connection. Please try again.`);
@@ -475,16 +475,16 @@ export default function Integrations() {
 
   /* ── derived counts ── */
   const connectedCount = integrations.filter((i) => i.isActive).length;
-  const totalCount     = PROVIDERS.length;
+  const totalCount = PROVIDERS.length;
 
   /* ── filtered list ── */
   const visibleProviders = PROVIDERS.filter((p) => {
-    const status    = getStatus(p.key);
-    const isActive  = status?.isActive;
+    const status = getStatus(p.key);
+    const isActive = status?.isActive;
     const matchText = p.name.toLowerCase().includes(search.toLowerCase()) ||
-                      p.description.toLowerCase().includes(search.toLowerCase());
+      p.description.toLowerCase().includes(search.toLowerCase());
     if (!matchText) return false;
-    if (filter === 'connected')     return isActive;
+    if (filter === 'connected') return isActive;
     if (filter === 'not-connected') return !isActive;
     return true;
   });
@@ -583,11 +583,11 @@ export default function Integrations() {
                 ) : (
                   <div className="int-new-grid">
                     {visibleProviders.map((provider) => {
-                      const status       = getStatus(provider.key);
-                      const isActive     = status?.isActive;
+                      const status = getStatus(provider.key);
+                      const isActive = status?.isActive;
                       const isConnecting = connecting === provider.key;
-                      const ProvIcon     = provider.Icon;
-                      const attention    = needsAttention(provider.key) && isActive;
+                      const ProvIcon = provider.Icon;
+                      const attention = needsAttention(provider.key) && isActive;
 
                       return (
                         <div
