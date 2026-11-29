@@ -34,9 +34,9 @@ export default function PrivacyExtension() {
         </Section>
 
         <Section title="What is sent to Buildrs">
-          The extension sends one HTTPS POST request to your Buildrs backend
-          (<code>https://codex-backend-7utu.onrender.com/api/figma/files/sync</code> by default,
-          or the API base you configure in the extension settings). The request contains:
+          The extension sends one HTTPS POST request to your configured Buildrs
+          API origin at <code>/api/figma/files/sync</code> (set the API base in
+          the extension settings). The request contains:
           <ul>
             <li>File key (a short alphanumeric identifier)</li>
             <li>File name</li>

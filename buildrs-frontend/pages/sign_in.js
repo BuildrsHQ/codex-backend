@@ -2,7 +2,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useState, useCallback, useEffect } from 'react';
 import { useRouter } from 'next/router';
-import { authApi } from '../lib/api';
+import { API_BASE_URL, authApi } from '../lib/api';
 import useAuthStore from '../store/authStore';
 import { rateLimit, resetRateLimit, validate, createSubmitGuard } from '../lib/security';
 import useToastStore from '../store/toastStore';
@@ -36,7 +36,7 @@ export default function SignIn() {
 
   const fetchPlatformStats = useCallback(async () => {
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || ''}/api/platform/stats`);
+      const res = await fetch(`${API_BASE_URL}/api/platform/stats`);
       if (res.ok) {
         const data = await res.json();
         if (data.success) setPlatformStats(data);

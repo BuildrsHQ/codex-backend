@@ -3,13 +3,15 @@ const path = require('path');
 
 // Strip trailing slashes and a trailing `/api` so a `NEXT_PUBLIC_API_URL` such
 // as `https://host/api` can't double the prefix into `/api/api/...` in rewrites.
-const API_ORIGIN = String(
-  process.env.NEXT_PUBLIC_API_URL || 'https://codex-backend-7utu.onrender.com'
-)
+const API_ORIGIN = String(process.env.NEXT_PUBLIC_API_URL || '')
   .trim()
   .replace(/\/+$/, '')
   .replace(/\/api$/i, '')
   .replace(/\/+$/, '');
+
+if (!API_ORIGIN && process.env.NODE_ENV === 'production') {
+  throw new Error('NEXT_PUBLIC_API_URL must be set for production builds');
+}
 
 const nextConfig = {
   reactStrictMode: true,
@@ -53,7 +55,9 @@ const nextConfig = {
       },
     ];
   },
-  async rewrites() {    return [
+  async rewrites() {
+    if (!API_ORIGIN) return [];
+    return [
       {
         source: '/api/:path*',
         destination: `${API_ORIGIN}/api/:path*`,

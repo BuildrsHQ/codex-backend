@@ -192,6 +192,19 @@ describe('API base URL and endpoints', () => {
     expect(api).not.toMatch(/onrender\.com/);
   });
 
+  test('frontend configuration never falls back to the Render API origin', () => {
+    const utils = readFrontend('lib/utils.js');
+    const config = readFrontend('next.config.js');
+    const signIn = readFrontend('pages/sign_in.js');
+
+    expect(utils).toMatch(/NEXT_PUBLIC_API_URL/);
+    expect(utils).not.toMatch(/onrender\.com/);
+    expect(config).not.toMatch(/onrender\.com/);
+    expect(config).toMatch(/NEXT_PUBLIC_API_URL must be set for production builds/);
+    expect(signIn).toMatch(/API_BASE_URL/);
+    expect(signIn).not.toMatch(/onrender\.com/);
+  });
+
   test('lib/api.js never derives the API origin from localStorage (SEC-02)', () => {
     const api = readFrontend('lib/api.js');
 

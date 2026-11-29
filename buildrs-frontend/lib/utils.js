@@ -1,5 +1,5 @@
 export function getApiBaseUrl() {
-  const envBase = process.env.NEXT_PUBLIC_API_URL || 'https://codex-backend-7utu.onrender.com';
+  const envBase = process.env.NEXT_PUBLIC_API_URL || '';
   return envBase.replace(/\/+$/, '').replace(/\/api$/, '');
 }
 
