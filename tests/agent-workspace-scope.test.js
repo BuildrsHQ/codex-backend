@@ -500,7 +500,10 @@ describe('agent-v1 workspace authorization', () => {
     expect(doc.status).toBe('cancelled');
     expect(doc.completedAt).toBeInstanceOf(Date);
     expect(doc.rejectionReason).toBe('Stopped by user');
-    expect(doc.save).toHaveBeenCalledTimes(1);
+    expect(AgentExecution.updateOne).toHaveBeenCalledWith(
+      expect.objectContaining({ _id: EXEC_A }),
+      expect.objectContaining({ $set: expect.objectContaining({ status: 'cancelled' }) })
+    );
     expect(LocalTask.findOneAndUpdate).toHaveBeenCalledWith(
       expect.objectContaining({ _id: TASK_A, userId: USER_A, agentSessionId: EXEC_A }),
       expect.objectContaining({

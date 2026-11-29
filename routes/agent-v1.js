@@ -943,7 +943,7 @@ router.post('/approve', authenticateToken, async (req, res) => {
         const autoValidation = await autoValidator.validate({ workspaceId, timeoutMs: 60000 });
         if (autoValidation && !autoValidation.success && autoValidation.errors.length > 0) {
           execution.validationResult = { ...(execution.validationResult || {}), autoValidation, ranAt: new Date() };
-          await execution.save();
+          await AgentExecution.updateOne({ _id: execution._id }, { $set: { validationResult: execution.validationResult } });
           return res.status(409).json({
             success: false,
             message: `Auto-validation found ${autoValidation.errors.length} error(s). Fix them or review carefully.`,
@@ -960,7 +960,7 @@ router.post('/approve', authenticateToken, async (req, res) => {
           autoValidation: { success: false, errors: [{ message: valErr.message }], ran: false },
           ranAt: new Date(),
         };
-        await execution.save();
+        await AgentExecution.updateOne({ _id: execution._id }, { $set: { validationResult: execution.validationResult } });
         return res.status(409).json({
           success: false,
           message: 'Auto-validation could not run; approval blocked. Retry once validation is available.',
@@ -1240,12 +1240,20 @@ router.post('/cancel', authenticateToken, async (req, res) => {
       await workerRegistry.terminateWorker(workerKey);
     }
 
+    const cancelNow = new Date();
+    await AgentExecution.updateOne(
+      { _id: execution._id, status: { $nin: ['approved', 'completed', 'rejected', 'cancelled'] } },
+      {
+        $set: { status: 'cancelled', completedAt: cancelNow, rejectionReason: 'Stopped by user' },
+        $push: {
+          terminalLog: { timestamp: cancelNow, type: 'cancelled', message: 'Session stopped by user' },
+          logs: { timestamp: cancelNow, message: 'Session stopped by user' },
+        },
+      }
+    );
     execution.status = 'cancelled';
-    execution.completedAt = new Date();
+    execution.completedAt = cancelNow;
     execution.rejectionReason = 'Stopped by user';
-    execution.terminalLog.push({ timestamp: new Date(), type: 'cancelled', message: 'Session stopped by user' });
-    execution.logs.push({ timestamp: new Date(), message: 'Session stopped by user' });
-    await execution.save();
 
     if (execution.taskId) {
       LocalTask.findOneAndUpdate(
