@@ -17,6 +17,7 @@ jest.mock('axios', () => {
 });
 
 jest.mock('../models/Integration');
+jest.mock('../models/FigmaDesignSnapshot');
 jest.mock('../middleware/auth', () => ({
     authenticateToken: (req, _res, next) => {
         req.userId = '507f1f77bcf86cd799439011';
@@ -26,6 +27,7 @@ jest.mock('../middleware/auth', () => ({
 
 const axios = require('axios');
 const Integration = require('../models/Integration');
+const FigmaDesignSnapshot = require('../models/FigmaDesignSnapshot');
 const figmaRouter = require('../routes/figma-api');
 const { parseFigmaFileKey } = figmaRouter;
 
@@ -51,6 +53,9 @@ function axiosError(status) {
 
 beforeEach(() => {
     jest.clearAllMocks();
+    FigmaDesignSnapshot.find.mockReturnValue({
+        sort: () => ({ lean: async () => [] }),
+    });
 });
 
 describe('parseFigmaFileKey', () => {
@@ -327,5 +332,59 @@ describe('GET /api/figma/files/:fileKey/frames', () => {
         const response = await request(app).get('/api/figma/files/abcdefghijklmnopqrstuv/frames');
 
         expect(response.status).toBe(403);
+    });
+
+    test('falls back to saved design snapshots when Figma REST returns 403', async () => {
+        Integration.findOne.mockResolvedValue(makeIntegration());
+        axios.mockRejectedValueOnce(axiosError(403));
+        FigmaDesignSnapshot.find.mockReturnValue({
+            sort: () => ({
+                lean: async () => [{
+                    fileKey: 'abcdefghijklmnopqrstuv',
+                    fileName: 'Saved App',
+                    nodeId: '10:2',
+                    nodeName: 'Hero Frame',
+                    document: { type: 'FRAME', absoluteBoundingBox: { width: 1200, height: 800 } },
+                }],
+            }),
+        });
+
+        const response = await request(app).get('/api/figma/files/abcdefghijklmnopqrstuv/frames');
+
+        expect(response.status).toBe(200);
+        expect(response.body.source).toBe('snapshots');
+        expect(response.body.file.name).toBe('Saved App');
+        expect(response.body.pages[0].frames[0]).toMatchObject({ id: '10:2', name: 'Hero Frame' });
+    });
+
+    test('never calls Figma REST with an OAuth token when ?noOAuth=1 is set and no PAT exists', async () => {
+        Integration.findOne.mockResolvedValue(makeIntegration());
+
+        const response = await request(app).get('/api/figma/files/abcdefghijklmnopqrstuv/frames?noOAuth=1');
+
+        expect(response.status).toBe(400);
+        expect(response.body.code).toBe('HELPER_REQUIRED');
+        expect(axios).not.toHaveBeenCalled();
+    });
+
+    test('uses Personal Access Token when ?noOAuth=1 is set and a PAT is configured', async () => {
+        const integration = makeIntegration({
+            metadata: new Map([['personalAccessToken', 'figd_pat_secret']]),
+        });
+        Integration.findOne.mockResolvedValue(integration);
+        axios.mockResolvedValueOnce({
+            data: {
+                name: 'PAT Design',
+                document: { children: [{ id: '0:1', type: 'CANVAS', name: 'P1', children: [{ id: '2:1', type: 'FRAME', name: 'Card' }] }] },
+            },
+        });
+
+        const response = await request(app).get('/api/figma/files/abcdefghijklmnopqrstuv/frames?noOAuth=1&thumbnails=0');
+
+        expect(response.status).toBe(200);
+        expect(response.body.pages[0].frames[0]).toMatchObject({ id: '2:1', name: 'Card' });
+        expect(axios).toHaveBeenCalledWith(expect.objectContaining({
+            headers: expect.objectContaining({ 'X-Figma-Token': 'figd_pat_secret' }),
+        }));
     });
 });

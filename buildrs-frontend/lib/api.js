@@ -195,6 +195,10 @@ function isNonCacheablePath(path) {
   const clean = String(path || '').split('?')[0].toLowerCase();
   return clean.endsWith('/connect')
     || clean.endsWith('/auth')
+    || clean === '/api/figma/status'
+    || clean === '/api/figma/library'
+    || clean === '/api/figma/files'
+    || clean === '/api/figma/plugin/status'
     || clean === '/api/v1/agent/sessions'
     || clean.startsWith('/api/v1/agent/status/')
     || /^\/api\/v1\/agent\/[^/]+\/subagents$/.test(clean);
@@ -250,7 +254,13 @@ export function clearApiCache() {
 }
 
 function invalidateForMutation(path) {
-  invalidateApiCache(getCacheScope(path));
+  const scope = getCacheScope(path);
+  invalidateApiCache(scope);
+  if (scope === '/api/integrations') {
+    invalidateApiCache('/api/figma');
+  } else if (scope === '/api/figma') {
+    invalidateApiCache('/api/integrations');
+  }
 }
 
 export async function apiFetch(path, options = {}) {
@@ -328,11 +338,20 @@ export async function apiFetch(path, options = {}) {
       });
 
       if (res.status === 429) {
-        const parsed = parseInt(res.headers.get('Retry-After') || '5', 10);
-        const retryAfter = Number.isFinite(parsed) ? Math.min(Math.max(parsed, 1), 30) : 5;
-        const error = new Error(`Rate limited. Retry after ${retryAfter}s`);
+        const data = await res.json().catch(() => ({}));
+        const retryHeader = res.headers.get('Retry-After') || res.headers.get('RateLimit-Reset');
+        const parsed = retryHeader ? parseInt(retryHeader, 10) : NaN;
+        const retryAfter = Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+        const retryLabel = retryAfter
+          ? (retryAfter >= 60 ? `${Math.ceil(retryAfter / 60)} minute(s)` : `${retryAfter}s`)
+          : null;
+        const fallbackMsg = retryLabel
+          ? `Too many attempts. Please try again in ${retryLabel}.`
+          : 'Too many attempts. Please try again shortly.';
+        const error = new Error(data.message || data.error || fallbackMsg);
         error.status = 429;
-        error.retryAfter = retryAfter;
+        error.retryAfter = retryAfter || 5;
+        error.data = data;
         throw error;
       }
 
@@ -386,7 +405,7 @@ export async function apiFetch(path, options = {}) {
       }
       if (attempt < MAX_RETRIES && method === 'GET') {
         const delayMs = err.status === 429
-          ? (err.retryAfter || 5) * 1000
+          ? Math.min(err.retryAfter || 5, 30) * 1000
           : 1000 * (attempt + 1);
         await new Promise((resolve) => setTimeout(resolve, delayMs));
         continue;
@@ -424,6 +443,20 @@ export const authApi = {
     apiFetch('/api/auth/signin', {
       method: 'POST',
       body: JSON.stringify({ email, password }),
+      returnErrorData: true,
+    }),
+
+  verifySignin2FA: (challengeToken, code) =>
+    apiFetch('/api/auth/signin/verify-2fa', {
+      method: 'POST',
+      body: JSON.stringify({ challengeToken, code }),
+      returnErrorData: true,
+    }),
+
+  resendSignin2FA: (challengeToken) =>
+    apiFetch('/api/auth/signin/resend-2fa', {
+      method: 'POST',
+      body: JSON.stringify({ challengeToken }),
       returnErrorData: true,
     }),
 
@@ -544,9 +577,14 @@ export const discordApi = {
 };
 
 export const figmaApi = {
-  listFiles: (options = {}) => apiFetch('/api/figma/files', options),
-  getFrames: (fileKey, { thumbnails = true } = {}) =>
-    apiFetch(`/api/figma/files/${encodeURIComponent(fileKey)}/frames${thumbnails ? '' : '?thumbnails=0'}`, { timeoutMs: 45000 }),
+  listFiles: (options = {}) => apiFetch('/api/figma/files', { noCache: true, ...options }),
+  getFrames: (fileKey, { thumbnails = true, noOAuth = true, ...options } = {}) => {
+    const params = new URLSearchParams();
+    if (!thumbnails) params.set('thumbnails', '0');
+    if (noOAuth) params.set('noOAuth', '1');
+    const qs = params.toString();
+    return apiFetch(`/api/figma/files/${encodeURIComponent(fileKey)}/frames${qs ? `?${qs}` : ''}`, { timeoutMs: 45000, noCache: true, ...options });
+  },
   generateCode: ({ fileKey, nodeId, target = 'react', prompt = '', node, nodeName, fileName }) =>
     apiFetch('/api/design-code/generate', {
       method: 'POST',
@@ -560,12 +598,12 @@ export const figmaApi = {
       timeoutMs: 60000,
     }),
   getComments: (fileKey, options = {}) => apiFetch(`/api/figma/files/${fileKey}/comments`, options),
-  getStatus: () => apiFetch('/api/figma/status'),
-  getLibrary: ({ refresh = false } = {}) =>
-    apiFetch(`/api/figma/library${refresh ? '?refresh=1' : ''}`, { timeoutMs: 90000 }),
+  getStatus: (options = {}) => apiFetch('/api/figma/status', { noCache: true, ...options }),
+  getLibrary: ({ refresh = false, ...options } = {}) =>
+    apiFetch(`/api/figma/library${refresh ? '?refresh=1' : ''}`, { timeoutMs: 90000, noCache: true, ...options }),
   savePersonalAccessToken: (token) =>
     apiFetch('/api/figma/personal-access-token', { method: 'POST', body: JSON.stringify({ token }) }),
-  getPluginStatus: () => apiFetch('/api/figma/plugin/status'),
+  getPluginStatus: (options = {}) => apiFetch('/api/figma/plugin/status', { noCache: true, ...options }),
   createPluginToken: () => apiFetch('/api/figma/plugin/token', { method: 'POST' }),
   revokePluginToken: () => apiFetch('/api/figma/plugin/token', { method: 'DELETE' }),
 };
@@ -635,13 +673,13 @@ export const projectApi = {
       method: 'POST',
       body: JSON.stringify(data),
     }),
-  get: (projectId) => apiFetch(`/api/projects/${projectId}`),
+  get: (projectId, options = {}) => apiFetch(`/api/projects/${projectId}`, options),
   getProvisioning: (projectId, options = {}) => apiFetch(`/api/projects/${projectId}/provisioning`, options),
   retryProvisioning: (projectId) =>
     apiFetch(`/api/projects/${projectId}/provisioning/retry`, {
       method: 'POST',
     }),
-  listProjectFiles: (projectId) => apiFetch(`/api/projects/${projectId}/files`),
+  listProjectFiles: (projectId, options = {}) => apiFetch(`/api/projects/${projectId}/files`, options),
   listTasks: (options = {}) => apiFetch('/api/projects/tasks', options),
   getTask: (taskId) => apiFetch(`/api/projects/tasks/${taskId}`),
   createTask: (data) =>

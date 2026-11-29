@@ -878,7 +878,20 @@ router.post('/approve', authenticateToken, async (req, res) => {
           });
         }
       } catch (valErr) {
+        // Fail closed: a validator that cannot run must not silently approve
+        // code. Record the error and block the merge until a human retries.
         console.error('Auto-validation in approve:', valErr.message);
+        execution.validationResult = {
+          ...(execution.validationResult || {}),
+          autoValidation: { success: false, errors: [{ message: valErr.message }], ran: false },
+          ranAt: new Date(),
+        };
+        await execution.save();
+        return res.status(409).json({
+          success: false,
+          message: 'Auto-validation could not run; approval blocked. Retry once validation is available.',
+          execution,
+        });
       }
     }
 

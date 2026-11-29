@@ -11,10 +11,13 @@ const { isLockedOut: isLockedOutStore, recordFailure, clearLockout: clearLockout
 // Rate limiting for OTP requests
 const otpLimiter = rateLimit({
     windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 3, // 3 requests per window
-    store: require('../utils/redis').getRateLimitStore('otp'),
+    max: 10, // 10 requests per window
+    standardHeaders: true,
+    legacyHeaders: true,
+    skip: () => process.env.NODE_ENV === 'test',
+    store: require('../utils/redis').getRateLimitStore('otp-v2'),
     passOnStoreError: true,
-    message: { success: false, message: 'Too many OTP requests, please try again later.' }
+    message: { success: false, message: 'Too many OTP requests, please try again in a few minutes.' }
 });
 
 // Account-level lockout (persisted via AuthLockout model): email -> { failures, lockedUntil }

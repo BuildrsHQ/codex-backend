@@ -8,19 +8,23 @@ import { apiFetch, projectApi } from '../lib/api';
 import CreateTaskWizard from '../components/CreateTaskWizard';
 import PageHeader from '../components/PageHeader';
 import FigmaFramePicker from '../components/figma/FigmaFramePicker';
+import BrandIcon from '../components/BrandIcon';
+import {
+  AgentCoreGlyph,
+  EmptySchematic,
+  PrioritySignalGlyph,
+  SpecContractGlyph,
+} from '../components/DashboardIcons';
 import {
   Plus,
   X,
   ChevronRight,
   Loader2,
   RotateCw,
-  Bot,
   CheckCircle2,
   GitBranch,
   ExternalLink,
-  FileText,
   MoreHorizontal,
-  ClipboardPen,
 } from 'lucide-react';
 import { useCurrentCompany } from '../hooks/useCurrentCompany';
 import { readModelPreference } from '../components/ModelSelect';
@@ -28,18 +32,18 @@ import { readModelPreference } from '../components/ModelSelect';
 const STATUS_OPTIONS = ['backlog', 'in_progress', 'in_review', 'blocked', 'done'];
 const STATUS_LABELS = { backlog: 'Backlog', in_progress: 'In Progress', in_review: 'In Review', blocked: 'Blocked', done: 'Done' };
 const STATUS_TINTS = {
-  backlog: { bg: 'rgba(154,174,186,0.1)', text: '#9aaeba', dot: '#748194' },
-  in_progress: { bg: 'rgba(18,220,229,0.1)', text: '#12dce5', dot: '#12dce5' },
-  in_review: { bg: 'rgba(229, 184, 74, 0.1)', text: '#e5b84a', dot: '#e5b84a' },
-  blocked: { bg: 'rgba(236,20,20,0.1)', text: '#ec1414', dot: '#ec1414' },
-  done: { bg: 'rgba(3,186,3,0.12)', text: '#03ba03', dot: '#03ba03' },
+  backlog: { bg: 'rgba(154,174,186,0.12)', text: '#9aaeba', dot: '#909cad' },
+  in_progress: { bg: 'rgba(18,220,229,0.12)', text: '#a4edf0', dot: '#12dce5' },
+  in_review: { bg: 'rgba(229, 184, 74, 0.12)', text: '#e5b84a', dot: '#e5b84a' },
+  blocked: { bg: 'rgba(236,20,20,0.12)', text: '#ec8f8f', dot: '#ec8f8f' },
+  done: { bg: 'rgba(86,229,169,0.12)', text: '#56e5a9', dot: '#56e5a9' },
 };
 const PRIORITY_TINTS = {
-  low: { bg: 'rgba(154,174,186,0.1)', text: '#9aaeba' },
-  medium: { bg: 'rgba(18,220,229,0.1)', text: '#12dce5' },
-  high: { bg: 'rgba(229, 184, 74, 0.1)', text: '#e5b84a' },
-  critical: { bg: 'rgba(236,20,20,0.1)', text: '#ec1414' },
-  urgent: { bg: 'rgba(236,20,20,0.1)', text: '#ec1414' },
+  low: { bg: 'rgba(154,174,186,0.12)', text: '#9aaeba' },
+  medium: { bg: 'rgba(18,220,229,0.12)', text: '#a4edf0' },
+  high: { bg: 'rgba(229, 184, 74, 0.12)', text: '#e5b84a' },
+  critical: { bg: 'rgba(236,20,20,0.12)', text: '#ec8f8f' },
+  urgent: { bg: 'rgba(236,20,20,0.12)', text: '#ec8f8f' },
 };
 const PRIORITY_LABELS = { low: 'Low', medium: 'Medium', high: 'High', critical: 'Critical', urgent: 'Critical' };
 const TABS = [
@@ -52,13 +56,70 @@ const TABS = [
 ];
 
 const TAB_DOTS = {
-  all: '#59687a',
-  backlog: '#748194',
+  all: '#748194',
+  backlog: '#909cad',
   in_progress: '#12dce5',
   in_review: '#e5b84a',
-  blocked: '#ec1414',
-  done: '#03ba03',
+  blocked: '#ec8f8f',
+  done: '#56e5a9',
 };
+
+const SKELETON_LANES = [
+  { key: 'backlog', dot: '#909cad', labelWidth: 'w-14', cardCount: 2 },
+  { key: 'in_progress', dot: '#12dce5', labelWidth: 'w-20', cardCount: 2 },
+  { key: 'in_review', dot: '#e5b84a', labelWidth: 'w-14', cardCount: 1 },
+  { key: 'done', dot: '#56e5a9', labelWidth: 'w-12', cardCount: 1 },
+];
+
+function TasksBoardSkeleton() {
+  return (
+    <div className="tsk-board" role="status" aria-label="Loading tasks">
+      {SKELETON_LANES.map((lane) => (
+        <section className="tsk-lane" key={lane.key}>
+          <header className="tsk-lane-heading">
+            <span className="tsk-lane-dot" style={{ background: lane.dot }} aria-hidden="true" />
+            <div className={`h-3.5 ${lane.labelWidth} animate-pulse rounded bg-white/[0.08]`} />
+            <span className="tsk-lane-count animate-pulse text-transparent">0</span>
+          </header>
+          <div className="tsk-lane-cards">
+            {Array.from({ length: lane.cardCount }).map((_, index) => (
+              <article
+                key={index}
+                className="rounded-xl border border-white/[0.08] bg-[#101d2c]/85 p-4 shadow-[0_14px_34px_rgba(0,0,0,0.16)]"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="h-3 w-12 animate-pulse rounded bg-white/[0.07]" />
+                  <div className="flex items-center gap-1.5">
+                    <div className="h-5 w-14 animate-pulse rounded-full bg-white/[0.07]" />
+                    <div className="h-6 w-6 animate-pulse rounded-md bg-[#0a0d15]" />
+                    <div className="h-6 w-6 animate-pulse rounded-md bg-[#0a0d15]" />
+                  </div>
+                </div>
+                <div className="mt-3 h-4 w-3/4 animate-pulse rounded bg-white/[0.09]" />
+                <div className="mt-2 h-3 w-11/12 animate-pulse rounded bg-white/[0.05]" />
+                <div className="mt-3 flex gap-1.5">
+                  <div className="h-5 w-20 animate-pulse rounded-md bg-[#0a0d15]" />
+                  <div className="h-5 w-16 animate-pulse rounded-md bg-[#0a0d15]" />
+                </div>
+                <div className="mt-3 space-y-2 rounded-lg border border-white/[0.06] bg-[#0a0d15] px-2.5 py-2">
+                  <div className="h-3 w-40 animate-pulse rounded bg-white/[0.06]" />
+                  <div className="h-3 w-36 animate-pulse rounded bg-white/[0.05]" />
+                </div>
+                <div className="mt-3 flex items-center justify-between border-t border-white/[0.06] pt-2.5">
+                  <div className="flex items-center gap-2">
+                    <div className="h-5 w-5 animate-pulse rounded-md bg-[#1d263b]" />
+                    <div className="h-3 w-16 animate-pulse rounded bg-white/[0.06]" />
+                  </div>
+                  <div className="h-5 w-24 animate-pulse rounded-full bg-[#0a0d15]" />
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
 
 function formatCreatedDate(value) {
   if (!value) return 'Not set';
@@ -340,8 +401,36 @@ export default function Tasks() {
 
   if (!hasHydrated) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#0e141d] text-white">
-        <p>Loading...</p>
+      <div className="min-h-screen bg-[#0f131c] p-6 lg:p-7 text-white">
+        <div className="mx-auto max-w-[1680px] space-y-5">
+          <div className="flex items-end justify-between gap-4 border-b border-white/[0.06] pb-5">
+            <div className="space-y-2.5">
+              <div className="h-3 w-28 animate-pulse rounded bg-white/[0.06]" />
+              <div className="h-8 w-36 animate-pulse rounded bg-white/[0.09]" />
+              <div className="h-3.5 w-72 max-w-full animate-pulse rounded bg-white/[0.05]" />
+            </div>
+            <div className="flex gap-2.5">
+              <div className="h-9 w-9 animate-pulse rounded-lg bg-[#101d2c]" />
+              <div className="h-9 w-28 animate-pulse rounded-lg bg-[#12dce5]/25" />
+            </div>
+          </div>
+          <div className="tsk-kpis">
+            {[0, 1, 2, 3].map((item) => (
+              <div key={item} className="tsk-kpi">
+                <div className="tsk-kpi-top">
+                  <div className="h-3 w-20 animate-pulse rounded bg-white/[0.07]" />
+                  <div className="h-4 w-12 animate-pulse rounded-full bg-white/[0.06]" />
+                </div>
+                <div className="tsk-kpi-bottom">
+                  <div className="h-6 w-12 animate-pulse rounded bg-white/[0.09]" />
+                  <div className="h-3 w-20 animate-pulse rounded bg-white/[0.05]" />
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="h-11 animate-pulse rounded-xl border border-white/[0.07] bg-[#0a0d15]" />
+          <TasksBoardSkeleton />
+        </div>
       </div>
     );
   }
@@ -353,10 +442,10 @@ export default function Tasks() {
         <link rel="icon" href="/buildrs.png" />
       </Head>
 
-      <div className="workspace-container tsk-workspace-shell">
+      <div className="workspace-container tsk-workspace-shell bg-[#0f131c] text-white">
         <Sidebar user={user} subscription={subscription} />
 
-        <main className="workspace-main">
+        <main className="workspace-main bg-[#0f131c]">
           {showWizard ? (
             <>
               <CreateTaskWizard
@@ -385,15 +474,16 @@ export default function Tasks() {
                   <>
                     <button
                       type="button"
-                      className="btn-workspace btn-secondary tsk-refresh-button"
+                      className="ov-btn-outline tsk-refresh-button"
                       title="Refresh tasks"
+                      aria-label="Refresh tasks"
                       onClick={() => loadTasks(true)}
                       disabled={loading}
                     >
-                      <RotateCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+                      <RotateCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
                     </button>
-                    <button type="button" className="btn-workspace btn-primary" onClick={() => setShowWizard(true)}>
-                      <Plus className="w-4 h-4" />
+                    <button type="button" className="ov-btn-primary" onClick={() => setShowWizard(true)}>
+                      <Plus className="w-3.5 h-3.5 stroke-[2.2]" />
                       <span>{boardIsEmpty ? 'Create your first task' : 'New Task'}</span>
                     </button>
                   </>
@@ -424,7 +514,11 @@ export default function Tasks() {
                             <span className={`tsk-kpi-badge ${kpi.badge === 'Healthy' || kpi.badge === 'Live' ? 'is-good' : ''}`}>{kpi.badge}</span>
                           </div>
                           <div className="tsk-kpi-bottom">
-                            <strong>{kpi.value}</strong>
+                            {loading ? (
+                              <span className="inline-block h-6 w-12 animate-pulse rounded bg-white/[0.08]" aria-hidden="true" />
+                            ) : (
+                              <strong>{kpi.value}</strong>
+                            )}
                             <span>{kpi.sub}</span>
                           </div>
                         </button>
@@ -454,19 +548,16 @@ export default function Tasks() {
                     <div className="tsk-board-summary">
                       <span><b>{filteredTasks.length}</b> {filteredTasks.length === 1 ? 'task' : 'tasks'}</span>
                       <span className="tsk-summary-separator" />
-                      <span><Bot className="w-3.5 h-3.5" /> {agentTaskCount} agent runs</span>
+                      <span><AgentCoreGlyph className="w-3.5 h-3.5" /> {agentTaskCount} agent runs</span>
                       <span className="tsk-summary-updated">Updated {clock || 'just now'}</span>
                     </div>
                   </div>
 
                   {loading ? (
-                    <div className="tsk-board-state">
-                      <Loader2 className="w-5 h-5 animate-spin" />
-                      <span>Loading tasks...</span>
-                    </div>
+                    <TasksBoardSkeleton />
                   ) : boardIsEmpty ? (
                     <section className="tsk-empty-state">
-                      <span className="tsk-empty-icon"><ClipboardPen className="w-7 h-7" /></span>
+                      <span className="tsk-empty-icon"><EmptySchematic variant="tasks" className="w-11 h-11" /></span>
                       <h2>Create your first task</h2>
                       <p>Start by creating a task to begin planning, assigning work, and tracking progress</p>
                       <button type="button" className="btn-workspace btn-primary tsk-empty-cta" onClick={() => setShowWizard(true)}>
@@ -515,7 +606,7 @@ export default function Tasks() {
                                     <div className="tsk-card-top">
                                       <span className="tsk-card-id">T-{taskShortId}</span>
                                       <div className="tsk-card-actions">
-                                        {task.priority && <span className="tsk-priority" style={{ background: priorityTint.bg, color: priorityTint.text }}>• {PRIORITY_LABELS[task.priority] || task.priority}</span>}
+                                        {task.priority && <span className="tsk-priority" style={{ background: priorityTint.bg, color: priorityTint.text }}><PrioritySignalGlyph priority={task.priority} className="w-3 h-3 shrink-0" />{PRIORITY_LABELS[task.priority] || task.priority}</span>}
                                         <button
                                           type="button"
                                           className="tsk-card-status"
@@ -544,12 +635,12 @@ export default function Tasks() {
                                       {task.status && <span>{STATUS_LABELS[task.status] || task.status}</span>}
                                     </div>
                                     <div className="tsk-card-meta">
-                                      <div><FileText className="w-3.5 h-3.5" /><span>Spec · {linkedSpec?.title || ((task.specIds || []).length ? `${task.specIds.length} attached` : 'No spec linked')}</span><ChevronRight className="w-3 h-3" /></div>
-                                      <div><GitBranch className="w-3.5 h-3.5" /><span>Figma · {task.figmaNodeName || task.figmaNodeId || task.figmaFileName || 'No frame linked'}</span><ChevronRight className="w-3 h-3" /></div>
+                                      <div><SpecContractGlyph className="w-3.5 h-3.5" /><span>Spec · {linkedSpec?.title || ((task.specIds || []).length ? `${task.specIds.length} attached` : 'No spec linked')}</span><ChevronRight className="w-3 h-3" /></div>
+                                      <div><BrandIcon platform="figma" className="w-3.5 h-3.5 text-[#a4edf0]" /><span>Figma · {task.figmaNodeName || task.figmaNodeId || task.figmaFileName || 'No frame linked'}</span><ChevronRight className="w-3 h-3" /></div>
                                     </div>
                                     <div className="tsk-card-footer">
                                       <span className="tsk-assignee"><span className="tsk-assignee-avatar">{(assignee || (task.agentSessionId ? 'AI' : '?')).slice(0, 1).toUpperCase()}</span>{assignee || (task.agentSessionId ? 'AI Agent' : 'Unassigned')}</span>
-                                      <span className={`tsk-agent-state ${agentActive ? 'is-running' : ''}`}>{task.agentSessionId ? task.agentExecution?.status || (agentActive ? 'Agent running' : 'Agent idle') : 'Ready for agent'}</span>
+                                      <span className={`tsk-agent-state ${agentActive ? 'is-running' : ''}`}>{(task.agentSessionId || agentActive) && <AgentCoreGlyph className="w-3 h-3 shrink-0" />}{task.agentSessionId ? task.agentExecution?.status || (agentActive ? 'Agent running' : 'Agent idle') : 'Ready for agent'}</span>
                                     </div>
                                     {task.agentExecution?.status === 'failed' && <p className="tsk-create-error-note" role="alert">Agent failed: {task.agentExecution.error || 'Open task details for execution diagnostics.'}</p>}
                                     {isExpanded && <div className="tsk-card-details" onClick={(event) => event.stopPropagation()}>
@@ -603,7 +694,7 @@ export default function Tasks() {
                                           {task.pullRequestId && <p className="mb-3 text-sm text-[#c7d2dd]">Pull request: {task.pullRequestId}</p>}
                                           <div className="flex flex-wrap gap-2">
                                             <button type="button" className="btn-workspace btn-primary" onClick={() => delegateTask(task)} disabled={delegatingId === task.id || agentActive || task.status === 'blocked' || !selectedCompany?._id || contextSavingId === task.id} title={agentActive ? 'This task already has an active agent session' : undefined}>
-                                              {delegatingId === task.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Bot className="w-4 h-4" />}
+                                              {delegatingId === task.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <AgentCoreGlyph className="w-4 h-4" />}
                                               {delegatingId === task.id
                                                 ? 'Delegating'
                                                 : agentActive

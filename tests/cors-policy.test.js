@@ -13,6 +13,7 @@ afterEach(() => {
 test('allows the shipped app origins', () => {
   expect(isAllowedOrigin('https://buildrshq.dev')).toBe(true);
   expect(isAllowedOrigin('https://www.buildrshq.dev')).toBe(true);
+  expect(isAllowedOrigin('https://admin.buildrshq.dev')).toBe(true);
   expect(isAllowedOrigin('https://waitlist.buildrshq.dev')).toBe(true);
 });
 
@@ -33,11 +34,13 @@ test('rejects arbitrary hosts, including public-suffix previews', () => {
   expect(isAllowedOrigin('https://buildrshq.dev.evil.example')).toBe(false);
 });
 
-test('FRONTEND_URL and CORS_EXTRA_ORIGINS extend the same allowlist', () => {
-  process.env.FRONTEND_URL = 'https://preview.buildrs.app';
-  process.env.CORS_EXTRA_ORIGINS = ' https://pr-42.example.dev , https://pr-43.example.dev ';
+test('FRONTEND_URL, ADMIN_PANEL_URL and CORS_EXTRA_ORIGINS extend the same allowlist', () => {
+  process.env.FRONTEND_URL = 'https://preview.buildrs.app/';
+  process.env.ADMIN_PANEL_URL = 'https://admin-preview.buildrs.app/';
+  process.env.CORS_EXTRA_ORIGINS = ' https://pr-42.example.dev , https://pr-43.example.dev/ ';
 
   expect(isAllowedOrigin('https://preview.buildrs.app')).toBe(true);
+  expect(isAllowedOrigin('https://admin-preview.buildrs.app')).toBe(true);
   expect(isAllowedOrigin('https://pr-42.example.dev')).toBe(true);
   expect(isAllowedOrigin('https://pr-43.example.dev')).toBe(true);
   expect(allowedOrigins()).toContain('https://pr-42.example.dev');

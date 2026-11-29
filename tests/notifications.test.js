@@ -13,6 +13,14 @@ jest.doMock('../middleware/auth', () => ({
     },
 }));
 
+// The route kicks off a trial-notification sync that queries Subscription.
+// Without a database that query buffers and rejects after 10s, which aborts
+// the whole Jest process (Node 18) after this file finishes. Stub it so the
+// suite stays hermetic.
+jest.doMock('../utils/trialNotification', () => ({
+    syncTrialNotification: jest.fn(async () => ({})),
+}));
+
 const Notification = require('../models/Notification');
 const Subscription = require('../models/Subscription');
 const User = require('../models/User');
@@ -246,12 +254,14 @@ describe('mutation endpoints', () => {
     });
 
     test('delete is scoped to the owner', async () => {
-        const findOneSpy = jest.spyOn(Notification, 'findOne');
-        const delSpy = jest.spyOn(Notification, 'deleteOne');
+        const findSpy = jest.spyOn(Notification, 'findOne').mockReturnValue({
+            select: () => ({ lean: async () => ({ _id: 'abc', locked: false }) }),
+        });
+        const delSpy = jest.spyOn(Notification, 'deleteOne').mockResolvedValue({ deletedCount: 1 });
 
         await request(app_()).delete('/api/notifications/abc');
 
-        expect(findOneSpy.mock.calls[0][0]).toEqual({ _id: 'abc', userId: USER });
+        expect(findSpy.mock.calls[0][0]).toEqual({ _id: 'abc', userId: USER });
         expect(delSpy).toHaveBeenCalledWith({ _id: 'abc' });
     });
 

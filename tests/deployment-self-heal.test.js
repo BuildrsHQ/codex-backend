@@ -24,6 +24,15 @@ jest.mock('../utils/personalWorkspace', () => ({
 jest.mock('../utils/notificationTriggers', () => ({
   notifyDeploymentEvent: jest.fn(),
 }));
+// The self-heal flow validates the repair with the real toolchain and may run a
+// second agent pass on validation errors. This unit suite is not testing the
+// validator, so keep it hermetic (and deterministic across test order).
+jest.mock('../utils/autoValidator', () => ({
+  validate: jest.fn(async () => ({ success: true, errors: [] })),
+}));
+jest.mock('../utils/gitService', () => ({
+  hydrateFromVFS: jest.fn(async () => {}),
+}));
 
 const Deployment = require('../models/Deployment');
 const Company = require('../models/Company');
@@ -35,6 +44,8 @@ const agentOrchestrator = require('../utils/agentOrchestrator');
 const { redeployDeployment } = require('../utils/agentAutoDeploy');
 const { ensurePersonalWorkspace } = require('../utils/personalWorkspace');
 const { notifyDeploymentEvent } = require('../utils/notificationTriggers');
+// Self-heal is opt-in (M-3); this suite covers the enabled behaviour.
+process.env.DEPLOY_SELF_HEAL_ENABLED = 'true';
 const selfHeal = require('../utils/deploymentSelfHeal');
 
 const leanQuery = (value) => ({
@@ -55,7 +66,7 @@ function deployment(overrides = {}) {
     _id: 'deployment-id',
     userId: 'user-id',
     subdomain: 'demo-app',
-    projectKey: 'project-id',
+    projectKey: '507f1f77bcf86cd799439099',
     projectId: null,
     status: 'failed',
     fault: 'platform',
@@ -112,7 +123,7 @@ describe('deployment self-heal worker', () => {
     expect(result).toMatchObject({ healed: true });
     expect(agentOrchestrator.executeAgenticLoop).not.toHaveBeenCalled();
     expect(redeployDeployment).toHaveBeenCalledWith(expect.objectContaining({
-      projectId: 'project-id',
+      projectId: '507f1f77bcf86cd799439099',
       workspaceId: 'workspace-id',
       preserveSelfHeal: true,
       scheduleOnFailure: false,

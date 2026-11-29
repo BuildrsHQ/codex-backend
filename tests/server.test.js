@@ -233,6 +233,7 @@ describe('Server', () => {
     const res = await request(app).get('/api/health');
     expect(res.status).toBe(200);
     expect(res.body.status).toBe('OK');
+    expect(res.headers['x-powered-by']).toBeUndefined();
   });
 
   test('GET /api/docs should return documentation', async () => {

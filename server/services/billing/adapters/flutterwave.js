@@ -37,7 +37,10 @@ class FlutterwaveAdapter extends PaymentAdapter {
 
   async verifyWebhook({ rawBody, signature }) {
     // Flutterwave signs with `verif-hash` == FLWSECK hash configured in dashboard.
-    const expected = process.env.FLUTTERWAVE_WEBHOOK_HASH || this._secret();
+    // Never fall back to the API secret key: that would send the secret key in
+    // every webhook header.
+    const expected = process.env.FLUTTERWAVE_WEBHOOK_HASH;
+    if (!expected) throw new Error('FLUTTERWAVE_WEBHOOK_HASH is not configured');
     const a = Buffer.from(String(signature || ''));
     const b = Buffer.from(String(expected));
     if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
@@ -63,6 +66,17 @@ class FlutterwaveAdapter extends PaymentAdapter {
       currency: d.currency ? String(d.currency).toUpperCase() : null,
       amountMinor,
       amount: amountMinor == null ? null : amountMinor / 100,
+      // Payment-ledger facts (utils/paymentLedger). Not read by entitlements.
+      // Flutterwave refunds are keyed by the numeric transaction id.
+      ledger: {
+        objectId: d.id != null ? String(d.id) : null,
+        chargeId: d.id != null ? String(d.id) : null,
+        grossMinor: amountMinor,
+        paymentMethod: d.payment_type || '',
+        customerEmail: d.customer?.email || null,
+        customerName: d.customer?.name || null,
+        failureReason: !ok && d.processor_response ? String(d.processor_response) : '',
+      },
     };
   }
 

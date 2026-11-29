@@ -11,6 +11,12 @@ jest.doMock('../middleware/auth', () => ({
     },
 }));
 
+// Keep the route hermetic: its trial sync queries Subscription, which would
+// buffer and reject after 10s without a database, aborting the Jest process.
+jest.doMock('../utils/trialNotification', () => ({
+    syncTrialNotification: jest.fn(async () => ({})),
+}));
+
 const Notification = require('../models/Notification');
 const Subscription = require('../models/Subscription');
 const app = express();

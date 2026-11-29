@@ -9,13 +9,22 @@
 <body>
   <header>
     <img src="icons/icon48.png" alt="" class="logo">
-    <div>
+    <div class="head-copy">
       <h1>Buildrs Figma Helper</h1>
       <p id="status-line">Checking connection…</p>
     </div>
+    <button id="options" type="button" class="icon-btn" title="Settings" aria-label="Settings">⚙</button>
   </header>
 
   <main>
+    <div id="active-figma" class="active-card" hidden>
+      <div class="active-copy">
+        <small>Current Figma tab</small>
+        <strong id="active-title">Figma design</strong>
+      </div>
+      <button id="active-open" type="button" class="active-btn">Open frames</button>
+    </div>
+
     <div class="stats">
       <div><span id="file-count">0</span><small>designs synced</small></div>
       <div><span id="last-sync">Never</span><small>last sync</small></div>
@@ -23,13 +32,21 @@
 
     <p id="error" class="error" hidden></p>
 
-    <button id="sync" type="button" class="primary">Sync now</button>
-    <button id="open-figma" type="button" class="secondary">Open Buildrs Figma page</button>
-    <button id="options" type="button" class="link">Settings</button>
+    <div class="actions-row">
+      <button id="sync" type="button" class="primary">Sync now</button>
+      <button id="open-figma" type="button" class="secondary">Open Buildrs</button>
+    </div>
+
+    <section id="files-section" class="files-section" hidden>
+      <div class="files-head">
+        <span>Synced designs</span>
+        <input id="file-search" type="search" placeholder="Filter…" aria-label="Filter synced designs">
+      </div>
+      <div id="files-list" class="files-list"></div>
+    </section>
 
     <p class="hint">
-      Keep a figma.com tab open and signed in. Buildrs reads only your recent file list —
-      never your designs or your Figma password.
+      Click any design to inspect its frames in Buildrs or open it directly in Figma.
     </p>
   </main>
 

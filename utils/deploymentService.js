@@ -6,6 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const zlib = require('zlib');
 const { toEnvObject } = require('./deployEnv');
+const { cliHostKeyArgs } = require('./sshHostKey');
 const { withSlot, isSlotError } = require('./deployQueue');
 const {
   ConfigError,
@@ -205,19 +206,27 @@ async function containerLogs(name) {
 }
 
 // Secrets never appear in the run script or on the command line. The env file
-// lives outside the build context (so it can never be copied into an image),
-// is created with umask 077, and is deleted as soon as the container exists.
-async function withEnvFile(spec, name, fn) {
+// lives on tmpfs, is created atomically by `mktemp` with mode 0600, and is
+// removed as soon as the run finishes (including on failure). The path is
+// unique per release, so two concurrent releases can never share a file.
+// `exec` is injectable for tests; production always uses sshExec.
+async function withEnvFile(spec, name, fn, exec = sshExec) {
   const entries = Object.entries(spec.env || {});
-  const dir = `${spec.base}/.runenv`;
-  const file = `${dir}/${name}-${crypto.randomBytes(6).toString('hex')}.env`;
+  const dir = '/dev/shm/buildrs-runenv';
+  await exec(`umask 077 && mkdir -p ${shq(dir)} && chmod 700 ${shq(dir)}`);
+  // mktemp creates the file atomically (O_EXCL) and applies 0600 under umask 077.
+  const file = String(await exec(`umask 077 && mktemp ${shq(`${dir}/${name}-XXXXXXXXXXXX.env`)}`)).trim();
   assertSafeRemotePath(file);
-  const body = entries.map(([key, value]) => `${key}=${value}\n`).join('');
-  await sshExec(`umask 077 && mkdir -p ${shq(dir)} && chmod 700 ${shq(dir)} && cat > ${shq(file)}`, body);
   try {
+    if (entries.length) {
+      // The body goes over stdin, never into the command line or logs.
+      const body = entries.map(([key, value]) => `${key}=${value}\n`).join('');
+      await exec(`umask 077 && cat > ${shq(file)}`, body);
+    }
     return await fn(file);
   } finally {
-    await sshExec(`rm -f ${shq(file)}`).catch(() => {});
+    // Runs on success and on throw (including a failed write above).
+    await exec(`rm -f ${shq(file)}`).catch(() => {});
   }
 }
 
@@ -640,8 +649,7 @@ function sshArgs(command) {
   const key = getKeyFile();
   return [
     '-i', key,
-    '-o', 'StrictHostKeyChecking=no',
-    '-o', 'UserKnownHostsFile=/dev/null',
+    ...cliHostKeyArgs(SSH_HOST, SSH_PORT),
     '-o', 'ConnectTimeout=20',
     '-o', 'ServerAliveInterval=30',
     '-o', 'ServerAliveCountMax=3',
@@ -1982,7 +1990,7 @@ async function deployProjectInternal(subdomain, sanitizedSubdomain, files, hooks
       // Stream the archive to the VPS instead of base64-encoding the whole
       // tarball into memory (which failed for large repositories).
       await sshUploadFile(tarPath, `${deploymentDir}/deploy.tar.gz`);
-      await sshExec(`cd '${deploymentDir}' && tar -xzf deploy.tar.gz && rm deploy.tar.gz`);
+      await sshExec(`cd '${deploymentDir}' && tar --no-same-owner -xzf deploy.tar.gz && rm deploy.tar.gz`);
     } finally {
       try { fs.rmSync(tarPath, { force: true }); } catch (_) {}
     }
@@ -2242,6 +2250,7 @@ module.exports = {
   capLogTail,
   // exported for tests
   buildRunCommand,
+  withEnvFile,
   parseProbeOutput,
   routeLabels,
   containerNameFor,

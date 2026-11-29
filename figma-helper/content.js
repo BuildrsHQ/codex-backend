@@ -27,6 +27,7 @@
   function sendAuth() {
     let authToken = null;
     let apiBase = null;
+    const frontendBase = window.location.origin || null;
     try {
       authToken = localStorage.getItem('authToken');
       apiBase = localStorage.getItem('buildrsApiBase');
@@ -36,7 +37,7 @@
 
     authReady = new Promise((resolve) => {
       try {
-        chrome.runtime.sendMessage({ type: 'BUILDRS_AUTH', authToken, apiBase }, () => {
+        chrome.runtime.sendMessage({ type: 'BUILDRS_AUTH', authToken, apiBase, frontendBase }, () => {
           void chrome.runtime.lastError;
           resolve();
         });
@@ -79,16 +80,24 @@
   }
 
   function requestSync(request) {
-    authReady.then(() => relay({ type: 'FIGMA_SYNC' }, 'FIGMA_SYNC_RESULT', { count: 0 }));
+    authReady.then(() => relay(
+      { type: 'FIGMA_SYNC', requestId: request.requestId || null },
+      'FIGMA_SYNC_RESULT',
+      { count: 0 }
+    ));
   }
 
   function requestGetFile(request) {
-    relay({ type: 'FIGMA_GET_FILE', fileKey: request.fileKey }, 'FIGMA_GET_FILE_RESULT', { data: null });
+    relay(
+      { type: 'FIGMA_GET_FILE', fileKey: request.fileKey, requestId: request.requestId || null },
+      'FIGMA_GET_FILE_RESULT',
+      { data: null }
+    );
   }
 
   function requestGetNode(request) {
     relay(
-      { type: 'FIGMA_GET_NODE', fileKey: request.fileKey, nodeId: request.nodeId },
+      { type: 'FIGMA_GET_NODE', fileKey: request.fileKey, nodeId: request.nodeId, requestId: request.requestId || null },
       'FIGMA_GET_NODE_RESULT',
       { data: null }
     );
@@ -97,6 +106,17 @@
   sendAuth();
   window.addEventListener('focus', sendAuth);
   window.addEventListener('storage', sendAuth);
+
+  chrome.runtime.onMessage.addListener((message) => {
+    if (message?.type === 'BUILDRS_FIGMA_SYNCED') {
+      post('FIGMA_SYNC_RESULT', {
+        ok: true,
+        count: Number(message.count) || 0,
+        syncedAt: message.syncedAt || null,
+        broadcast: true,
+      });
+    }
+  });
 
   window.addEventListener('message', (event) => {
     if (event.source !== window) return;

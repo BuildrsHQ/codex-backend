@@ -433,9 +433,15 @@
   line-height: 1.5;
 }
 
+.figma-frame-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.9rem;
+  margin-top: 0.5rem;
+}
+
 .figma-frame-error-link {
   display: inline-block;
-  margin-top: 0.5rem;
   color: #19d2db;
   font-size: 0.72rem;
   text-decoration: none;
@@ -712,7 +718,6 @@
   background: #10151e;
   color: #d3dae4;
   text-align: left;
-  cursor: pointer;
   overflow: hidden;
   transition: border-color 0.15s ease, background 0.15s ease, transform 0.1s ease;
 }
@@ -723,9 +728,59 @@
   transform: translateY(-1px);
 }
 
-.flib-card:focus-visible {
+.flib-card-main {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.flib-card-main:focus-visible {
   outline: 2px solid rgba(18, 212, 220, 0.6);
-  outline-offset: 2px;
+  outline-offset: -2px;
+}
+
+.flib-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  padding: 0.45rem 0.8rem 0.6rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.flib-card-action {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #19d2db;
+  font-size: 0.68rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.flib-card-action:hover {
+  text-decoration: underline;
+}
+
+.flib-card-ext {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #7c899c;
+  text-decoration: none;
+  padding: 0.15rem;
+  border-radius: 4px;
+}
+
+.flib-card-ext:hover {
+  color: #19d2db;
+  background: rgba(25, 210, 219, 0.1);
 }
 
 .flib-card-thumb {

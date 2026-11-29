@@ -415,10 +415,25 @@ router.post('/tickets', supportTicketLimiter, receiveAttachments, async (req, re
             ? String(category).toLowerCase()
             : 'general';
 
+        let authenticatedUser = null;
+        if (authenticatedUserId) {
+            try {
+                const User = require('../models/User');
+                authenticatedUser = await User.findById(authenticatedUserId)
+                    .select('fullName email')
+                    .lean();
+            } catch {
+                authenticatedUser = null;
+            }
+        }
+
+        const resolvedCustomerName = (guestName && guestName !== 'Guest' ? guestName : authenticatedUser?.fullName) || 'Guest';
+        const resolvedCustomerEmail = guestEmail || authenticatedUser?.email || null;
+
         const ticket = new SupportTicket({
             subject: subject.trim(),
-            guestName: guestName || 'Guest',
-            guestEmail,
+            guestName: resolvedCustomerName,
+            guestEmail: resolvedCustomerEmail,
             userId: authenticatedUserId,
             priority: priority || 'medium',
             category: normalizedCategory,
@@ -426,13 +441,23 @@ router.post('/tickets', supportTicketLimiter, receiveAttachments, async (req, re
             attachments,
             messages: [{
                 sender: 'user',
-                senderName: guestName || 'Guest',
+                senderName: resolvedCustomerName,
                 message: ticketMessage,
                 timestamp: new Date()
             }]
         });
 
         await ticket.save();
+
+        // Admin › Notification + Dispute queue (best-effort, never blocks).
+        require('../utils/adminNotifications').notifyAdmins({
+            type: 'dispute',
+            severity: ticket.priority === 'urgent' || ticket.priority === 'high' ? 'warning' : 'info',
+            title: `New case · ${ticket.referenceNumber || ticket.subject}`,
+            message: `${resolvedCustomerName !== 'Guest' ? resolvedCustomerName : 'A customer'}: ${ticket.subject}`.slice(0, 300),
+            link: `/disputes?case=${ticket._id}`,
+            dedupeKey: `ticket:${ticket._id}`,
+        }).catch(() => {});
 
         res.json({
             success: true,

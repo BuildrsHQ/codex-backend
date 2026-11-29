@@ -191,3 +191,45 @@ describe('approveExecution', () => {
     expect(gitService.merge).not.toHaveBeenCalled();
   });
 });
+
+describe('approveExecution spec verification (H-1)', () => {
+  const sddVerificationService = require('../utils/sddVerificationService');
+
+  beforeEach(() => {
+    sddVerificationService.verifySpec.mockResolvedValue({
+      verdict: 'pass',
+      requirements: [],
+      forbiddenImports: [],
+      results: [],
+    });
+  });
+
+  test('verifies attached specs even when the caller does not ask for it', async () => {
+    const result = await approveExecution({
+      execution: execution({ specRef: 'spec-1' }),
+      userId: 'user-id',
+      workspaceId: WORKSPACE_ID,
+    });
+
+    expect(result.ok).toBe(true);
+    expect(sddVerificationService.verifySpec).toHaveBeenCalledWith('spec-1', undefined);
+  });
+
+  test('blocks the merge when a spec verification fails', async () => {
+    sddVerificationService.verifySpec.mockResolvedValue({
+      verdict: 'fail',
+      requirements: [],
+      forbiddenImports: [],
+      results: [],
+    });
+
+    const result = await approveExecution({
+      execution: execution({ specRef: 'spec-1' }),
+      userId: 'user-id',
+      workspaceId: WORKSPACE_ID,
+    });
+
+    expect(result).toMatchObject({ ok: false, status: 409 });
+    expect(gitService.merge).not.toHaveBeenCalled();
+  });
+});

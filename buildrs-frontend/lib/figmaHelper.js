@@ -40,6 +40,7 @@ function ensureListener() {
     if (event.source !== window) return;
     const data = event.data || {};
     if (data.source !== 'buildrs-helper' || typeof data.type !== 'string') return;
+    if (data.broadcast) return;
 
     let entry = null;
     let matchedId = null;

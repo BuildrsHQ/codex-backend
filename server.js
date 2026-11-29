@@ -57,14 +57,21 @@ const messagingRoutes = require('./routes/messaging');
 const meetingsRoutes = require('./routes/meetings');
 const profileRoutes = require('./routes/profile');
 const adminRoutes = require('./routes/admin');
+const adminAuthRoutes = require('./routes/admin-auth');
+const { requirePlatformAdmin, adminPanelLimiter } = require('./middleware/platformAdmin');
+const { maintenanceMode } = require('./middleware/maintenanceMode');
 const trialBillingRoutes = require('./routes/trial-billing');
 const paystackBillingRoutes = require('./routes/paystack-billing');
 const supportRoutes = require('./routes/support');
 const notificationsRoutes = require('./routes/notifications');
 const debugRoomsRoutes = require('./routes/debug-rooms');
 const waitlistRoutes = require('./routes/waitlist');
+const { authenticateToken } = require('./middleware/auth');
 
 const app = express();
+// Remove a low-value framework fingerprint from all Express responses,
+// including early CORS and authentication errors.
+app.disable('x-powered-by');
 
 // ============================================================
 // Sentry error tracking — initialized before middleware so every
@@ -318,12 +325,13 @@ const appCors = cors({
             callback(new Error('Not allowed by CORS'));
         }
     },
-    credentials: true
+    credentials: true,
+    exposedHeaders: ['Retry-After', 'RateLimit', 'RateLimit-Limit', 'RateLimit-Remaining', 'RateLimit-Reset', 'X-Request-Id'],
 });
 // The helper's sync route authenticates with a bearer token only, so it is
 // safe to answer extension (and any-origin) preflights without credentials.
 app.use((req, res, next) => (
-    req.path === '/api/figma/files/sync'
+    req.path === '/api/figma/files/sync' || req.path === '/api/figma/helper/decode-scene'
         ? figmaHelperCors(req, res, next)
         : appCors(req, res, next)
 ));
@@ -335,9 +343,9 @@ app.use([
     '/api/deployments',
     '/api/github-advanced',
 ], express.json({ limit: process.env.DEPLOY_BODY_LIMIT || '256mb' }));
-// Figma design snapshots carry a whole frame's node tree (layout, fills,
-// text) from the browser helper; the global 100kb default would 413 them.
-app.use(['/api/figma/snapshots', '/api/design-code'], express.json({ limit: '20mb' }));
+// Figma design snapshots & helper binary scene captures carry whole frames
+// from the browser helper; the global 100kb default would 413 them.
+app.use(['/api/figma/snapshots', '/api/design-code', '/api/figma/helper/decode-scene'], express.json({ limit: '35mb' }));
 app.use(express.json({
     // Phase 3 — capture exact raw bytes for payment webhook signature
     // verification (Stripe/Paystack/Flutterwave). express.json() consumes the
@@ -444,6 +452,10 @@ app.use(enforceSecurityHeaders());
 // Apply global rate limiter to all API routes
 app.use('/api', globalLimiter);
 
+// Admin › Settings › Maintenance mode (auth, admin, support and payment
+// webhooks stay reachable; see middleware/maintenanceMode.js).
+app.use('/api', maintenanceMode);
+
 // Serve uploaded files with proper headers. Mounted AFTER the security
 // headers above so uploads ship with CSP/nosniff/HSTS like everything else.
 // Anything that a browser will treat as active content is refused outright, so
@@ -491,6 +503,18 @@ app.use('/api/messaging', messagingRoutes);
 app.use('/api/meetings', meetingsRoutes);
 app.use('/api/profile', profileRoutes);
 app.use('/api/admin', adminRoutes);
+// Admin panel (/admin-panel). Every router below requires a platform admin
+// with a live admin session; money and settings writes additionally require
+// super_admin inside the router.
+app.use('/api/admin', adminPanelLimiter, adminAuthRoutes);
+app.use('/api/admin/overview', adminPanelLimiter, requirePlatformAdmin, require('./routes/admin-overview'));
+app.use('/api/admin/users', adminPanelLimiter, requirePlatformAdmin, require('./routes/admin-users'));
+app.use('/api/admin/finance', adminPanelLimiter, requirePlatformAdmin, require('./routes/admin-finance'));
+app.use('/api/admin/billing', adminPanelLimiter, requirePlatformAdmin, require('./routes/admin-billing'));
+app.use('/api/admin/disputes', adminPanelLimiter, requirePlatformAdmin, require('./routes/admin-disputes'));
+app.use('/api/admin/insights', adminPanelLimiter, requirePlatformAdmin, require('./routes/admin-insights'));
+app.use('/api/admin/settings', adminPanelLimiter, requirePlatformAdmin, require('./routes/admin-settings'));
+app.use('/api/admin/notifications', adminPanelLimiter, requirePlatformAdmin, require('./routes/admin-notifications'));
 app.use('/api/trial-billing', legacyBillingDeprecation('legacy trial billing API'), trialBillingRoutes);
 app.use('/api/paystack-billing', legacyBillingDeprecation('legacy Paystack billing API'), paystackBillingRoutes);
 app.use('/api/flutterwave-billing', legacyBillingDeprecation('legacy Flutterwave billing API'), flutterwaveBillingRoutes);
@@ -563,6 +587,14 @@ if (process.env.SENTRY_DSN) {
         console.log('⚠ Sentry errorHandler middleware unavailable — continuing without it');
     }
 }
+
+// API documentation includes the complete endpoint inventory. Keep it useful
+// for local development and tests, but require an authenticated account from
+// public production deployments.
+const requireDocsAccess = process.env.NODE_ENV === 'production'
+    ? authenticateToken
+    : (_req, _res, next) => next();
+app.use(['/api-docs', '/api/docs'], requireDocsAccess);
 
 // Swagger API Documentation
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpecs, {

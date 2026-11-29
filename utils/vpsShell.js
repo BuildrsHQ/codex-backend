@@ -15,6 +15,7 @@
 
 const { spawn } = require('child_process');
 const fs = require('fs');
+const { hostVerifier } = require('./sshHostKey');
 
 const TOOLBOX_IMAGE = process.env.IDE_TOOLBOX_IMAGE || 'buildrs/toolbox:latest';
 const MAX_PRE_ONDATA_BYTES = 256 * 1024;
@@ -143,6 +144,13 @@ class VpsShell {
           port: parseInt(terminalSshOpt('PORT', '22'), 10),
           username: terminalSshOpt('USER', 'deployer'),
           privateKey: key,
+          // Pin the terminal host key when a fingerprint is configured; a
+          // dedicated terminal VPS has its own, otherwise the deploy one.
+          hostVerifier: hostVerifier(
+            process.env.TERMINAL_SSH_HOST && process.env.TERMINAL_SSH_FINGERPRINT
+              ? 'TERMINAL_SSH'
+              : 'DEPLOY_SSH'
+          ),
           readyTimeout: 20000,
           keepaliveInterval: 15000,
         });
@@ -195,6 +203,21 @@ class VpsShell {
       'docker run -d --rm',
       `--name ${shq(this.container)}`,
       '--memory=512m', '--cpus=1', '--pids-limit=512',
+      // Terminal containers used to run with the image's default user, all
+      // capabilities and a writable rootfs. Drop capabilities, forbid privilege
+      // gain, make the rootfs read-only and give the workspace/home writable
+      // tmpfs mounts instead.
+      '--cap-drop=ALL',
+      '--security-opt no-new-privileges',
+      '--read-only',
+      '--tmpfs /tmp:rw,exec,size=128m',
+      '--tmpfs /workspace:rw,exec,mode=1777,size=512m',
+      '--user 1000:1000',
+      '-e HOME=/tmp',
+      // Egress is still needed (git/curl are the point), so the default stays
+      // the bridge network; point TERMINAL_DOCKER_NETWORK at a bridge that
+      // blocks RFC-1918 and 169.254.169.254 to close that gap.
+      `--network ${shq(process.env.TERMINAL_DOCKER_NETWORK || 'bridge')}`,
       '-w /workspace',
       `-e WORKSPACE_ID=${shq(this.workspaceId)}`,
       `-e USER_ID=${shq(this.userId)}`,
@@ -248,7 +271,10 @@ class VpsShell {
 
   _extractLocal(dir, buf) {
     return new Promise((resolve, reject) => {
-      const proc = spawn('tar', ['-C', dir, '-xzf', '-']);
+      // --no-same-owner: a container can write uid 0 files into the tar; without
+      // this the API host's untar would try to chown them and fail (or, as
+      // root, hand the files to the wrong user).
+      const proc = spawn('tar', ['-C', dir, '--no-same-owner', '-xzf', '-']);
       proc.on('error', reject);
       proc.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`local untar failed (${code})`))));
       proc.stdin.on('error', () => { /* container may have closed */ });
@@ -260,7 +286,7 @@ class VpsShell {
   async pushFiles() {
     if (!fs.existsSync(this.workspacePath)) return;
     const tar = await this._tarLocal(this.workspacePath);
-    await this._runOrThrow(`docker exec -i ${shq(this.container)} tar -C /workspace -xzf -`, {
+    await this._runOrThrow(`docker exec -i ${shq(this.container)} tar -C /workspace --no-same-owner -xzf -`, {
       stdin: tar,
       timeoutMs: 30000,
     });

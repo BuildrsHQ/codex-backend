@@ -84,7 +84,7 @@ describe('provisionPipeline', () => {
     expect(calls.map((c) => c.cmd)).toEqual([
       ['git', 'clone', '--depth', '1', '--branch', 'feature/x', 'https://github.com/acme/app.git', '/workspace'],
       ['git', '-C', '/workspace', 'checkout', 'abc1234'],
-      ['npm', 'install', '--no-audit', '--no-fund'],
+      ['npm', 'install', '--ignore-scripts', '--no-audit', '--no-fund'],
     ]);
     calls.forEach((c) => {
       expect(c.network).toBe('bridge');

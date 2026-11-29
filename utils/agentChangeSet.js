@@ -663,6 +663,67 @@ async function stageChanges(workspaceId, changes, {
  * Apply a change set to the VFS (CodeFile collection + search index). Called
  * only on approval, so agent work stays invisible until a human merges it.
  */
+function isDuplicateKeyError(error) {
+  return Boolean(error && (error.code === 11000 || error.code === 11001));
+}
+
+function scopedPathKeyFor(workspaceId, projectId, dir, name) {
+  if (typeof CodeFile.pathKeyFor !== 'function') return null;
+  return CodeFile.pathKeyFor({
+    company: workspaceId,
+    ...(projectId ? { project: String(projectId) } : {}),
+    path: dir,
+    name,
+  });
+}
+
+async function findSameScopeDuplicate(workspaceId, projectId, dir, name, changePath) {
+  if (typeof CodeFile.findOne !== 'function') return null;
+  const scopedKey = scopedPathKeyFor(workspaceId, projectId, dir, name);
+  const fullSlashPath = `/${cleanPath(changePath).replace(/^\/+/, '')}`;
+  const pathCandidates = [
+    { name, path: dir },
+    { name, path: fullSlashPath },
+  ];
+  if (scopedKey) pathCandidates.unshift({ pathKey: scopedKey });
+  return CodeFile.findOne({
+    company: workspaceId,
+    ...(projectId ? { project: String(projectId) } : { project: null }),
+    $or: pathCandidates,
+  });
+}
+
+async function persistUpdatedFile(existing, { content, size, language, explicitLanguage, userId, dir, name }) {
+  existing.content = content;
+  existing.size = size;
+  existing.name = name;
+  existing.path = dir;
+  if (explicitLanguage) existing.language = language;
+  if (userId) existing.lastModifiedBy = userId;
+
+  try {
+    await existing.save();
+    return existing;
+  } catch (error) {
+    if (!isDuplicateKeyError(error)) throw error;
+    // Another row already holds the computed pathKey (for example, a legacy
+    // unscoped doc or duplicate path spelling). Update the in-memory record's
+    // content directly without rewriting pathKey so approval never fails.
+    if (typeof CodeFile.updateOne === 'function') {
+      const patch = {
+        content,
+        size,
+        updatedAt: new Date(),
+      };
+      if (explicitLanguage) patch.language = language;
+      if (userId) patch.lastModifiedBy = userId;
+      await CodeFile.updateOne({ _id: existing._id }, { $set: patch });
+      return existing;
+    }
+    throw error;
+  }
+}
+
 async function applyToVFS(workspaceId, changes, { userId = null, projectId = null } = {}) {
   let created = 0;
   let updated = 0;
@@ -695,7 +756,10 @@ async function applyToVFS(workspaceId, changes, { userId = null, projectId = nul
     const key = JSON.stringify([name, dir]);
 
     if (change.action === 'delete') {
-      const existing = filesByPath.get(key);
+      let existing = filesByPath.get(key);
+      if (!existing) {
+        existing = await findSameScopeDuplicate(workspaceId, projectId, dir, name, change.path);
+      }
       if (existing) {
         snapshots.push({ change, existing: typeof existing.toObject === 'function' ? existing.toObject() : existing });
         await existing.deleteOne();
@@ -717,35 +781,61 @@ async function applyToVFS(workspaceId, changes, { userId = null, projectId = nul
 
     if (existing) {
       snapshots.push({ change, existing: typeof existing.toObject === 'function' ? existing.toObject() : existing });
-      existing.content = content;
-      existing.size = size;
-      if (change.language) existing.language = language;
-      if (userId) existing.lastModifiedBy = userId;
-      await existing.save();
+      const savedDoc = await persistUpdatedFile(existing, {
+        content,
+        size,
+        language,
+        explicitLanguage: Boolean(change.language),
+        userId,
+        dir,
+        name,
+      });
       try {
-        await codeSearchService.updateFile(existing);
+        await codeSearchService.updateFile(savedDoc);
       } catch (error) {
         // search index is best-effort
       }
       updated += 1;
     } else {
-      snapshots.push({ change, existing: null });
-      const doc = await CodeFile.create({
-        name,
-        path: dir,
-        language,
-        content,
-        company: workspaceId,
-        ...(projectId ? { project: String(projectId) } : {}),
-        createdBy: userId,
-      });
+      let doc;
+      let collidedExisting = null;
+      try {
+        doc = await CodeFile.create({
+          name,
+          path: dir,
+          language,
+          content,
+          company: workspaceId,
+          ...(projectId ? { project: String(projectId) } : {}),
+          createdBy: userId,
+        });
+        snapshots.push({ change, existing: null });
+        created += 1;
+      } catch (error) {
+        if (!isDuplicateKeyError(error)) throw error;
+        collidedExisting = await findSameScopeDuplicate(workspaceId, projectId, dir, name, change.path);
+        if (!collidedExisting) throw error;
+        snapshots.push({
+          change,
+          existing: typeof collidedExisting.toObject === 'function' ? collidedExisting.toObject() : collidedExisting,
+        });
+        doc = await persistUpdatedFile(collidedExisting, {
+          content,
+          size,
+          language,
+          explicitLanguage: Boolean(change.language),
+          userId,
+          dir,
+          name,
+        });
+        updated += 1;
+      }
       filesByPath.set(key, doc);
       try {
         await codeSearchService.updateFile(doc);
       } catch (error) {
         // search index is best-effort
       }
-      created += 1;
     }
   }
 

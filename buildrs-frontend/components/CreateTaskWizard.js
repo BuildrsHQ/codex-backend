@@ -4,16 +4,20 @@ import {
   CalendarDays,
   Check,
   ChevronDown,
-  FileText,
   GitBranch,
-  Layout,
   Loader2,
-  Sparkles,
   UserRound,
   X,
 } from 'lucide-react';
 import { agentApi, projectApi } from '../lib/api';
 import FigmaFramePicker, { EMPTY_FIGMA_LINK } from './figma/FigmaFramePicker';
+import BrandIcon from './BrandIcon';
+import {
+  AgentCoreGlyph,
+  BlueprintRepoGlyph,
+  ReadinessGaugeSvg,
+  SpecContractGlyph,
+} from './DashboardIcons';
 
 const STATUS_OPTIONS = [
   { value: 'backlog', label: 'To do' },
@@ -202,7 +206,7 @@ export default function CreateTaskWizard({
             <p>Capture the work, connect the right context, and route it to your team.</p>
           </div>
           {selectedProject && <div className="tsk-create-project-chips">
-            <span><Layout className="w-3 h-3" />{selectedProject.name}</span>
+            <span><BlueprintRepoGlyph className="w-3.5 h-3.5" />{selectedProject.name}</span>
             {selectedProject.defaultBranch && <span><GitBranch className="w-3 h-3" />{selectedProject.defaultBranch}</span>}
           </div>}
         </div>
@@ -285,7 +289,7 @@ export default function CreateTaskWizard({
               <label className="tsk-create-field">
                 <span>Project</span>
                 <span className="tsk-create-select-wrap tsk-create-select-icon">
-                  <Layout className="w-3.5 h-3.5" />
+                  <BlueprintRepoGlyph className="w-3.5 h-3.5" />
                   <select value={task.projectId} onChange={(event) => setTask((current) => ({ ...current, projectId: event.target.value, specIds: [] }))} disabled={projectsLoading}>
                     <option value="">{projectsLoading ? 'Loading projects...' : 'No project'}</option>
                     {projects.map((project) => <option key={getId(project)} value={getId(project)}>{project.name || 'Untitled project'}</option>)}
@@ -310,7 +314,7 @@ export default function CreateTaskWizard({
             <div className="tsk-create-context-grid">
               <div className="tsk-create-context-card">
                 <div className="tsk-create-context-title">
-                  <span className="is-purple"><FileText className="w-4 h-4" /></span>
+                  <span className="is-purple"><SpecContractGlyph className="w-4 h-4" /></span>
                   <div><strong>Specification</strong><small>Architecture and acceptance rules</small></div>
                 </div>
                 <details className="tsk-spec-picker">
@@ -332,7 +336,7 @@ export default function CreateTaskWizard({
 
               <div className="tsk-create-context-card">
                 <span className="tsk-create-context-title">
-                  <span><Layout className="w-4 h-4" /></span>
+                  <span><BrandIcon platform="figma" className="w-4 h-4 text-[#a4edf0]" /></span>
                   <span><strong>Figma design</strong><small>The AI agent codes this frame exactly</small></span>
                 </span>
                 <FigmaFramePicker value={task.figma} onChange={(figma) => updateTask('figma', figma)} disabled={submitting} />
@@ -367,7 +371,7 @@ export default function CreateTaskWizard({
 
         <aside className="tsk-create-aside">
           <section className="tsk-create-panel tsk-agent-toggle-panel">
-            <header className="tsk-create-panel-heading"><div><h2>AI Agent execution</h2><p>Start work immediately after creation.</p></div></header>
+            <header className="tsk-create-panel-heading"><div><h2><AgentCoreGlyph className="w-4 h-4" /> AI Agent execution</h2><p>Start work immediately after creation.</p></div></header>
             <label className="tsk-agent-toggle">
               <span><strong>Delegate to an agent</strong><small>This agent receives this task along with all context.</small></span>
               <input type="checkbox" checked={task.delegateToAgent} onChange={(event) => updateTask('delegateToAgent', event.target.checked)} />
@@ -380,7 +384,8 @@ export default function CreateTaskWizard({
 
           <section className="tsk-create-panel tsk-readiness-panel">
             <header className="tsk-create-panel-heading tsk-readiness-heading">
-              <div><h2>Ready to create</h2></div><b>{readinessCount} / {readinessItems.length}</b>
+              <div><h2>Ready to create</h2><p>{readinessCount} of {readinessItems.length} fields set</p></div>
+              <ReadinessGaugeSvg percent={readinessPercent} size={42} />
             </header>
             <div className="tsk-readiness-bar"><span style={{ width: `${readinessPercent}%` }} /></div>
             <ul>{readinessItems.map((item) => <li className={item.done ? 'is-done' : ''} key={item.label}>

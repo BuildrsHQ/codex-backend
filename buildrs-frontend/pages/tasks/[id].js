@@ -5,28 +5,31 @@ import { useRouter } from 'next/router';
 import {
   ArrowLeft,
   ArrowUpRight,
-  Bot,
   CalendarDays,
   Check,
   CheckCircle2,
   Clock3,
-  Code2,
   ExternalLink,
-  FileText,
-  FolderKanban,
   GitBranch,
   Loader2,
   MessageSquareText,
   Pencil,
   Save,
   ShieldCheck,
-  Sparkles,
   UserRound,
   X,
 } from 'lucide-react';
 import AuthGuard from '../../components/AuthGuard';
 import Sidebar from '../../components/Sidebar';
 import Breadcrumbs from '../../components/Breadcrumbs';
+import BrandIcon from '../../components/BrandIcon';
+import {
+  AgentCoreGlyph,
+  BlueprintRepoGlyph,
+  PrioritySignalGlyph,
+  ReadinessGaugeSvg,
+  SpecContractGlyph,
+} from '../../components/DashboardIcons';
 import ModelSelect, { readModelPreference, saveModelPreference } from '../../components/ModelSelect';
 import { useCurrentCompany } from '../../hooks/useCurrentCompany';
 import { agentApi, apiFetch, projectApi } from '../../lib/api';
@@ -102,6 +105,65 @@ function getPullRequestUrl(task, project) {
     }
   }
   return '';
+}
+
+function TaskDetailSkeleton() {
+  return (
+    <div className="space-y-4" role="status" aria-label="Loading task details">
+      <div className="space-y-3">
+        <div className="h-4 w-56 animate-pulse rounded bg-white/[0.06]" />
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-2">
+            <div className="h-7 w-72 max-w-full animate-pulse rounded bg-white/[0.09]" />
+            <div className="h-3.5 w-80 max-w-full animate-pulse rounded bg-white/[0.05]" />
+          </div>
+          <div className="h-6 w-24 animate-pulse rounded-full bg-white/[0.07]" />
+        </div>
+      </div>
+
+      <div className="flex items-center gap-3 rounded-xl border border-white/[0.08] bg-[#101d2c]/90 px-4 py-3">
+        <div className="h-10 w-10 shrink-0 animate-pulse rounded-full bg-white/[0.07]" />
+        <div className="flex-1 space-y-2">
+          <div className="h-3.5 w-32 animate-pulse rounded bg-white/[0.08]" />
+          <div className="h-3 w-72 max-w-full animate-pulse rounded bg-white/[0.05]" />
+        </div>
+        <div className="h-2 w-28 animate-pulse rounded-full bg-white/[0.08]" />
+      </div>
+
+      <div className="tsk-detail-grid">
+        <div className="tsk-detail-main-column">
+          {[0, 1, 2, 3].map((panel) => (
+            <section key={panel} className="tsk-detail-panel space-y-3">
+              <div className="flex items-center justify-between border-b border-white/[0.07] pb-2.5">
+                <div className="space-y-1.5">
+                  <div className="h-4 w-32 animate-pulse rounded bg-white/[0.08]" />
+                  <div className="h-2.5 w-48 animate-pulse rounded bg-white/[0.05]" />
+                </div>
+                <div className="h-4 w-16 animate-pulse rounded bg-white/[0.06]" />
+              </div>
+              <div className="space-y-2">
+                <div className="h-3 w-full animate-pulse rounded bg-white/[0.06]" />
+                <div className="h-3 w-5/6 animate-pulse rounded bg-white/[0.05]" />
+                <div className="h-3 w-2/3 animate-pulse rounded bg-white/[0.04]" />
+              </div>
+            </section>
+          ))}
+        </div>
+        <aside className="tsk-detail-aside">
+          {[0, 1, 2].map((panel) => (
+            <section key={panel} className="tsk-detail-panel space-y-3">
+              <div className="h-4 w-28 animate-pulse rounded bg-white/[0.08]" />
+              <div className="space-y-2.5">
+                <div className="h-3 w-full animate-pulse rounded bg-white/[0.05]" />
+                <div className="h-3 w-4/5 animate-pulse rounded bg-white/[0.06]" />
+                <div className="h-3 w-3/4 animate-pulse rounded bg-white/[0.05]" />
+              </div>
+            </section>
+          ))}
+        </aside>
+      </div>
+    </div>
+  );
 }
 
 export default function TaskDetails() {
@@ -255,7 +317,7 @@ export default function TaskDetails() {
         id: `agent-${index}`,
         message: log.message || 'Agent execution update',
         timestamp: log.timestamp || task.updatedAt,
-        icon: Bot,
+        icon: AgentCoreGlyph,
       });
     });
     if (task?.updatedAt && task.updatedAt !== task.createdAt && !(task?.agentExecution?.logs || []).length) {
@@ -454,7 +516,7 @@ export default function TaskDetails() {
                 </button>
               )}
               <button type="button" className="btn-workspace btn-primary" onClick={openDelegateModal} disabled={delegating || !canDelegate} title={agentActive ? 'This task already has an active agent session' : task?.status === 'blocked' ? 'Blocked tasks cannot be delegated' : undefined}>
-                {delegating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Bot className="w-4 h-4" />}
+                {delegating ? <Loader2 className="w-4 h-4 animate-spin" /> : <AgentCoreGlyph className="w-4 h-4" />}
                 {delegating ? 'Delegating' : delegateLabel}
               </button>
             </div>
@@ -464,7 +526,7 @@ export default function TaskDetails() {
             {actionError && <div className="std-alert std-alert-error tsk-detail-alert">{actionError}<button type="button" className="ml-auto" onClick={() => setActionError('')} aria-label="Dismiss error"><X className="w-4 h-4" /></button></div>}
             {task?.agentExecution?.status === 'failed' && (
               <div className="std-alert std-alert-error tsk-detail-alert" role="alert">
-                <Bot className="h-4 w-4 flex-shrink-0" />
+                <AgentCoreGlyph className="h-4 w-4 flex-shrink-0" />
                 <span className="flex-1">Agent execution failed: {task.agentExecution.error || 'No failure details were saved.'}</span>
                 {task.agentSessionId && <Link href={`/ai-pair?executionId=${task.agentSessionId}`} className="text-xs underline">Open run logs</Link>}
                 <button type="button" className="text-xs underline whitespace-nowrap" onClick={openDelegateModal} disabled={delegating || task.status === 'blocked'}>
@@ -473,7 +535,7 @@ export default function TaskDetails() {
               </div>
             )}
             {loading ? (
-              <div className="tsk-detail-state"><Loader2 className="w-5 h-5 animate-spin" /> Loading task details...</div>
+              <TaskDetailSkeleton />
             ) : error ? (
               <div className="tsk-detail-state is-error">
                 <p>{error}</p>
@@ -499,7 +561,11 @@ export default function TaskDetails() {
                 </div>
 
                 <section className={`tsk-readiness ${requirements.length && readiness === 100 ? 'is-ready' : ''}`}>
-                  <div className="tsk-readiness-icon">{requirements.length && readiness === 100 ? <Check className="w-4 h-4" /> : <Sparkles className="w-4 h-4" />}</div>
+                  {requirements.length ? (
+                    <ReadinessGaugeSvg percent={readiness} size={46} />
+                  ) : (
+                    <div className="tsk-readiness-icon"><SpecContractGlyph className="w-4 h-4" /></div>
+                  )}
                   <div className="tsk-readiness-copy">
                     <strong>{requirements.length ? (readiness === 100 ? 'Ready for review' : 'Review readiness') : 'Task overview'}</strong>
                     <span>{requirements.length ? `${checkedRequirements} of ${requirements.length} linked acceptance checks confirmed.` : 'Review linked specs and implementation details before moving this task forward.'}</span>
@@ -540,7 +606,7 @@ export default function TaskDetails() {
                       ) : (
                         <>
                           <p className="tsk-overview-description">{task.description || 'No description has been added to this task yet.'}</p>
-                          {(task.figmaNodeId || task.figmaFileKey) && <div className="tsk-implementation-note"><Sparkles className="w-3.5 h-3.5" /><span>Figma frame linked: <code>{task.figmaNodeName || task.figmaNodeId || task.figmaFileName}</code>{task.figmaFileKey ? ' — delegated agents receive its exact layout, colors, typography and copy.' : ' — add the Figma file on the task to give agents the design.'}</span></div>}
+                          {(task.figmaNodeId || task.figmaFileKey) && <div className="tsk-implementation-note"><BrandIcon platform="figma" className="w-3.5 h-3.5 text-[#a4edf0]" /><span>Figma frame linked: <code>{task.figmaNodeName || task.figmaNodeId || task.figmaFileName}</code>{task.figmaFileKey ? ' — delegated agents receive its exact layout, colors, typography and copy.' : ' — add the Figma file on the task to give agents the design.'}</span></div>}
                         </>
                       )}
                     </section>
@@ -583,16 +649,16 @@ export default function TaskDetails() {
                       <header className="tsk-panel-header"><div><h3>Linked work</h3><span>Specifications and code references attached to this task</span></div></header>
                       <div className="tsk-linked-work">
                         {linkedSpecs.map((spec) => <Link className="tsk-linked-card" href={`/workspace/specs/${spec._id}`} key={spec._id}>
-                          <span className="tsk-linked-card-icon is-purple"><FileText className="w-4 h-4" /></span>
+                          <span className="tsk-linked-card-icon is-purple"><SpecContractGlyph className="w-4 h-4" /></span>
                           <span className="tsk-linked-card-copy"><b>SPEC</b><strong>{spec.title}</strong><small>{spec.specId || spec.status || 'Specification'}</small></span>
                           <ArrowUpRight className="w-3.5 h-3.5" />
                         </Link>)}
                         {task.figmaFileKey ? <Link className="tsk-linked-card" href={{ pathname: '/figma', query: task.figmaNodeId ? { file: task.figmaFileKey, node: task.figmaNodeId } : { file: task.figmaFileKey } }}>
-                          <span className="tsk-linked-card-icon is-cyan"><Code2 className="w-4 h-4" /></span>
+                          <span className="tsk-linked-card-icon is-cyan"><BrandIcon platform="figma" className="w-4 h-4 text-[#a4edf0]" /></span>
                           <span className="tsk-linked-card-copy"><b>FIGMA</b><strong>{task.figmaNodeName || 'Design frame'}</strong><small>{task.figmaFileName || task.figmaNodeId || 'Whole file'}</small></span>
                           <ArrowUpRight className="w-3.5 h-3.5" />
                         </Link> : task.figmaNodeId && <div className="tsk-linked-card">
-                          <span className="tsk-linked-card-icon is-cyan"><Code2 className="w-4 h-4" /></span>
+                          <span className="tsk-linked-card-icon is-cyan"><BrandIcon platform="figma" className="w-4 h-4 text-[#a4edf0]" /></span>
                           <span className="tsk-linked-card-copy"><b>FIGMA</b><strong>Design frame</strong><small>{task.figmaNodeId}</small></span>
                         </div>}
                         {task.pullRequestId && pullRequestUrl && <a className="tsk-linked-card" href={pullRequestUrl} target="_blank" rel="noreferrer">
@@ -628,11 +694,11 @@ export default function TaskDetails() {
                       <header className="tsk-panel-header"><div><h3>Task details</h3></div></header>
                       <dl>
                         <div><dt><CheckCircle2 />Status</dt><dd><span className={`tsk-fact-status status-${String(task.status || 'backlog').replace(/_/g, '-')}`}>{taskStatus(task)}</span></dd></div>
-                        <div><dt><Sparkles />Priority</dt><dd className={`priority-text-${task.priority || 'medium'}`}>{PRIORITY_LABELS[task.priority] || task.priority || 'Medium'}</dd></div>
+                        <div><dt><PrioritySignalGlyph priority={task.priority || 'medium'} />Priority</dt><dd className={`priority-text-${task.priority || 'medium'}`}>{PRIORITY_LABELS[task.priority] || task.priority || 'Medium'}</dd></div>
                         <div><dt><UserRound />Assignee</dt><dd>{assigneeName || 'Unassigned'}</dd></div>
                         <div><dt><UserRound />Reviewer</dt><dd>Not assigned</dd></div>
                         <div><dt><CalendarDays />Due date</dt><dd>{formatDate(task.dueDate, { dateStyle: 'medium' })}</dd></div>
-                        <div><dt><FolderKanban />Project</dt><dd>{project?.name || 'No project'}</dd></div>
+                        <div><dt><BlueprintRepoGlyph />Project</dt><dd>{project?.name || 'No project'}</dd></div>
                         <div><dt><GitBranch />Branch</dt><dd className="tsk-fact-branch">{task.branch || 'Not created'}</dd></div>
                       </dl>
                       {!!task.labels?.length && <div className="tsk-label-list">{task.labels.map((label) => <span key={label}>{label}</span>)}</div>}
@@ -653,7 +719,7 @@ export default function TaskDetails() {
                         <span><strong>{assigneeName || 'No assignee'}</strong><small>Assignee</small></span>
                       </div>
                       {task.agentSessionId && <div className="tsk-participant-row">
-                        <span className="tsk-participant-avatar is-agent"><Bot className="w-3.5 h-3.5" /></span>
+                        <span className="tsk-participant-avatar is-agent"><AgentCoreGlyph className="w-3.5 h-3.5" /></span>
                         <span><strong>Buildrs Agent</strong><small>{task.agentExecution?.status || 'Assigned'}</small></span>
                       </div>}
                       {task.agentSessionId && <Link className="tsk-open-session" href={`/ai-pair?executionId=${task.agentSessionId}`}>Open agent session <ExternalLink className="w-3.5 h-3.5" /></Link>}
@@ -681,9 +747,14 @@ export default function TaskDetails() {
           >
             <section className="tsk-delegate-modal" role="dialog" aria-modal="true" aria-labelledby="tsk-delegate-title">
               <header className="tsk-delegate-header">
-                <div>
-                  <h2 id="tsk-delegate-title">Delegate to AI</h2>
-                  <p>Give your agent the context it needs to finish this task.</p>
+                <div className="flex items-start gap-3">
+                  <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#12dce5]/25 bg-[#12dce5]/10">
+                    <AgentCoreGlyph className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h2 id="tsk-delegate-title">Delegate to AI</h2>
+                    <p>Give your agent the context it needs to finish this task.</p>
+                  </div>
                 </div>
                 <button type="button" className="tsk-delegate-close" onClick={() => setDelegateOpen(false)} disabled={delegating} aria-label="Close delegate dialog">
                   <X className="w-4 h-4" />
@@ -727,14 +798,14 @@ export default function TaskDetails() {
                 <p className="tsk-delegate-eyebrow">Linked context · included with this task</p>
                 {linkedSpecs.map((spec) => (
                   <div className="tsk-delegate-context-row" key={spec._id}>
-                    <FileText className="w-4 h-4" />
+                    <SpecContractGlyph className="w-4 h-4" />
                     <span>{spec.title}</span>
                     <small>{spec.specId || spec.status || 'Specification'}</small>
                   </div>
                 ))}
                 {task.figmaFileKey && (
                   <div className="tsk-delegate-context-row">
-                    <Code2 className="w-4 h-4" />
+                    <BrandIcon platform="figma" className="w-4 h-4 text-[#a4edf0]" />
                     <span>{task.figmaNodeName || 'Design frame'}</span>
                     <small>{task.figmaFileName || task.figmaNodeId || 'Figma'}</small>
                   </div>
@@ -761,7 +832,7 @@ export default function TaskDetails() {
               <footer className="tsk-delegate-actions">
                 <button type="button" className="tsk-delegate-cancel" onClick={() => setDelegateOpen(false)} disabled={delegating}>Cancel</button>
                 <button type="button" className="btn-workspace btn-primary" onClick={delegateTask} disabled={delegating || task.status === 'blocked'}>
-                  {delegating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Bot className="w-4 h-4" />}
+                  {delegating ? <Loader2 className="w-4 h-4 animate-spin" /> : <AgentCoreGlyph className="w-4 h-4" />}
                   {delegating ? 'Delegating' : 'Delegate Now'}
                 </button>
               </footer>

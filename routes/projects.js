@@ -6,6 +6,10 @@ const { enforceProjectLimit } = require('../middleware/trial');
 const LocalProject = require('../models/LocalProject');
 const LocalTask = require('../models/LocalTask');
 const CodeFile = require('../models/CodeFile');
+const Deployment = require('../models/Deployment');
+const SpecModel = require('../models/SpecModel');
+const AgentExecution = require('../models/AgentExecution');
+const realtimeBus = require('../utils/realtimeBus');
 const { resolveAccessibleSpecs, getAccessibleProjects, userCanAccessProject } = require('../utils/specAccess');
 const { normalizeMembers } = require('../utils/members');
 const { assertCompanyMembership } = require('../middleware/workspaceAccess');
@@ -81,21 +85,297 @@ function provisioningPayload(project) {
  *       401:
  *         description: Unauthorized
  */
+const DONE_TASK_STATUSES = new Set(['done', 'completed']);
+const IN_PROGRESS_TASK_STATUSES = new Set(['in_progress', 'in-progress', 'running']);
+const REVIEW_TASK_STATUSES = new Set(['in_review', 'review']);
+const ACTIVE_DEPLOY_STATUSES = new Set(['pending', 'building', 'deploying']);
+const ACTIVE_AGENT_STATUSES = new Set(['queued', 'running', 'approving']);
+const REVIEW_AGENT_STATUSES = new Set(['awaiting_review', 'awaiting_approval']);
+
+function normalizeRepoSlug(value) {
+    if (!value) return null;
+    const cleaned = String(value)
+        .trim()
+        .replace(/^https?:\/\/github\.com\//i, '')
+        .replace(/\.git$/i, '')
+        .replace(/^\/+|\/+$/g, '')
+        .toLowerCase();
+    return cleaned.includes('/') ? cleaned : null;
+}
+
+function escapeRegex(value) {
+    return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+async function safeModelFind(Model, query, { select, sort, limit } = {}) {
+    try {
+        if (!Model || typeof Model.find !== 'function') return [];
+        let cursor = Model.find(query);
+        if (!cursor) return [];
+        if (select && typeof cursor.select === 'function') cursor = cursor.select(select);
+        if (sort && typeof cursor.sort === 'function') cursor = cursor.sort(sort);
+        if (limit && typeof cursor.limit === 'function') cursor = cursor.limit(limit);
+        if (typeof cursor.lean === 'function') cursor = cursor.lean();
+        const rows = await cursor;
+        return Array.isArray(rows) ? rows : [];
+    } catch {
+        return [];
+    }
+}
+
+function computeMemberCount(project) {
+    const ids = new Set();
+    if (project?.userId) ids.add(String(project.userId?._id || project.userId));
+    for (const member of normalizeMembers(project?.members)) {
+        const id = member?._id || member;
+        if (id) ids.add(String(id));
+    }
+    return ids.size;
+}
+
+function computeTaskStats(tasks = []) {
+    let completed = 0;
+    let inProgress = 0;
+    let inReview = 0;
+    let blocked = 0;
+    for (const task of tasks) {
+        const status = String(task?.status || 'pending').toLowerCase();
+        if (DONE_TASK_STATUSES.has(status)) completed += 1;
+        else if (IN_PROGRESS_TASK_STATUSES.has(status)) inProgress += 1;
+        else if (REVIEW_TASK_STATUSES.has(status)) inReview += 1;
+        else if (status === 'blocked') blocked += 1;
+    }
+    const total = tasks.length;
+    return {
+        total,
+        completed,
+        inProgress,
+        inReview,
+        blocked,
+        open: Math.max(0, total - completed),
+    };
+}
+
+function computeLatestDate(...values) {
+    let bestMs = 0;
+    for (const value of values) {
+        if (!value) continue;
+        const ts = new Date(value).getTime();
+        if (Number.isFinite(ts) && ts > bestMs) bestMs = ts;
+    }
+    return bestMs ? new Date(bestMs).toISOString() : null;
+}
+
+function serializeDeploymentSummary(d) {
+    const id = d?._id || d?.id;
+    return {
+        id: id ? String(id) : null,
+        _id: id ? String(id) : null,
+        projectId: d?.projectId ? String(d.projectId?._id || d.projectId) : null,
+        projectKey: d?.projectKey ? String(d.projectKey) : null,
+        repoFullName: d?.repoFullName || null,
+        subdomain: d?.subdomain || null,
+        status: d?.status || 'pending',
+        runtime: d?.runtime || 'unknown',
+        deployedUrl: d?.deployedUrl || null,
+        httpUrl: d?.httpUrl || null,
+        branch: d?.branch || null,
+        environment: d?.environment || null,
+        commit: d?.commit || null,
+        errorMessage: d?.errorMessage || null,
+        selfHeal: d?.selfHeal || null,
+        createdAt: d?.createdAt || null,
+        updatedAt: d?.updatedAt || null,
+    };
+}
+
+function serializeAgentRunSummary(run) {
+    const id = run?._id || run?.id;
+    return {
+        id: id ? String(id) : null,
+        _id: id ? String(id) : null,
+        taskId: run?.taskId ? String(run.taskId) : null,
+        projectId: run?.projectId ? String(run.projectId) : null,
+        taskTitle: run?.taskTitle || 'Agent run',
+        summary: run?.summary || '',
+        status: run?.status || 'idle',
+        model: run?.model || '',
+        branch: run?.branch || '',
+        iterations: Number(run?.iterations) || 0,
+        diffSummary: run?.diffSummary || null,
+        startedAt: run?.startedAt || null,
+        completedAt: run?.completedAt || null,
+        createdAt: run?.createdAt || null,
+        updatedAt: run?.updatedAt || null,
+    };
+}
+
+function serializeSpecSummary(spec) {
+    const requirements = Array.isArray(spec?.requirements) ? spec.requirements : [];
+    const passedRequirements = requirements.filter((req) => req?.status === 'pass').length;
+    const id = spec?._id || spec?.id;
+    return {
+        id: id ? String(id) : null,
+        _id: id ? String(id) : null,
+        specId: spec?.specId || null,
+        title: spec?.title || 'Specification',
+        status: spec?.status || 'unvalidated',
+        verdict: spec?.verdict || null,
+        requirementCount: requirements.length,
+        passedRequirements,
+        lastValidatedAt: spec?.lastValidatedAt || null,
+        updatedAt: spec?.updatedAt || null,
+    };
+}
+
+function deploymentBelongsToProject(deployment, projectIdStr, repoSlug) {
+    const depKey = deployment?.projectKey ? String(deployment.projectKey) : null;
+    const depPid = deployment?.projectId ? String(deployment.projectId?._id || deployment.projectId) : null;
+    const depRepo = normalizeRepoSlug(deployment?.repoFullName);
+    return (
+        depKey === projectIdStr ||
+        depPid === projectIdStr ||
+        Boolean(repoSlug && depRepo && depRepo === repoSlug)
+    );
+}
+
 // Get all user's local projects
 router.get('/', authenticateToken, async (req, res) => {
     try {
         const userId = req.userId || req.user.userId || req.user.id;
         const projects = await getAccessibleProjects(userId);
+        const projectIds = projects.map((p) => p._id).filter(Boolean);
+        const projectIdStrs = projectIds.map((id) => String(id));
+        const repoSlugs = [...new Set(
+            projects
+                .map((p) => normalizeRepoSlug(p.githubRepoName || p.githubRepoUrl))
+                .filter(Boolean)
+        )];
 
-        res.json({
-            success: true,
-            projects: projects.map(p => ({
+        const deploymentClauses = [
+            ...(projectIdStrs.length ? [{ projectKey: { $in: projectIdStrs } }] : []),
+            ...(projectIds.length ? [{ projectId: { $in: projectIds } }] : []),
+            ...repoSlugs.map((slug) => ({ repoFullName: new RegExp(`^${escapeRegex(slug)}$`, 'i') })),
+        ];
+
+        const [tasks, specs, codeFiles, deployments] = projectIds.length
+            ? await Promise.all([
+                safeModelFind(LocalTask, { projectId: { $in: projectIds } }, {
+                    select: 'projectId status priority updatedAt createdAt',
+                    sort: { updatedAt: -1 },
+                }),
+                safeModelFind(SpecModel, { projectId: { $in: projectIds } }, {
+                    select: 'projectId status verdict updatedAt',
+                    sort: { updatedAt: -1 },
+                }),
+                safeModelFind(CodeFile, { project: { $in: projectIds } }, {
+                    select: 'project updatedAt',
+                    sort: { updatedAt: -1 },
+                }),
+                deploymentClauses.length
+                    ? safeModelFind(Deployment, { $or: deploymentClauses }, {
+                        select: 'projectId projectKey repoFullName subdomain status runtime deployedUrl httpUrl branch environment commit errorMessage createdAt updatedAt',
+                        sort: { createdAt: -1 },
+                    })
+                    : Promise.resolve([]),
+            ])
+            : [[], [], [], []];
+
+        const taskIds = tasks.map((t) => t._id).filter(Boolean);
+        const agentRuns = projectIds.length
+            ? await safeModelFind(AgentExecution, {
+                $or: [
+                    { projectId: { $in: projectIds } },
+                    ...(taskIds.length ? [{ taskId: { $in: taskIds } }] : []),
+                ],
+            }, {
+                select: 'projectId taskId taskTitle status model branch iterations updatedAt createdAt',
+                sort: { createdAt: -1 },
+                limit: 200,
+            })
+            : [];
+
+        const taskProjectById = new Map();
+        const tasksByProject = new Map();
+        for (const task of tasks) {
+            const pid = task?.projectId ? String(task.projectId) : null;
+            if (!pid) continue;
+            if (task._id) taskProjectById.set(String(task._id), pid);
+            if (!tasksByProject.has(pid)) tasksByProject.set(pid, []);
+            tasksByProject.get(pid).push(task);
+        }
+
+        const specsByProject = new Map();
+        for (const spec of specs) {
+            const pid = spec?.projectId ? String(spec.projectId) : null;
+            if (!pid) continue;
+            if (!specsByProject.has(pid)) specsByProject.set(pid, []);
+            specsByProject.get(pid).push(spec);
+        }
+
+        const filesByProject = new Map();
+        for (const file of codeFiles) {
+            const pid = file?.project ? String(file.project) : null;
+            if (!pid) continue;
+            const prev = filesByProject.get(pid) || { count: 0, latestAt: null };
+            prev.count += 1;
+            if (!prev.latestAt || (file.updatedAt && new Date(file.updatedAt) > new Date(prev.latestAt))) {
+                prev.latestAt = file.updatedAt;
+            }
+            filesByProject.set(pid, prev);
+        }
+
+        const agentsByProject = new Map();
+        for (const run of agentRuns) {
+            const pid = (run?.projectId ? String(run.projectId) : null)
+                || (run?.taskId ? taskProjectById.get(String(run.taskId)) : null);
+            if (!pid) continue;
+            if (!agentsByProject.has(pid)) agentsByProject.set(pid, []);
+            agentsByProject.get(pid).push(run);
+        }
+
+        const payload = projects.map((p) => {
+            const pid = String(p._id);
+            const projectTasks = tasksByProject.get(pid) || [];
+            const taskStats = computeTaskStats(projectTasks);
+            const liveProgress = taskStats.total > 0
+                ? Math.round((taskStats.completed / taskStats.total) * 100)
+                : Math.min(100, Math.max(0, Number(p.progress) || 0));
+
+            const projectSpecs = specsByProject.get(pid) || [];
+            const approvedSpecCount = projectSpecs.filter((s) => s.verdict === 'pass' || s.status === 'healthy').length;
+
+            const fileMeta = filesByProject.get(pid);
+            const fileCount = fileMeta ? fileMeta.count : (Number(p.provisionedFileCount) || 0);
+
+            const repoSlug = normalizeRepoSlug(p.githubRepoName || p.githubRepoUrl);
+            const projectDeployments = deployments.filter((d) => deploymentBelongsToProject(d, pid, repoSlug));
+            const liveDeployments = projectDeployments.filter((d) => d.status === 'success').length;
+            const activeDeployments = projectDeployments.filter((d) => ACTIVE_DEPLOY_STATUSES.has(d.status)).length;
+            const failedDeployments = projectDeployments.filter((d) => d.status === 'failed').length;
+            const latestDeployment = projectDeployments[0] ? serializeDeploymentSummary(projectDeployments[0]) : null;
+
+            const projectAgents = agentsByProject.get(pid) || [];
+            const runningAgents = projectAgents.filter((r) => ACTIVE_AGENT_STATUSES.has(r.status)).length;
+            const reviewAgents = projectAgents.filter((r) => REVIEW_AGENT_STATUSES.has(r.status)).length;
+            const latestAgent = projectAgents[0] ? serializeAgentRunSummary(projectAgents[0]) : null;
+
+            const lastActivityAt = computeLatestDate(
+                p.updatedAt,
+                projectTasks[0]?.updatedAt || projectTasks[0]?.createdAt,
+                projectSpecs[0]?.updatedAt,
+                fileMeta?.latestAt,
+                projectDeployments[0]?.updatedAt || projectDeployments[0]?.createdAt,
+                projectAgents[0]?.updatedAt || projectAgents[0]?.createdAt
+            );
+
+            return {
                 id: p._id,
                 name: p.name,
                 description: p.description,
                 status: p.status,
                 priority: p.priority,
-                progress: p.progress,
+                progress: liveProgress,
                 tags: p.tags,
                 isGitEnabled: p.isGitEnabled,
                 pushedToGitHub: p.pushedToGitHub,
@@ -109,13 +389,39 @@ router.get('/', authenticateToken, async (req, res) => {
                 provisioningError: p.provisioningError,
                 provisionedAt: p.provisionedAt,
                 provisionedFileCount: p.provisionedFileCount,
+                fileCount,
+                specCount: projectSpecs.length,
+                approvedSpecCount,
+                taskStats,
+                deploymentStats: {
+                    total: projectDeployments.length,
+                    live: liveDeployments,
+                    active: activeDeployments,
+                    failed: failedDeployments,
+                    latest: latestDeployment,
+                },
+                agentStats: {
+                    total: projectAgents.length,
+                    running: runningAgents,
+                    awaitingReview: reviewAgents,
+                    latest: latestAgent,
+                },
+                memberCount: computeMemberCount(p),
                 technologies: p.technologies,
                 intelligence: p.intelligence,
                 workspaceId: p.workspaceId,
                 members: normalizeMembers(p.members),
                 createdAt: p.createdAt,
-                updatedAt: p.updatedAt
-            }))
+                updatedAt: p.updatedAt,
+                lastActivityAt: lastActivityAt || p.updatedAt,
+            };
+        });
+
+        payload.sort((a, b) => new Date(b.lastActivityAt || b.updatedAt || 0) - new Date(a.lastActivityAt || a.updatedAt || 0));
+
+        res.json({
+            success: true,
+            projects: payload,
         });
     } catch (error) {
         console.error('Get projects error:', error);
@@ -299,6 +605,7 @@ router.post('/', authenticateToken, enforceProjectLimit, async (req, res) => {
                 : 'Project created successfully',
             project: provisionedProject || project
         });
+        realtimeBus.emitProjectUpdate(userId, { projectId: String(project._id), type: 'project:created' });
     } catch (error) {
         console.error('Create project error:', error);
         res.status(500).json({ success: false, message: 'Error creating project' });
@@ -478,6 +785,12 @@ router.post('/tasks', authenticateToken, async (req, res) => {
             labels: [...new Set(labels.map((label) => label.trim()).filter(Boolean))],
         });
 
+        realtimeBus.emitProjectUpdate(userId, {
+            projectId: task?.projectId ? String(task.projectId) : null,
+            taskId: String(task._id),
+            type: 'task:created',
+        });
+
         res.status(201).json({
             success: true,
             message: 'Task created successfully',
@@ -606,6 +919,12 @@ router.put('/tasks/:taskId', authenticateToken, async (req, res) => {
 
         await task.save();
 
+        realtimeBus.emitProjectUpdate(userId, {
+            projectId: task.projectId ? String(task.projectId) : null,
+            taskId: String(task._id),
+            type: 'task:updated',
+        });
+
         res.json({
             success: true,
             message: 'Task updated successfully',
@@ -658,6 +977,12 @@ router.put('/tasks/:taskId/criteria', authenticateToken, async (req, res) => {
         else next.delete(key);
         task.checkedCriteria = [...next];
         await task.save();
+
+        realtimeBus.emitProjectUpdate(userId, {
+            projectId: task.projectId ? String(task.projectId) : null,
+            taskId: String(task._id),
+            type: 'task:criteria-updated',
+        });
 
         res.json({
             success: true,
@@ -783,11 +1108,71 @@ router.get('/:projectId', authenticateToken, async (req, res) => {
             return res.status(404).json({ success: false, message: 'Project not found' });
         }
 
-        const tasks = await LocalTask.find({ projectId: project._id }).sort({ createdAt: -1 });
+        const pid = String(project._id);
+        const repoSlug = normalizeRepoSlug(project.githubRepoName || project.githubRepoUrl);
+        const shortRepoName = repoSlug ? repoSlug.split('/').pop() : null;
+        const deployQueryClauses = [
+            { projectKey: pid },
+            { projectId: project._id },
+            ...(repoSlug ? [{ repoFullName: new RegExp(`^${escapeRegex(repoSlug)}$`, 'i') }] : []),
+            ...(shortRepoName ? [{ userId: project.userId, projectKey: null, repoFullName: new RegExp(`^${escapeRegex(shortRepoName)}$`, 'i') }] : []),
+        ];
+
+        const [tasks, specs, codeFiles, deployments] = await Promise.all([
+            safeModelFind(LocalTask, { projectId: project._id }, { sort: { createdAt: -1 } }),
+            safeModelFind(SpecModel, { projectId: project._id }, { sort: { updatedAt: -1 } }),
+            safeModelFind(CodeFile, { project: project._id }, {
+                select: 'name path language size updatedAt createdAt',
+                sort: { updatedAt: -1 },
+            }),
+            safeModelFind(Deployment, { $or: deployQueryClauses }, {
+                select: '-buildLogs -runtimeLogs',
+                sort: { createdAt: -1 },
+            }),
+        ]);
+
+        const taskIds = tasks.map((t) => t._id).filter(Boolean);
+        const agentRuns = await safeModelFind(AgentExecution, {
+            $or: [
+                { projectId: project._id },
+                ...(taskIds.length ? [{ taskId: { $in: taskIds } }] : []),
+            ],
+        }, {
+            select: 'taskId projectId taskTitle summary status model branch iterations diffSummary startedAt completedAt createdAt updatedAt',
+            sort: { createdAt: -1 },
+            limit: 50,
+        });
+
+        const taskStats = computeTaskStats(tasks);
+        const liveProgress = taskStats.total > 0
+            ? Math.round((taskStats.completed / taskStats.total) * 100)
+            : Math.min(100, Math.max(0, Number(project.progress) || 0));
+        const fileCount = codeFiles.length || Number(project.provisionedFileCount) || 0;
+        const memberCount = computeMemberCount(project);
+        const lastActivityAt = computeLatestDate(
+            project.updatedAt,
+            tasks[0]?.updatedAt || tasks[0]?.createdAt,
+            specs[0]?.updatedAt,
+            codeFiles[0]?.updatedAt,
+            deployments[0]?.updatedAt || deployments[0]?.createdAt,
+            agentRuns[0]?.updatedAt || agentRuns[0]?.createdAt
+        );
+
+        const baseProject = typeof project.toObject === 'function' ? project.toObject() : { ...project };
+        const serializedDeployments = deployments.map(serializeDeploymentSummary);
+        const serializedAgents = agentRuns.map(serializeAgentRunSummary);
+        const serializedSpecs = specs.map(serializeSpecSummary);
 
         res.json({
             success: true,
-            project,
+            project: {
+                ...baseProject,
+                id: project._id,
+                progress: liveProgress,
+                fileCount,
+                memberCount,
+                lastActivityAt: lastActivityAt || project.updatedAt,
+            },
             tasks: tasks.map(t => ({
                 id: t._id,
                 title: t.title,
@@ -795,10 +1180,26 @@ router.get('/:projectId', authenticateToken, async (req, res) => {
                 status: t.status,
                 priority: t.priority,
                 taskType: t.taskType,
+                specIds: t.specIds || [],
+                figmaNodeName: t.figmaNodeName || null,
+                agentSessionId: t.agentSessionId || null,
+                agentExecution: t.agentExecution || null,
                 dueDate: t.dueDate,
                 createdAt: t.createdAt,
+                updatedAt: t.updatedAt,
                 completedAt: t.completedAt
-            }))
+            })),
+            deployments: serializedDeployments,
+            agentRuns: serializedAgents,
+            specs: serializedSpecs,
+            recentFiles: codeFiles.slice(0, 6).map((file) => ({
+                id: file._id ? String(file._id) : null,
+                name: file.name,
+                path: file.path || '/',
+                language: file.language || 'plaintext',
+                updatedAt: file.updatedAt || file.createdAt || null,
+            })),
+            fileCount,
         });
     } catch (error) {
         console.error('Get project error:', error);
@@ -874,6 +1275,11 @@ router.put('/:projectId', authenticateToken, async (req, res) => {
 
         await project.save();
 
+        realtimeBus.emitProjectUpdate(userId, {
+            projectId: String(project._id),
+            type: 'project:updated',
+        });
+
         res.json({
             success: true,
             message: 'Project updated successfully',
@@ -916,6 +1322,11 @@ router.delete('/:projectId', authenticateToken, async (req, res) => {
 
         project.isArchived = true;
         await project.save();
+
+        realtimeBus.emitProjectUpdate(userId, {
+            projectId: String(project._id),
+            type: 'project:archived',
+        });
 
         res.json({
             success: true,
@@ -990,6 +1401,12 @@ router.post('/:projectId/tasks', authenticateToken, async (req, res) => {
             dueDate: dueDate ? new Date(dueDate) : null,
             status: 'pending',
             companyId: project.workspaceId ? String(project.workspaceId) : null
+        });
+
+        realtimeBus.emitProjectUpdate(userId, {
+            projectId: task?.projectId ? String(task.projectId) : null,
+            taskId: String(task._id),
+            type: 'task:created',
         });
 
         res.status(201).json({

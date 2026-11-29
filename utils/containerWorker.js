@@ -1,5 +1,4 @@
 const dockerode = require('dockerode');
-const { execSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { resolveSandboxImage } = require('./sandboxImages');
@@ -24,6 +23,13 @@ class ContainerWorkerService {
   }
 
   async provisionWorker(taskId, userId, workspaceId, options = {}) {
+    // The workspace path is bind-mounted into the container: a value like
+    // `../../etc` would mount host directories. Validate before anything else.
+    const SAFE_ID = /^[a-zA-Z0-9_-]{1,64}$/;
+    if (!SAFE_ID.test(String(taskId || ''))) throw new Error('Invalid taskId');
+    if (!SAFE_ID.test(String(userId || ''))) throw new Error('Invalid userId');
+    if (!SAFE_ID.test(String(workspaceId || ''))) throw new Error('Invalid workspaceId');
+
     if (!this.dockerAvailable) {
       return {
         success: false,
@@ -72,7 +78,9 @@ class ContainerWorkerService {
           NanoCpus: options.cpuLimit || 1000000000,
           Privileged: false,
           ReadonlyRootfs: true,
-          NoNewPrivileges: true,
+          // `NoNewPrivileges` is not a HostConfig field the Docker API reads —
+          // it was silently ignored. The flag belongs in SecurityOpt.
+          SecurityOpt: ['no-new-privileges'],
           CapDrop: ['ALL'],
           PidsLimit: 256,
         },

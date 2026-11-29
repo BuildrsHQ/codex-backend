@@ -3,6 +3,7 @@ const express = require('express');
 const router = express.Router();
 const axios = require('axios');
 const Integration = require('../models/Integration');
+const FigmaDesignSnapshot = require('../models/FigmaDesignSnapshot');
 const jwt = require('jsonwebtoken');
 const { createStateToken, verifyStateToken } = require('../utils/oauthState');
 const { authenticateToken } = require('../middleware/auth');
@@ -11,6 +12,7 @@ const { normalizeNodeId, parseFigmaUrl, listPagesAndFrames } = require('../utils
 const { getNodeImageUrls } = require('../utils/figmaContextService');
 const { fetchAllFiles, describeFigmaError } = require('../utils/figmaLibrary');
 const { saveDesignSnapshot } = require('../utils/figmaSnapshot');
+const { decodeSceneFrames } = require('../utils/figmaSceneDecoder');
 const crypto = require('crypto');
 
 // Normalize the backend origin so a `BACKEND_URL` ending in `/api` or a slash
@@ -305,6 +307,47 @@ router.post('/files/sync', authenticateToken, async (req, res) => {
     }
 });
 
+// Decode raw Figma multiplayer WebSocket / Kiwi frames captured inside the
+// user's figma.com tab by the Buildrs Figma Helper extension (no PAT/OAuth).
+router.post('/helper/decode-scene', authenticateToken, (req, res) => {
+    const fileKey = parseFigmaFileKey(req.body?.fileKey);
+    if (!fileKey) {
+        return res.status(400).json({ success: false, message: 'Valid Figma file key is required.' });
+    }
+
+    const frames = req.body?.frames;
+    if (!Array.isArray(frames) || !frames.length) {
+        return res.status(400).json({
+            success: false,
+            code: 'NO_CAPTURED_FRAMES',
+            message: 'No Figma session packets captured yet. Open this design once in figma.com and reload.',
+        });
+    }
+
+    try {
+        const nodeId = req.body?.nodeId ? (normalizeNodeId(req.body.nodeId) || String(req.body.nodeId).replace('-', ':')) : null;
+        const decoded = decodeSceneFrames(frames, {
+            fileKey,
+            fileName: typeof req.body?.fileName === 'string' ? req.body.fileName : null,
+            nodeId,
+        });
+        return res.json({
+            success: true,
+            source: 'helper',
+            file: decoded.file,
+            pages: decoded.pages,
+            ...(decoded.node ? { node: decoded.node } : {}),
+        });
+    } catch (error) {
+        const status = error.code === 'NO_SCHEMA_PACKET' || error.code === 'NO_SCENE_NODES' ? 422 : 400;
+        return res.status(status).json({
+            success: false,
+            code: error.code || 'DECODE_FAILED',
+            message: error.message || 'Could not decode Figma session frames.',
+        });
+    }
+});
+
 function figmaAccessError(res, error) {
     const status = error.response?.status;
     if (status === 404) {
@@ -339,17 +382,66 @@ function handleFigmaError(req, res, error) {
 // Pages and top-level frames of a file, with rendered thumbnails, for the
 // frame browser (convert to code / link to a task).
 router.get('/files/:fileKey/frames', authenticateToken, async (req, res) => {
+    const fileKey = parseFigmaFileKey(req.params.fileKey);
+    if (!fileKey) {
+        return res.status(400).json({ success: false, message: 'Invalid Figma file key.' });
+    }
+
+    const loadSavedSnapshotPages = async () => {
+        if (typeof FigmaDesignSnapshot.find !== 'function') return null;
+        const rows = await FigmaDesignSnapshot.find({ userId: req.userId, fileKey }).sort({ updatedAt: -1 }).lean();
+        if (!Array.isArray(rows) || !rows.length) return null;
+        const first = rows[0];
+        return {
+            success: true,
+            source: 'snapshots',
+            file: {
+                key: fileKey,
+                name: first.fileName || 'Untitled file',
+                thumbnail_url: null,
+                last_modified: first.updatedAt || null,
+                editorType: null,
+            },
+            pages: [{
+                id: 'saved-snapshots',
+                name: 'Saved frames',
+                frames: rows.map((row) => ({
+                    id: row.nodeId,
+                    name: row.nodeName || row.document?.name || row.nodeId,
+                    type: row.document?.type || 'FRAME',
+                    width: row.document?.absoluteBoundingBox?.width || 0,
+                    height: row.document?.absoluteBoundingBox?.height || 0,
+                    thumbnailUrl: null,
+                })),
+            }],
+        };
+    };
+
+    const noOAuth = req.query.noOAuth === '1' || req.query.helper === '1';
+
     try {
-        const integration = await getFigmaIntegration(req.userId);
-        const fileKey = parseFigmaFileKey(req.params.fileKey);
-        if (!fileKey) {
-            return res.status(400).json({ success: false, message: 'Invalid Figma file key.' });
+        if (noOAuth) {
+            const snapshotFallback = await loadSavedSnapshotPages().catch(() => null);
+            if (snapshotFallback) return res.json(snapshotFallback);
         }
 
+        const integration = await getFigmaIntegration(req.userId);
+        const patToken = integration.metadata?.get?.('personalAccessToken');
+        if (noOAuth && !patToken) {
+            return res.status(400).json({
+                success: false,
+                code: 'HELPER_REQUIRED',
+                message: 'Frames are loaded by the Buildrs Figma Helper extension. Install/reload the extension and keep a signed-in figma.com tab open (or add a Personal Access Token in Integrations).',
+            });
+        }
+
+        const apiToken = noOAuth ? patToken : integration.getFigmaToken();
         let file;
         try {
-            file = await figmaAPI(integration.getFigmaToken(), `/files/${encodeURIComponent(fileKey)}?depth=2`);
+            file = await figmaAPI(apiToken, `/files/${encodeURIComponent(fileKey)}?depth=2`);
         } catch (error) {
+            const snapshotFallback = await loadSavedSnapshotPages().catch(() => null);
+            if (snapshotFallback) return res.json(snapshotFallback);
             if (figmaAccessError(res, error)) return;
             throw error;
         }
@@ -359,7 +451,7 @@ router.get('/files/:fileKey/frames', authenticateToken, async (req, res) => {
         if (req.query.thumbnails !== '0') {
             const frameIds = pages.flatMap((page) => page.frames.map((frame) => frame.id)).slice(0, 50);
             try {
-                const images = await getNodeImageUrls(integration.getFigmaToken(), fileKey, frameIds, { scale: 0.5 });
+                const images = await getNodeImageUrls(apiToken, fileKey, frameIds, { scale: 0.5 });
                 pages.forEach((page) => page.frames.forEach((frame) => {
                     frame.thumbnailUrl = images[frame.id] || null;
                 }));
@@ -381,6 +473,8 @@ router.get('/files/:fileKey/frames', authenticateToken, async (req, res) => {
             pages,
         });
     } catch (error) {
+        const snapshotFallback = await loadSavedSnapshotPages().catch(() => null);
+        if (snapshotFallback) return res.json(snapshotFallback);
         if (error.message === 'Figma not connected') {
             return res.status(400).json({ success: false, message: 'Connect Figma first.' });
         }

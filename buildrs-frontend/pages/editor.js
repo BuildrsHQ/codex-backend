@@ -6,7 +6,8 @@ import { diffLines } from 'diff';
 import AuthGuard from '../components/AuthGuard';
 import Sidebar from '../components/Sidebar';
 import useAuthStore from '../store/authStore';
-import { apiFetch, projectApi, API_BASE_URL, SOCKET_URL, agentApi, companyApi, githubApi, isDemoTourActive, invalidateApiCache } from '../lib/api';
+import { apiFetch, projectApi, API_BASE_URL, SOCKET_URL, agentApi, companyApi, githubApi, figmaApi, isDemoTourActive, invalidateApiCache } from '../lib/api';
+import { figmaHelper } from '../lib/figmaHelper';
 import * as editorDrafts from '../lib/editorDrafts';
 import { registerEditorSnippets } from '../lib/monacoExtras';
 import { normalizeMarkers, countProblems, setRunProblems } from '../lib/monacoDiagnostics';
@@ -646,6 +647,9 @@ export default function Editor() {
   const [remoteCursors, setRemoteCursors] = useState({});
   const [figmaFiles, setFigmaFiles] = useState([]);
   const [selectedFigmaFile, setSelectedFigmaFile] = useState(null);
+  const [figmaFrames, setFigmaFrames] = useState([]);
+  const [selectedFigmaNodeId, setSelectedFigmaNodeId] = useState('');
+  const [figmaFramesLoading, setFigmaFramesLoading] = useState(false);
   const [codegenOpen, setCodegenOpen] = useState(false);
   const [codegenLoading, setCodegenLoading] = useState(false);
   const [codegenError, setCodegenError] = useState(null);
@@ -1900,21 +1904,69 @@ export default function Editor() {
     } catch { }
   }
 
+  async function selectEditorFigmaFile(f) {
+    setSelectedFigmaFile(f);
+    setFigmaFrames([]);
+    setSelectedFigmaNodeId('');
+    const fileKey = f?.key || f?.id;
+    if (!fileKey) return;
+    setFigmaFramesLoading(true);
+    try {
+      let pages = [];
+      if (await figmaHelper.available({ force: true })) {
+        try {
+          const fromHelper = await figmaHelper.getFile(fileKey);
+          pages = Array.isArray(fromHelper?.pages) ? fromHelper.pages : [];
+        } catch (_) { /* fall back to backend frames API */ }
+      }
+      if (!pages.length) {
+        const res = await figmaApi.getFrames(fileKey, { thumbnails: false }).catch(() => null);
+        pages = Array.isArray(res?.pages) ? res.pages : [];
+      }
+      const flat = pages.flatMap((page) => (page.frames || []).map((frame) => ({
+        ...frame,
+        pageName: page.name || 'Page',
+      })));
+      setFigmaFrames(flat);
+      if (flat.length) setSelectedFigmaNodeId(flat[0].id);
+    } finally {
+      setFigmaFramesLoading(false);
+    }
+  }
+
   async function generateFromDesign() {
     if (!selectedFigmaFile) return;
+    const fileKey = selectedFigmaFile.key || selectedFigmaFile.id;
+    const nodeId = selectedFigmaNodeId || null;
     setCodegenOpen(true);
     setCodegenLoading(true);
     setCodegenError(null);
     setCodegenResult(null);
     try {
+      let design = null;
+      if (nodeId) {
+        try {
+          if (await figmaHelper.available()) {
+            const frameData = await figmaHelper.getNode(fileKey, nodeId);
+            if (frameData?.node) {
+              design = {
+                node: frameData.node,
+                nodeName: frameData.node.name,
+                fileName: frameData.fileName || selectedFigmaFile.name || null,
+              };
+            }
+          }
+        } catch (_) { /* backend falls back to token/snapshot */ }
+      }
       const data = await apiFetch('/api/design-code/generate', {
         method: 'POST',
         body: JSON.stringify({
-          fileKey: selectedFigmaFile.key || selectedFigmaFile.id,
-          nodeId: null,
+          fileKey,
+          nodeId,
           target: 'react',
           companyId: selectedCompany?._id || undefined,
           workspaceId,
+          ...(design ? design : {}),
         }),
       });
       if (data.success) {
@@ -3375,7 +3427,7 @@ export default function Editor() {
       // API via `sha`). Dropping them would deploy just the handful of files
       // the user happened to open — a stylesheet nobody opened would be left
       // out and the site would publish unstyled.
-      if (selectedRepo && !selectedProject && !hasBuffer && !hasParked && file.content === undefined && !file.sha) {
+      if (selectedRepo && !selectedProject && !hasBuffer && !hasParked && f.content === undefined && !f.sha) {
         return false;
       }
       return true;
@@ -5805,7 +5857,7 @@ export default function Editor() {
                                       ) : (
                                         <div style={{ overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
                                           {figmaFiles.map((f) => (
-                                            <button key={f.key || f.id} type="button" className="ed-drop-item" onClick={() => setSelectedFigmaFile(f)}>
+                                            <button key={f.key || f.id} type="button" className="ed-drop-item" onClick={() => selectEditorFigmaFile(f)}>
                                               <Layers className="w-3.5 h-3.5" />
                                               <span style={{ minWidth: 0 }}>
                                                 <span className="block truncate text-xs">{f.name || f.key}</span>
@@ -5818,9 +5870,32 @@ export default function Editor() {
                                     ) : (
                                       <div className="ed-design-pane" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                                         <div className="ed-stat" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem' }}>
-                                          <button type="button" onClick={() => setSelectedFigmaFile(null)} style={{ color: '#12dce5', background: 'none', border: 'none', cursor: 'pointer', fontSize: '0.66rem' }}>← All files</button>
+                                          <button type="button" onClick={() => { setSelectedFigmaFile(null); setFigmaFrames([]); setSelectedFigmaNodeId(''); }} style={{ color: '#12dce5', background: 'none', border: 'none', cursor: 'pointer', fontSize: '0.66rem' }}>← All files</button>
                                           <span className="truncate" style={{ color: '#c7d2dd' }}>{selectedFigmaFile.name || selectedFigmaFile.key}</span>
+                                          <Link
+                                            href={`/figma?file=${encodeURIComponent(selectedFigmaFile.key || selectedFigmaFile.id || '')}`}
+                                            style={{ color: '#12dce5', fontSize: '0.65rem', whiteSpace: 'nowrap', textDecoration: 'none' }}
+                                          >
+                                            Browse frames →
+                                          </Link>
                                         </div>
+                                        {figmaFramesLoading ? (
+                                          <div className="ed-stat text-xs" style={{ color: '#9aaeba' }}>Loading frames…</div>
+                                        ) : figmaFrames.length > 0 ? (
+                                          <select
+                                            className="ws-input"
+                                            style={{ fontSize: '0.72rem', padding: '0.35rem 0.5rem', background: '#0a0d15' }}
+                                            value={selectedFigmaNodeId}
+                                            onChange={(e) => setSelectedFigmaNodeId(e.target.value)}
+                                            aria-label="Select Figma frame"
+                                          >
+                                            {figmaFrames.map((frame) => (
+                                              <option key={frame.id} value={frame.id}>
+                                                {frame.pageName ? `${frame.pageName} · ` : ''}{frame.name}
+                                              </option>
+                                            ))}
+                                          </select>
+                                        ) : null}
                                         <div style={{ flex: 1, minHeight: 0, overflow: 'auto', background: '#0a0d15', border: '1px solid rgba(255,255,255,0.09)', borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                                           {selectedFigmaFile.thumbnail_url ? (
                                             <img src={selectedFigmaFile.thumbnail_url} alt={selectedFigmaFile.name || 'design'} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />

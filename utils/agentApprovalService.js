@@ -63,7 +63,9 @@ async function approveExecution({
   taskId,
   workspaceId,
   source = 'rest',
-  verifySpecs = false,
+  // Fail closed: every approval path (REST and socket) verifies attached specs
+  // unless a caller explicitly opts out.
+  verifySpecs = true,
   requireWorkspace = true,
   requireChanges = true,
 } = {}) {
@@ -307,6 +309,18 @@ async function rejectExecution({
   reason = '',
   source = 'rest',
 } = {}) {
+  // Claim atomically: rejecting an already-merged or already-rejected run used
+  // to wipe the change set and delete the branch, leaving the audit trail out
+  // of step with the VFS.
+  const claim = await AgentExecution.findOneAndUpdate(
+    { _id: execution._id, status: { $in: ['awaiting_review', 'awaiting_approval'] } },
+    { $set: { status: 'rejecting' } },
+    { new: true }
+  );
+  if (!claim) {
+    return conflict('This execution is not awaiting review', { execution });
+  }
+
   execution.status = 'rejected';
   execution.approvalRequired = false;
   execution.rejectedBy = userId;

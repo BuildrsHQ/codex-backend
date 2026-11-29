@@ -95,6 +95,22 @@ function validateBootConfig({ includeJwtSecret = true } = {}) {
         warnings.push('IDE_EXEC_STRATEGY should be one of vps|docker|host.');
     }
 
+    // SSH host-key verification is mandatory in production. An unpinned ssh2
+    // connection verifies nothing, so anything on the network path could
+    // impersonate the host and receive the private key or user commands.
+    if (isProd && process.env.TERMINAL_SSH_HOST) {
+        const sharesDeployHost = process.env.DEPLOY_SSH_HOST
+            && process.env.TERMINAL_SSH_HOST === process.env.DEPLOY_SSH_HOST;
+        if (!process.env.TERMINAL_SSH_FINGERPRINT
+            && !(sharesDeployHost && (process.env.DEPLOY_SSH_FINGERPRINT || process.env.DEPLOY_SSH_HOST_KEY))) {
+            fatals.push('TERMINAL_SSH_FINGERPRINT must be set in production when TERMINAL_SSH_HOST is configured.');
+        }
+    }
+    if (isProd && deploymentsEnabled === true && process.env.DEPLOY_SSH_HOST
+        && !process.env.DEPLOY_SSH_FINGERPRINT && !process.env.DEPLOY_SSH_HOST_KEY) {
+        fatals.push('DEPLOY_SSH_FINGERPRINT or DEPLOY_SSH_HOST_KEY must be set in production when deployments are enabled.');
+    }
+
     if (process.env.TURN_STATIC_SECRET && !process.env.TURN_URL) {
         warnings.push('TURN_STATIC_SECRET is set but TURN_URL is not — no TURN credentials will be issued.');
     }

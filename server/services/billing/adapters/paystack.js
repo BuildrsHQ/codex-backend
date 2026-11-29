@@ -36,7 +36,10 @@ class PaystackAdapter extends PaymentAdapter {
   async verifyWebhook({ rawBody, signature }) {
     const secret = this._secret();
     const hash = crypto.createHmac('sha512', secret).update(rawBody).digest('hex');
-    if (hash !== signature) throw new Error('Invalid Paystack signature');
+    // Constant-time compare: `!==` leaks how much of the signature matched.
+    const a = Buffer.from(hash, 'utf8');
+    const b = Buffer.from(String(signature || ''), 'utf8');
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) throw new Error('Invalid Paystack signature');
     const event = JSON.parse(rawBody.toString());
     const d = event.data || {};
     // Money-back-out events deactivate via the dunning state (recoverable;
@@ -56,6 +59,16 @@ class PaystackAdapter extends PaymentAdapter {
       currency: d.currency ? String(d.currency).toUpperCase() : null,
       amountMinor: Number.isFinite(amountMinor) ? amountMinor : null,
       amount: Number.isFinite(amountMinor) ? amountMinor / 100 : null,
+      // Payment-ledger facts (utils/paymentLedger). Not read by entitlements.
+      ledger: {
+        objectId: d.id != null ? String(d.id) : null,
+        chargeId: d.transaction_reference || d.transaction?.reference || d.reference || null,
+        grossMinor: Number.isFinite(amountMinor) ? amountMinor : null,
+        paymentMethod: d.channel || d.authorization?.channel || '',
+        customerEmail: d.customer?.email || null,
+        customerName: [d.customer?.first_name, d.customer?.last_name].filter(Boolean).join(' ') || null,
+        failureReason: d.gateway_response && event.event !== 'charge.success' ? String(d.gateway_response) : '',
+      },
     };
   }
 
