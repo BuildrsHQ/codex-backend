@@ -968,18 +968,20 @@ function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onSu
 
       <div className={s.detailHead}>
         <div className={s.sessionHeading}>
-          <h1 className={s.detailTitle}>{execution.taskTitle || 'Untitled session'}</h1>
+          <div className={s.sessionTitleRow}>
+            <h1 className={s.detailTitle}>{execution.taskTitle || 'Untitled session'}</h1>
+            <span className={`${s.sessionStatus} ${activityState ? s[`sessionStatus_${activityState}`] : TONE_CLASS[meta.tone] || ''}`} aria-live="polite">
+              <span className={s.sessionStatusDot} />
+              {activityLabel}
+            </span>
+          </div>
           <p className={s.detailSub}>
             {execution.taskId ? `${String(execution.taskId).slice(-8).toUpperCase()} · ` : ''}
             {execution.branch || 'Branch pending'}
           </p>
-          <span className={`${s.sessionStatus} ${activityState ? s[`sessionStatus_${activityState}`] : TONE_CLASS[meta.tone] || ''}`} aria-live="polite">
-            <span className={s.sessionStatusDot} />
-            {activityLabel}
-          </span>
         </div>
         <div className={s.detailActions}>
-          {reviewable && <button type="button" className={s.buttonPrimary} onClick={() => onTab('diff')}><FileCode2 size={16} /> Review Now</button>}
+          {reviewable && tab !== 'diff' && <button type="button" className={s.buttonPrimary} onClick={() => onTab('diff')}><FileCode2 size={16} /> Review Now</button>}
           {reviewable && tab === 'diff' && (
             <>
               <button type="button" className={s.buttonPrimary} onClick={onApprove} disabled={busy}>
