@@ -228,11 +228,11 @@ export default function Index() {
               { k: '24/7', v: 'AI pair programmer, always on', note: 'groq + google generative ai' },
             ].map((s) => (
               <StaggerItem key={s.k}>
-              <div className="px-2 py-8 sm:px-4">
-                <p className="mkt-num text-3xl text-white sm:text-4xl">{s.k}</p>
-                <p className="mt-3 text-[13px] leading-snug text-[#a9b7c4]">{s.v}</p>
-                <p className="mkt-mono mt-2 text-[10.5px] text-figma-text-faint">{s.note}</p>
-              </div>
+                <div className="px-2 py-8 sm:px-4">
+                  <p className="mkt-num text-3xl text-white sm:text-4xl">{s.k}</p>
+                  <p className="mt-3 text-[13px] leading-snug text-[#a9b7c4]">{s.v}</p>
+                  <p className="mkt-mono mt-2 text-[10.5px] text-figma-text-faint">{s.note}</p>
+                </div>
               </StaggerItem>
             ))}
           </StaggerChildren>
@@ -257,22 +257,22 @@ export default function Index() {
           <StaggerChildren className="mkt-grid grid-cols-1 md:grid-cols-2" stagger={0.06}>
             {STACK.map((s) => (
               <StaggerItem key={s.name}>
-              <Link href="/features" className="mkt-cell group block h-full">
-                <div className="flex items-center justify-between gap-3">
-                  <h3 className="mkt-h3 flex items-center gap-3">
-                    <span className="mkt-mono text-sm text-figma-text-faint">▸</span>
-                    {s.name}
-                  </h3>
-                  <span className={`mkt-pill ${s.status}`}>{s.status}</span>
-                </div>
-                <p className="mt-3 text-[13.5px] leading-relaxed text-[#a9b7c4]">
-                  <span className="mkt-mono text-[10.5px] uppercase tracking-widest text-[#748194]">it can: </span>
-                  {s.desc}
-                </p>
-                <p className="mkt-mono mt-4 text-[10.5px] uppercase tracking-widest text-figma-text-faint">
-                  {s.badge}
-                </p>
-              </Link>
+                <Link href="/features" className="mkt-cell group block h-full">
+                  <div className="flex items-center justify-between gap-3">
+                    <h3 className="mkt-h3 flex items-center gap-3">
+                      <span className="mkt-mono text-sm text-figma-text-faint">▸</span>
+                      {s.name}
+                    </h3>
+                    <span className={`mkt-pill ${s.status}`}>{s.status}</span>
+                  </div>
+                  <p className="mt-3 text-[13.5px] leading-relaxed text-[#a9b7c4]">
+                    <span className="mkt-mono text-[10.5px] uppercase tracking-widest text-[#748194]">it can: </span>
+                    {s.desc}
+                  </p>
+                  <p className="mkt-mono mt-4 text-[10.5px] uppercase tracking-widest text-figma-text-faint">
+                    {s.badge}
+                  </p>
+                </Link>
               </StaggerItem>
             ))}
           </StaggerChildren>
@@ -293,14 +293,14 @@ export default function Index() {
           <StaggerChildren className="grid gap-px overflow-hidden rounded-xl border border-[#ffffff10] bg-[#ffffff10] sm:grid-cols-2" stagger={0.08}>
             {BUILD.map((b) => (
               <StaggerItem key={b.title}>
-              <div className="group h-full bg-[#121821] p-7 transition-colors hover:bg-[#161d29]">
-                <div className="mkt-mono mb-5 flex h-9 w-9 items-center justify-center rounded-md border border-[#ffffff10] text-[13px] text-[#12dce5]">
-                  {b.icon}
+                <div className="group h-full bg-[#121821] p-7 transition-colors hover:bg-[#161d29]">
+                  <div className="mkt-mono mb-5 flex h-9 w-9 items-center justify-center rounded-md border border-[#ffffff10] text-[13px] text-[#12dce5]">
+                    {b.icon}
+                  </div>
+                  <h3 className="mkt-h3">{b.title}</h3>
+                  <p className="mkt-mono mt-1 text-[10.5px] uppercase tracking-widest text-figma-text-faint">{b.tag}</p>
+                  <p className="mt-3 text-[13.5px] leading-relaxed text-[#a9b7c4]">{b.desc}</p>
                 </div>
-                <h3 className="mkt-h3">{b.title}</h3>
-                <p className="mkt-mono mt-1 text-[10.5px] uppercase tracking-widest text-figma-text-faint">{b.tag}</p>
-                <p className="mt-3 text-[13.5px] leading-relaxed text-[#a9b7c4]">{b.desc}</p>
-              </div>
               </StaggerItem>
             ))}
           </StaggerChildren>
@@ -356,11 +356,11 @@ export default function Index() {
               <StaggerChildren className="grid gap-px overflow-hidden rounded-xl border border-[#ffffff10] bg-[#ffffff10] sm:grid-cols-2" stagger={0.08}>
                 {COLLAB.map((c) => (
                   <StaggerItem key={c.num}>
-                  <div className="bg-[#121821] p-7 h-full transition-colors hover:bg-[#161d29]">
-                    <p className="mkt-num text-sm text-[#12dce5]">{c.num}</p>
-                    <h3 className="mkt-h3 mt-4">{c.title}</h3>
-                    <p className="mt-3 text-[13.5px] leading-relaxed text-[#a9b7c4]">{c.desc}</p>
-                  </div>
+                    <div className="bg-[#121821] p-7 h-full transition-colors hover:bg-[#161d29]">
+                      <p className="mkt-num text-sm text-[#12dce5]">{c.num}</p>
+                      <h3 className="mkt-h3 mt-4">{c.title}</h3>
+                      <p className="mt-3 text-[13.5px] leading-relaxed text-[#a9b7c4]">{c.desc}</p>
+                    </div>
                   </StaggerItem>
                 ))}
               </StaggerChildren>
@@ -384,11 +384,11 @@ export default function Index() {
           <StaggerChildren className="grid gap-px overflow-hidden rounded-xl border border-[#ffffff10] bg-[#ffffff10] md:grid-cols-3" stagger={0.08}>
             {RUN.map((r) => (
               <StaggerItem key={r.title}>
-              <div className="bg-[#121821] p-7 h-full transition-colors hover:bg-[#161d29]">
-                <p className="mkt-mono text-[10.5px] uppercase tracking-widest text-[#748194]">{r.tag}</p>
-                <h3 className="mkt-h3 mt-4">{r.title}</h3>
-                <p className="mt-3 text-[13.5px] leading-relaxed text-[#a9b7c4]">{r.desc}</p>
-              </div>
+                <div className="bg-[#121821] p-7 h-full transition-colors hover:bg-[#161d29]">
+                  <p className="mkt-mono text-[10.5px] uppercase tracking-widest text-[#748194]">{r.tag}</p>
+                  <h3 className="mkt-h3 mt-4">{r.title}</h3>
+                  <p className="mt-3 text-[13.5px] leading-relaxed text-[#a9b7c4]">{r.desc}</p>
+                </div>
               </StaggerItem>
             ))}
           </StaggerChildren>
@@ -429,13 +429,13 @@ export default function Index() {
             <StaggerChildren className="grid gap-x-16 gap-y-12 md:grid-cols-2" stagger={0.08}>
               {WHY.map((w) => (
                 <StaggerItem key={w.num}>
-                <div className="flex gap-6 border-t border-[#ffffff10] pt-6">
-                  <p className="mkt-num text-sm text-figma-text-faint">{w.num}</p>
-                  <div>
-                    <h3 className="mkt-h3">{w.title}</h3>
-                    <p className="mt-2.5 text-[14px] leading-relaxed text-[#a9b7c4]">{w.desc}</p>
+                  <div className="flex gap-6 border-t border-[#ffffff10] pt-6">
+                    <p className="mkt-num text-sm text-figma-text-faint">{w.num}</p>
+                    <div>
+                      <h3 className="mkt-h3">{w.title}</h3>
+                      <p className="mt-2.5 text-[14px] leading-relaxed text-[#a9b7c4]">{w.desc}</p>
+                    </div>
                   </div>
-                </div>
                 </StaggerItem>
               ))}
             </StaggerChildren>
@@ -454,18 +454,18 @@ export default function Index() {
           </ScrollReveal>
           <StaggerChildren className="mkt-grid grid-cols-1 md:grid-cols-3" stagger={0.08}>
             {[
-              
+
               { name: 'Discord', handle: 'buildrshq community', desc: 'Talk to the builders — dev, feedback, and showcase.' },
             ].map((c) => (
               <StaggerItem key={c.name}>
-              <div className="mkt-cell h-full">
-                <div className="flex items-center justify-between">
-                  <h3 className="mkt-h3">{c.name}</h3>
-                  <span className="mkt-link-arrow">↗</span>
+                <div className="mkt-cell h-full">
+                  <div className="flex items-center justify-between">
+                    <h3 className="mkt-h3">{c.name}</h3>
+                    <span className="mkt-link-arrow">↗</span>
+                  </div>
+                  <p className="mkt-mono mt-1.5 text-xs text-[#748194]">{c.handle}</p>
+                  <p className="mt-3 text-[13.5px] leading-relaxed text-[#a9b7c4]">{c.desc}</p>
                 </div>
-                <p className="mkt-mono mt-1.5 text-xs text-[#748194]">{c.handle}</p>
-                <p className="mt-3 text-[13.5px] leading-relaxed text-[#a9b7c4]">{c.desc}</p>
-              </div>
               </StaggerItem>
             ))}
           </StaggerChildren>
@@ -502,34 +502,35 @@ export default function Index() {
             </ScrollReveal>
           </div>
         </section>
-      <section className="mx-auto max-w-[1200px] px-5 sm:px-8 py-14">
-        <p className="mkt-eyebrow mb-3"><span className="dot">●</span> platform · full feature set</p>
-        <h2 className="mkt-h2 text-2xl sm:text-3xl md:text-4xl">All features</h2>
-        <p className="mt-3 max-w-2xl text-[14px] sm:text-[15px] text-[#a9b7c4]">Straight from our codebase — everything we have built, complete or in progress. <span className="mkt-pill live">live</span> is ready today; <span className="mkt-pill partial">partial</span> ships but is still being hardened. Nothing hidden.</p>
-        <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Spec-driven agents (proposed changes + approvals)</p><span className="mkt-pill partial">Partial</span></div></div>
-          <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Branch-isolated execution (agent branches)</p><span className="mkt-pill partial">Partial</span></div></div>
-          <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">SDD/spec verification (AST)</p><span className="mkt-pill partial">Partial</span></div></div>
-          <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">VFS + editor integration</p><span className="mkt-pill partial">Partial</span></div></div>
-          <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Real-time co-editing (Yjs)</p><span className="mkt-pill live">Live</span></div></div>
-          <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Terminal (node-pty)</p><span className="mkt-pill live">Live</span></div></div>
-          <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Git operations (branches/commits/diff)</p><span className="mkt-pill live">Live</span></div></div>
-          <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Team rooms &amp; collaboration</p><span className="mkt-pill partial">Coming soon</span></div></div>
-          <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">AI Pair (chat/session)</p><span className="mkt-pill live">Live</span></div></div>
-          <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">AI providers (Groq/Gemini/etc)</p><span className="mkt-pill live">Live</span></div></div>
-          <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Multi-rail billing (Stripe/Paystack/Flutterwave)</p><span className="mkt-pill partial">Partial</span></div></div>
-          <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Verified webhooks (3 rails)</p><span className="mkt-pill live">Live</span></div></div>
-          <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Entitlements & credit pool</p><span className="mkt-pill partial">Partial</span></div></div>
-          <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Authentication (JWT/OAuth)</p><span className="mkt-pill live">Live</span></div></div>
-          <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Projects / Tasks / Specs</p><span className="mkt-pill live">Live</span></div></div>
-          <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Notifications</p><span className="mkt-pill live">Live</span></div></div>
-          <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Deployments + VPS/SSH + Docker sandbox</p><span className="mkt-pill partial">Partial</span></div></div>
-          <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Pipelines / CI</p><span className="mkt-pill partial">Partial</span></div></div>
-          <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Specs CRUD</p><span className="mkt-pill partial">Partial</span></div></div>
-          <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Support tickets + dashboard</p><span className="mkt-pill partial">Partial</span></div></div>
-          <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">GitHub / Slack / Discord / Figma / Notion / MCP</p><span className="mkt-pill partial">Partial</span></div></div>
-        </div>
-      </section>
+        <section className="mx-auto max-w-[1200px] px-5 sm:px-8 py-14">
+          <p className="mkt-eyebrow mb-3"><span className="dot">●</span> platform · full feature set</p>
+          <h2 className="mkt-h2 text-2xl sm:text-3xl md:text-4xl">All features</h2>
+          <p className="mt-3 max-w-2xl text-[14px] sm:text-[15px] text-[#a9b7c4]">Straight from our codebase — everything we have built, complete or in progress. <span className="mkt-pill live">live</span> is ready today; <span className="mkt-pill partial">partial</span> ships but is still being hardened. Nothing hidden.</p>
+          <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Spec-driven agents (proposed changes + approvals)</p><span className="mkt-pill partial">Partial</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Branch-isolated execution (agent branches)</p><span className="mkt-pill partial">Partial</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">SDD/spec verification (AST)</p><span className="mkt-pill partial">Partial</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">VFS + editor integration</p><span className="mkt-pill partial">Partial</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Real-time co-editing (Yjs)</p><span className="mkt-pill live">Live</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Terminal (node-pty)</p><span className="mkt-pill live">Live</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Git operations (branches/commits/diff)</p><span className="mkt-pill live">Live</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Team rooms &amp; collaboration</p><span className="mkt-pill partial">Coming soon</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Meetings / RTC</p><span className="mkt-pill live">Live</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">AI Pair (chat/session)</p><span className="mkt-pill live">Live</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">AI providers (Groq/Gemini/etc)</p><span className="mkt-pill live">Live</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Multi-rail billing (Stripe/Paystack/Flutterwave)</p><span className="mkt-pill partial">Partial</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Verified webhooks (3 rails)</p><span className="mkt-pill live">Live</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Entitlements & credit pool</p><span className="mkt-pill partial">Partial</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Authentication (JWT/OAuth)</p><span className="mkt-pill live">Live</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Projects / Tasks / Teams / Companies</p><span className="mkt-pill live">Live</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Notifications</p><span className="mkt-pill live">Live</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Deployments + VPS/SSH + Docker sandbox</p><span className="mkt-pill partial">Partial</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Pipelines / CI</p><span className="mkt-pill partial">Partial</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Specs CRUD</p><span className="mkt-pill partial">Partial</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Support tickets + dashboard</p><span className="mkt-pill partial">Partial</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">GitHub / Slack / Discord / Figma / Notion / MCP</p><span className="mkt-pill partial">Partial</span></div></div>
+          </div>
+        </section>
 
       </SiteShell>
     </>

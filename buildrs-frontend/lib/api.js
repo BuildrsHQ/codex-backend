@@ -371,6 +371,8 @@ export async function apiFetch(path, options = {}) {
         const error = new Error(data.message || 'Unauthorized');
         error.status = 401;
         error.data = data;
+        error.code = data.code;
+        error.requestId = data.requestId || res.headers?.get?.('x-request-id');
         throw error;
       }
 
@@ -378,6 +380,8 @@ export async function apiFetch(path, options = {}) {
         const error = new Error(data.message || data.error || 'API request failed');
         error.status = res.status;
         error.data = data;
+        error.code = data.code;
+        error.requestId = data.requestId || res.headers?.get?.('x-request-id');
         throw error;
       }
 

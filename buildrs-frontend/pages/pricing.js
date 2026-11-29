@@ -269,18 +269,16 @@ export default function Pricing() {
                 <button
                   type="button"
                   onClick={() => setYearly(false)}
-                  className={`mkt-mono rounded-md px-4 py-2 text-xs tracking-wide transition ${
-                    !yearly ? 'bg-[#1d263b] text-white' : 'text-[#748194] hover:text-white'
-                  }`}
+                  className={`mkt-mono rounded-md px-4 py-2 text-xs tracking-wide transition ${!yearly ? 'bg-[#1d263b] text-white' : 'text-[#748194] hover:text-white'
+                    }`}
                 >
                   monthly
                 </button>
                 <button
                   type="button"
                   onClick={() => setYearly(true)}
-                  className={`mkt-mono flex items-center gap-2 rounded-md px-4 py-2 text-xs tracking-wide transition ${
-                    yearly ? 'bg-[#1d263b] text-white' : 'text-[#748194] hover:text-white'
-                  }`}
+                  className={`mkt-mono flex items-center gap-2 rounded-md px-4 py-2 text-xs tracking-wide transition ${yearly ? 'bg-[#1d263b] text-white' : 'text-[#748194] hover:text-white'
+                    }`}
                 >
                   yearly <span className="text-[#12dce5]">save ~20%</span>
                 </button>
@@ -294,82 +292,67 @@ export default function Pricing() {
           <StaggerChildren className="grid gap-px overflow-hidden rounded-xl border border-[#ffffff10] bg-[#ffffff10] lg:grid-cols-3" stagger={0.12}>
             {PLANS.map((plan) => (
               <StaggerItem key={plan.name}>
-              <div
-                className={`relative h-full bg-[#121821] p-8 ${plan.featured ? 'lg:-my-4 lg:rounded-lg lg:border lg:border-[#12dce580] lg:bg-[#121821]' : ''} ${
-                  plan.featured ? 'shadow-[0_0_60px_-20px_rgba(18,220,229,0.35)]' : ''
-                }`}
-              >
-                {plan.featured && (
-                  <span className={`mkt-pill live absolute right-6 top-6 ${plan.badgeColor}`}>
-                    {plan.badge}
-                  </span>
-                )}
-                {!plan.featured && (
-                  <span className={`mkt-pill absolute right-6 top-6 ${plan.badgeColor}`}>
-                    {plan.badge}
-                  </span>
-                )}
-                <p className="mkt-mono text-[11px] uppercase tracking-widest text-[#748194]">
-                  {plan.name}
-                </p>
-                <p className="mt-2.5 text-[13.5px] text-[#a9b7c4]">{plan.blurb}</p>
-
-                <div className="mt-7 flex items-end gap-2">
-                  <span className="text-[44px] font-semibold leading-none tracking-tight text-white">
-                    {getPrice(plan)}
-                  </span>
-                  <span className="mkt-mono pb-1 text-xs text-[#748194]">
-                    {getMonthlyNote(plan)}
-                  </span>
-                </div>
-                {yearly && plan.yearly && plan.price !== 'Custom' && (
-                  <p className="mkt-mono mt-1.5 text-[11px] text-figma-text-faint">
-                    or ${plan.yearly}/yr billed annually
+                <div
+                  className={`relative h-full bg-[#121821] p-8 ${plan.featured ? 'lg:-my-4 lg:rounded-lg lg:border lg:border-[#12dce580] lg:bg-[#121821]' : ''} ${plan.featured ? 'shadow-[0_0_60px_-20px_rgba(18,220,229,0.35)]' : ''
+                    }`}
+                >
+                  {plan.featured && (
+                    <span className={`mkt-pill live absolute right-6 top-6 ${plan.badgeColor}`}>
+                      {plan.badge}
+                    </span>
+                  )}
+                  {!plan.featured && (
+                    <span className={`mkt-pill absolute right-6 top-6 ${plan.badgeColor}`}>
+                      {plan.badge}
+                    </span>
+                  )}
+                  <p className="mkt-mono text-[11px] uppercase tracking-widest text-[#748194]">
+                    {plan.name}
                   </p>
-                )}
-                {plan.price === 'Custom' && (
-                  <p className="mkt-mono mt-1.5 text-[11px] text-figma-text-faint">
-                    Contact sales for a custom quote
-                  </p>
-                )}
+                  <p className="mt-2.5 text-[13.5px] text-[#a9b7c4]">{plan.blurb}</p>
+                  <div className="mt-7 flex items-end gap-2">
+                    <span className="text-[44px] font-semibold leading-none tracking-tight text-white">
+                      {getPrice(plan)}
+                    </span>
+                    <span className="mkt-mono pb-1 text-xs text-[#748194]">
+                      {getMonthlyNote(plan)}
+                    </span>
+                  </div>
+                  {yearly && plan.yearlyPrice && plan.price !== 'Custom' && (
+                    <p className="mkt-mono mt-1.5 text-[11px] text-figma-text-faint">
+                      or ${plan.yearlyPrice}/yr billed annually
+                    </p>
+                  )}
+                  {plan.price === 'Custom' && (
+                    <p className="mkt-mono mt-1.5 text-[11px] text-figma-text-faint">
+                      Contact sales for a custom quote
+                    </p>
+                  )}
 
-                {plan.comingSoon ? (
-                  <button
-                    type="button"
-                    disabled
-                    aria-disabled="true"
-                    className="mt-7 block w-full cursor-not-allowed rounded-lg border border-[#ffffff10] bg-white/[0.03] py-3 text-center text-[14px] font-medium text-[#748194] opacity-75"
-                  >
-                    {plan.cta}
-                  </button>
-                ) : (
                   <Link
                     href={plan.href}
-                    className={`mt-7 block rounded-lg py-3 text-center text-[14px] font-medium transition ${
-                      plan.featured
+                    className={`mt-7 block rounded-lg py-3 text-center text-[14px] font-medium transition ${plan.featured
                         ? 'mkt-btn-primary !border-0'
                         : 'border border-[#ffffff1a] text-white hover:border-[#12dce580] hover:bg-white/5'
-                    }`}
+                      }`}
                   >
                     {plan.cta}
                   </Link>
-                )}
 
-                <ul className="mt-8 space-y-3">
-                  {plan.features.map(([label, on]) => (
-                    <li key={label} className="flex items-start gap-3 text-[13px]">
-                      <span
-                        className={`mkt-mono mt-0.5 flex h-4 w-4 items-center justify-center text-[10px] ${
-                          typeof on === 'boolean' ? (on ? 'text-[#12dce5]' : 'text-[#3a3d46]') : 'text-figma-text-faint'
-                        }`}
-                      >
-                        {typeof on === 'boolean' ? (on ? '✓' : '·') : on}
-                      </span>
-                      <span className={typeof on === 'boolean' ? (on ? 'text-[#a9b7c4]' : 'text-figma-text-faint') : 'text-[#a9b7c4]'}>{label}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+                  <ul className="mt-8 space-y-3">
+                    {plan.features.map(([label, on]) => (
+                      <li key={label} className="flex items-start gap-3 text-[13px]">
+                        <span
+                          className={`mkt-mono mt-0.5 flex h-4 w-4 items-center justify-center text-[10px] ${typeof on === 'boolean' ? (on ? 'text-[#12dce5]' : 'text-[#3a3d46]') : 'text-figma-text-faint'
+                            }`}
+                        >
+                          {typeof on === 'boolean' ? (on ? '✓' : '·') : on}
+                        </span>
+                        <span className={typeof on === 'boolean' ? (on ? 'text-[#a9b7c4]' : 'text-figma-text-faint') : 'text-[#a9b7c4]'}>{label}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               </StaggerItem>
             ))}
           </StaggerChildren>
@@ -388,34 +371,34 @@ export default function Pricing() {
               </p>
             </ScrollReveal>
             <ScrollReveal delay={0.1}>
-            <div className="overflow-x-auto">
-              <table className="mkt-table mkt-mono min-w-[640px] text-[13px]">
-                <thead>
-                  <tr>
-                    <th>Feature</th>
-                    <th>Developer</th>
-                    <th>Pro</th>
-                    <th>Pro+</th>
-                    <th>Team Standard</th>
-                    <th>Team Premium</th>
-                    <th>Enterprise</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {COMPARE.map((row) => (
-                    <tr key={row[0]}>
-                      <td className="!text-[#ffffff]">{row[0]}</td>
-                      <td>{row[1]}</td>
-                      <td className={row[2] !== 'Disabled' && row[2] !== 'Local Only' && row[2] !== '–' ? '!text-[#12dce5]' : ''}>{row[2]}</td>
-                      <td className={row[3] !== '–' && row[3] !== 'Disabled' ? '!text-[#8a38f5]' : ''}>{row[3]}</td>
-                      <td className={row[4] !== '–' && row[4] !== 'Disabled' ? '!text-[#03ba03]' : ''}>{row[4]}</td>
-                      <td className={row[5] !== '–' && row[5] !== 'Disabled' ? '!text-[#e5b84a]' : ''}>{row[5]}</td>
-                      <td className="!text-figma-error-soft">{row[6]}</td>
+              <div className="overflow-x-auto">
+                <table className="mkt-table mkt-mono min-w-[640px] text-[13px]">
+                  <thead>
+                    <tr>
+                      <th>Feature</th>
+                      <th>Developer</th>
+                      <th>Pro</th>
+                      <th>Pro+</th>
+                      <th>Team Standard</th>
+                      <th>Team Premium</th>
+                      <th>Enterprise</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {COMPARE.map((row) => (
+                      <tr key={row[0]}>
+                        <td className="!text-[#ffffff]">{row[0]}</td>
+                        <td>{row[1]}</td>
+                        <td className={row[2] !== 'Disabled' && row[2] !== 'Local Only' && row[2] !== '–' ? '!text-[#12dce5]' : ''}>{row[2]}</td>
+                        <td className={row[3] !== '–' && row[3] !== 'Disabled' ? '!text-[#8a38f5]' : ''}>{row[3]}</td>
+                        <td className={row[4] !== '–' && row[4] !== 'Disabled' ? '!text-[#03ba03]' : ''}>{row[4]}</td>
+                        <td className={row[5] !== '–' && row[5] !== 'Disabled' ? '!text-[#e5b84a]' : ''}>{row[5]}</td>
+                        <td className="!text-figma-error-soft">{row[6]}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </ScrollReveal>
           </div>
         </section>
@@ -430,28 +413,28 @@ export default function Pricing() {
             </ScrollReveal>
             <StaggerChildren className="space-y-4" stagger={0.1}>
               <StaggerItem>
-              <div className="bg-[#121821] border border-[#ffffff0f] rounded-xl p-6">
-                <h3 className="text-[15px] font-semibold text-white mb-2">Auto Mode is free on all paid plans</h3>
-                <p className="text-[14px] text-[#9aaeba]">Fast, cost-effective models route automatically. No credits burned. Only frontier models like Claude 3.5 Sonnet or GPT-4o draw from your monthly pool at published API rates.</p>
-              </div>
+                <div className="bg-[#121821] border border-[#ffffff0f] rounded-xl p-6">
+                  <h3 className="text-[15px] font-semibold text-white mb-2">Auto Mode is free on all paid plans</h3>
+                  <p className="text-[14px] text-[#9aaeba]">Fast, cost-effective models route automatically. No credits burned. Only frontier models like Claude 3.5 Sonnet or GPT-4o draw from your monthly pool at published API rates.</p>
+                </div>
               </StaggerItem>
               <StaggerItem>
-              <div className="bg-[#121821] border border-[#ffffff0f] rounded-xl p-6">
-                <h3 className="text-[15px] font-semibold text-white mb-2">What happens when credits run out</h3>
-                <p className="text-[14px] text-[#9aaeba]">Paid accounts automatically drop back to Unlimited Auto Mode or local BYOM. You can enable Pay-As-You-Go overages at exact model API cost with zero markup, or upgrade to a higher tier.</p>
-              </div>
+                <div className="bg-[#121821] border border-[#ffffff0f] rounded-xl p-6">
+                  <h3 className="text-[15px] font-semibold text-white mb-2">What happens when credits run out</h3>
+                  <p className="text-[14px] text-[#9aaeba]">Paid accounts automatically drop back to Unlimited Auto Mode or local BYOM. You can enable Pay-As-You-Go overages at exact model API cost with zero markup, or upgrade to a higher tier.</p>
+                </div>
               </StaggerItem>
               <StaggerItem>
-              <div className="bg-[#121821] border border-[#ffffff0f] rounded-xl p-6">
-                <h3 className="text-[15px] font-semibold text-white mb-2">Team credits are pooled</h3>
-                <p className="text-[14px] text-[#9aaeba]">On Team plans, seat credits combine into a single organization balance. If one engineer burns through their allocation, others can still use the shared pool.</p>
-              </div>
+                <div className="bg-[#121821] border border-[#ffffff0f] rounded-xl p-6">
+                  <h3 className="text-[15px] font-semibold text-white mb-2">Team credits are pooled</h3>
+                  <p className="text-[14px] text-[#9aaeba]">On Team plans, seat credits combine into a single organization balance. If one engineer burns through their allocation, others can still use the shared pool.</p>
+                </div>
               </StaggerItem>
               <StaggerItem>
-              <div className="bg-[#121821] border border-[#ffffff0f] rounded-xl p-6">
-                <h3 className="text-[15px] font-semibold text-white mb-2">Credits reset monthly</h3>
-                <p className="text-[14px] text-[#9aaeba]">Unused credits do not roll over. Your pool resets at the beginning of each billing cycle. Cloud compute hours follow the same monthly reset pattern.</p>
-              </div>
+                <div className="bg-[#121821] border border-[#ffffff0f] rounded-xl p-6">
+                  <h3 className="text-[15px] font-semibold text-white mb-2">Credits reset monthly</h3>
+                  <p className="text-[14px] text-[#9aaeba]">Unused credits do not roll over. Your pool resets at the beginning of each billing cycle. Cloud compute hours follow the same monthly reset pattern.</p>
+                </div>
               </StaggerItem>
             </StaggerChildren>
           </div>
@@ -467,15 +450,15 @@ export default function Pricing() {
           <StaggerChildren className="divide-y divide-[#ffffff0f] border-y border-[#ffffff0f]" stagger={0.06}>
             {FAQ.map(([q, a], i) => (
               <StaggerItem key={q}>
-              <details className="group py-5" open={i === 0}>
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-6 text-[15px] font-medium text-white">
-                  <span>{q}</span>
-                  <span className="mkt-mono text-[#12dce5] transition-transform duration-200 group-open:rotate-45">
-                    +
-                  </span>
-                </summary>
-                <p className="mt-3 max-w-[620px] text-[14px] leading-relaxed text-[#a9b7c4]">{a}</p>
-              </details>
+                <details className="group py-5" open={i === 0}>
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-6 text-[15px] font-medium text-white">
+                    <span>{q}</span>
+                    <span className="mkt-mono text-[#12dce5] transition-transform duration-200 group-open:rotate-45">
+                      +
+                    </span>
+                  </summary>
+                  <p className="mt-3 max-w-[620px] text-[14px] leading-relaxed text-[#a9b7c4]">{a}</p>
+                </details>
               </StaggerItem>
             ))}
           </StaggerChildren>

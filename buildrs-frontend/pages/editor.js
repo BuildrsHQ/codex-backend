@@ -1218,6 +1218,23 @@ export default function Editor() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspaceId, selectedRepo]);
 
+  // Client-side Next.js navigation (<Link> / router.push) into /editor skips the
+  // document HTTP response, so COOP/COEP headers from next.config.js aren't applied
+  // until a full document load happens. Perform a one-time reload when needed.
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.isSecureContext) return;
+    const guardKey = 'buildrs.editor.coiReload';
+    if (window.crossOriginIsolated) {
+      try { sessionStorage.removeItem(guardKey); } catch (_) { /* ignore */ }
+      return;
+    }
+    try {
+      if (sessionStorage.getItem(guardKey) === window.location.pathname) return;
+      sessionStorage.setItem(guardKey, window.location.pathname);
+    } catch (_) { /* ignore */ }
+    window.location.replace(window.location.href);
+  }, []);
+
   // A direct /editor?projectId=... link selects that project once the list
   // resolves. Without this, deep links silently opened the previous session or
   // an empty workspace.
@@ -3092,6 +3109,33 @@ export default function Editor() {
   }, []);
 
   function handleEditorWillMount(monaco) {
+    const tsLang = monaco.languages?.typescript;
+    if (tsLang) {
+      const sharedCompilerOptions = {
+        target: tsLang.ScriptTarget.ESNext,
+        module: tsLang.ModuleKind.ESNext,
+        moduleResolution: tsLang.ModuleResolutionKind.NodeJs,
+        jsx: tsLang.JsxEmit.ReactJSX,
+        allowJs: true,
+        allowNonTsExtensions: true,
+        esModuleInterop: true,
+        allowSyntheticDefaultImports: true,
+        resolveJsonModule: true,
+        isolatedModules: true,
+        noEmit: true,
+      };
+      tsLang.typescriptDefaults?.setCompilerOptions(sharedCompilerOptions);
+      tsLang.javascriptDefaults?.setCompilerOptions(sharedCompilerOptions);
+      const diagnosticsOptions = {
+        noSemanticValidation: false,
+        noSyntaxValidation: false,
+        // Ignore missing node_modules / @types/react noise in standalone browser models.
+        diagnosticCodesToIgnore: [2307, 2792, 7016, 7026],
+      };
+      tsLang.typescriptDefaults?.setDiagnosticsOptions(diagnosticsOptions);
+      tsLang.javascriptDefaults?.setDiagnosticsOptions(diagnosticsOptions);
+    }
+
     monaco.editor.defineTheme('buildrs-figma', {
       base: 'vs-dark',
       inherit: true,
@@ -5559,6 +5603,7 @@ export default function Editor() {
                           )}
                           <MonacoEditor
                             height="100%"
+                            path={selectedFile ? `file:///${selectedFile._id || selectedFile.id || 'file'}/${String(selectedFile.path || selectedFile.name || 'untitled').replace(/^\/+/, '')}` : undefined}
                             language={monacoLanguage}
                             value={content}
                             onChange={handleEditorChange}
@@ -5868,7 +5913,9 @@ export default function Editor() {
                                     <span className="ed-sidebar-title">Code</span>
                                     <div className="ed-code-wrap">
                                       {selectedFile ? (
-                                        <MonacoEditor height="100%" language={monacoLanguage} value={content} onChange={handleEditorChange} theme="buildrs-figma"
+                                        <MonacoEditor height="100%"
+                                          path={`file:///preview/${selectedFile._id || selectedFile.id || 'file'}/${String(selectedFile.path || selectedFile.name || 'untitled').replace(/^\/+/, '')}`}
+                                          language={monacoLanguage} value={content} onChange={handleEditorChange} theme="buildrs-figma"
                                           beforeMount={handleEditorWillMount}
                                           options={monacoPreviewOptions} />
                                       ) : (

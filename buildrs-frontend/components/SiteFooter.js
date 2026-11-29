@@ -51,8 +51,8 @@ export default function SiteFooter() {
               <BrandLogo />
             </div>
             <p className="mt-4 max-w-[240px] text-[13px] leading-relaxed text-[#748194]">
-              Your dev stack in one workspace — AI pair programming, live co-editing,
-              tasks, and meetings. By CODEX INC.
+              The connected workspace that effortlessly help
+              you to build faster and organised.
             </p>
           </div>
 

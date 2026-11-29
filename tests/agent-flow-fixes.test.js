@@ -5,7 +5,7 @@
  *  - concurrent /tweak calls refund and return 409 when the claim loses
  *  - personal workspace fileWorkspaceId flows to the worker
  *  - worker does not overwrite an externally cancelled/failed execution
- *  - frontend apiFetch never serves stale cached agent session/status responses
+ *  - frontend apiFetch never serves stale agent sessions and preserves error request ids
  */
 const express = require('express');
 const request = require('supertest');
@@ -377,5 +377,23 @@ describe('frontend apiFetch live agent endpoints bypass GET cache', () => {
     expect(second.sessions[0].status).toBe('awaiting_review');
     expect(third.sessions[0].status).toBe('awaiting_review');
     expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    fetchMock.mockImplementationOnce(async () => ({
+      ok: false,
+      status: 500,
+      headers: { get: (name) => (name.toLowerCase() === 'x-request-id' ? 'approve-req-123' : null) },
+      json: async () => ({
+        success: false,
+        message: 'Something went wrong. Please try again.',
+        code: 'INTERNAL_ERROR',
+      }),
+    }));
+
+    await expect(agentApi.approve(EXEC_A)).rejects.toMatchObject({
+      message: 'Something went wrong. Please try again.',
+      status: 500,
+      code: 'INTERNAL_ERROR',
+      requestId: 'approve-req-123',
+    });
   });
 });
