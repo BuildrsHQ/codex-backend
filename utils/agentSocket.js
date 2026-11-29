@@ -369,6 +369,9 @@ class AgentSocketHandler {
       || execution.status === 'failed'
       || (execution.logs || []).some((entry) => /error|fail/i.test(String(entry?.message || '')));
     try {
+      if (!this.executions.has(String(execution._id))) return;
+      const freshStatus = await AgentExecution.findById(execution._id).select('status').lean();
+      if (['cancelled', 'rejected'].includes(freshStatus?.status)) return;
       execution.status = 'running';
       if (!options.keepLogs) {
         execution.logs = [{ timestamp: new Date(), message: 'Agent execution started' }];
@@ -543,6 +546,9 @@ class AgentSocketHandler {
         setMetaValue(execution, 'planOnly', true);
         setMetaValue(execution, 'attemptsUsed', result.attemptsUsed);
         execution.logs.push({ timestamp: new Date(), message });
+        if (!this.executions.has(String(execution._id))) return;
+        const freshPlan = await AgentExecution.findById(execution._id).select('status').lean();
+        if (['cancelled', 'rejected'].includes(freshPlan?.status)) { await refundCredit(); return; }
         await execution.save();
         await refundCredit();
         await this.syncTaskExecution(taskId, socket.userId, 'failed', { error: message, message });
@@ -635,6 +641,9 @@ class AgentSocketHandler {
       execution.plan = extractPlanText(result.content);
       setMetaValue(execution, 'planOnly', false);
       setMetaValue(execution, 'attemptsUsed', result.attemptsUsed);
+      if (!this.executions.has(String(execution._id))) return;
+      const freshMid = await AgentExecution.findById(execution._id).select('status').lean();
+      if (['cancelled', 'rejected'].includes(freshMid?.status)) return;
       await execution.save();
       await this.syncTaskExecution(taskId, socket.userId, 'awaiting_approval', {
         message: `Agent staged ${changes.length} file change(s); awaiting approval`,
@@ -699,19 +708,36 @@ class AgentSocketHandler {
     if (!execution || String(execution.userId) !== String(socket.userId)) {
       return socket.emit('agent:error', { message: 'Execution not found' });
     }
+    if (['approved', 'completed', 'rejected', 'cancelled'].includes(execution.status)) {
+      return socket.emit('agent:error', { message: 'Session is already finished' });
+    }
 
-    execution.status = 'failed';
-    execution.logs.push({ timestamp: new Date(), message: 'Execution cancelled by user' });
-    await execution.save();
+    const cancelNow = new Date();
+    await AgentExecution.updateOne(
+      { _id: execution._id, status: { $nin: ['approved', 'completed', 'rejected', 'cancelled'] } },
+      {
+        $set: { status: 'cancelled', completedAt: cancelNow, rejectionReason: 'Stopped by user' },
+        $push: { logs: { timestamp: cancelNow, message: 'Execution cancelled by user' } },
+      }
+    );
+
+    const creditsCharged = Number(metaValue(execution, 'creditsCharged') || 0);
+    const creditRefunded = Boolean(metaValue(execution, 'creditRefunded'));
+    if (!creditRefunded && creditsCharged > 0) {
+      const refund = await CreditPoolService.refundCredits(socket.userId, creditsCharged).catch(() => null);
+      if (refund?.success) {
+        await AgentExecution.updateOne({ _id: execution._id }, { $set: { 'metadata.creditRefunded': true } }).catch(() => {});
+      }
+    }
 
     this.executions.delete(executionId);
 
-    socket.emit('agent:cancelled', { executionId, status: 'failed' });
+    socket.emit('agent:cancelled', { executionId, status: 'cancelled' });
 
     realtimeBus.emitAgentProgress(socket.userId, {
       type: 'cancel',
       executionId,
-      status: 'failed',
+      status: 'cancelled',
     });
   }
 

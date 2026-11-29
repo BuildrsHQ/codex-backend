@@ -703,6 +703,9 @@ router.post('/:id/record/stop', authenticateToken, async (req, res) => {
         if (String(meeting.host) !== req.userId) {
             return res.status(403).json({ success: false, message: 'Only host can stop recording' });
         }
+        if (!meeting.recording || !meeting.recording.startedAt) {
+            return res.status(409).json({ success: false, message: 'No active recording' });
+        }
         
         meeting.recording.endedAt = new Date();
         meeting.recording.url = url;

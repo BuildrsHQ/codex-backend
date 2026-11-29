@@ -232,7 +232,7 @@ export default function ProjectDetails({ projectId, onBack, onCreateTask }) {
   const router = useRouter();
   const cachedProjectDetail = projectId ? peekApiCache(`/api/projects/${projectId}`) : null;
   const cachedDeployments = peekApiCache('/api/deployments')?.deployments;
-  const cachedSpecs = projectId ? peekApiCache(`/api/specs/project/${projectId}`)?.specs : null;
+  const cachedSpecs = projectId ? peekApiCache(`/api/v1/specs/project/${projectId}`)?.specs : null;
   const hasCachedInitial = Boolean(cachedProjectDetail?.project);
 
   const [project, setProject] = useState(() => cachedProjectDetail?.project || null);
@@ -272,7 +272,7 @@ export default function ProjectDetails({ projectId, onBack, onCreateTask }) {
         projectApi.get(projectId, { forceRefresh: true }),
         apiFetch('/api/deployments', { forceRefresh: true }),
         agentApi.sessions({ lite: true, forceRefresh: true }),
-        apiFetch(`/api/specs/project/${projectId}`, { forceRefresh: true }),
+        apiFetch(`/api/v1/specs/project/${projectId}`, { forceRefresh: true }),
         projectApi.listProjectFiles(projectId, { forceRefresh: true }),
       ]);
 

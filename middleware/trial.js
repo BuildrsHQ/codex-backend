@@ -168,7 +168,7 @@ const checkTrialStatus = async (req, res, next) => {
                     subscription.metadata = { ...subscription.metadata, trialEndReminderSent: true };
                     await subscription.save();
                 } catch (emailError) {
-                    console.error('Trial reminder email error:', error);
+                    console.error('Trial reminder email error:', emailError);
                 }
             }
 

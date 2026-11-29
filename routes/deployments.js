@@ -312,7 +312,7 @@ router.get('/', authenticateToken, async (req, res) => {
 
         // List view never needs the log payloads — they can be hundreds of KB.
         const deployments = await Deployment.find({ userId: req.userId })
-            .select('-buildLogs -runtimeLogs')
+            .select('-buildLogs -runtimeLogs -env')
             .sort({ createdAt: -1 })
             .populate('projectId', 'name')
             .lean();
@@ -1269,6 +1269,12 @@ router.patch('/:id/env', authenticateToken, async (req, res) => {
         }
 
         const envEntries = normalizeEnv(req.body.env, { existing: deployment.env || [] });
+        try {
+            deployConfig.assertEnvEntries(envEntries);
+        } catch (cfgErr) {
+            if (!(cfgErr instanceof deployConfig.ConfigError) && !cfgErr.status) throw cfgErr;
+            return res.status(cfgErr.status || 400).json({ error: cfgErr.message });
+        }
         deployment.env = envEntries;
         // A changed environment gets a fresh self-heal budget.
         resetSelfHealState(deployment);

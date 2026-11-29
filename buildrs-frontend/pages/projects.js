@@ -165,7 +165,7 @@ export default function Projects() {
         const specEntries = await Promise.allSettled(
           rawProjects.map(async (project) => {
             const pid = normalizeId(project.id || project._id);
-            const specRes = await apiFetch(`/api/specs/project/${pid}`, { noCache: true });
+            const specRes = await apiFetch(`/api/v1/specs/project/${pid}`, { noCache: true });
             return [pid, Array.isArray(specRes?.specs) ? specRes.specs : []];
           })
         );

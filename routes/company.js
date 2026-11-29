@@ -1087,6 +1087,13 @@ router.put('/:companyId/settings', authenticateToken, permissionMatrix.requirePe
 // Get company limits and usage
 router.get('/:companyId/limits', authenticateToken, async (req, res) => {
     try {
+        const company = await Company.findById(req.params.companyId).select('owner members').lean();
+        if (!company) {
+            return res.status(404).json({ success: false, message: 'Company not found' });
+        }
+        const uid = String(req.userId);
+        const isMember = String(company.owner) === uid || (company.members || []).some(m => String(m.user || m.userId) === uid);
+        if (!isMember) return res.status(403).json({ success: false, message: 'Access denied' });
         const limits = await getCompanyLimits(req.params.companyId);
         
         if (!limits) {

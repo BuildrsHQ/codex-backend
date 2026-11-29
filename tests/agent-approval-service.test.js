@@ -13,7 +13,7 @@ jest.mock('../utils/gitService', () => ({
   ensureBaseCommit: jest.fn(),
   createAgentWorktree: jest.fn(),
 }));
-jest.mock('../models/AgentExecution', () => ({ findOneAndUpdate: jest.fn() }));
+jest.mock('../models/AgentExecution', () => ({ findOneAndUpdate: jest.fn(), updateOne: jest.fn().mockResolvedValue({ modifiedCount: 1 }) }));
 jest.mock('../models/LocalTask', () => ({ findOneAndUpdate: jest.fn() }));
 jest.mock('../utils/containerWorker', () => ({ teardownWorker: jest.fn() }));
 jest.mock('../utils/sddVerificationService', () => ({ verifySpec: jest.fn() }));
@@ -46,6 +46,7 @@ function execution(overrides = {}) {
 beforeEach(() => {
   jest.clearAllMocks();
   AgentExecution.findOneAndUpdate.mockResolvedValue({ _id: EXECUTION_ID, status: 'approving' });
+  AgentExecution.updateOne.mockResolvedValue({ modifiedCount: 1 });
   gitService.branches.mockResolvedValue({ success: true, branches: ['main', 'feature/task'] });
   gitService.checkout.mockResolvedValue({ success: true });
   gitService.getGit.mockResolvedValue({ status: async () => ({ current: 'main' }) });

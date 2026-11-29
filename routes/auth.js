@@ -398,7 +398,7 @@ router.post('/signin', signinLimiter, async (req, res) => {
             }
         }
 
-        return completeSignin(req, res, user, 'password');
+        return await completeSignin(req, res, user, 'password');
 
     } catch (error) {
         console.error('Signin error:', error);
@@ -411,7 +411,7 @@ router.post('/signin/verify-2fa', twoFactorLimiter, async (req, res) => {
     try {
         const twoFactor = require('../utils/twoFactor');
         const user = await twoFactor.verifyChallenge(req.body?.challengeToken, req.body?.code, 'user');
-        return completeSignin(req, res, user, '2fa');
+        return await completeSignin(req, res, user, '2fa');
     } catch (error) {
         if (error.statusCode) {
             return res.status(error.statusCode).json({ success: false, message: error.message, code: error.code });

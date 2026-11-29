@@ -173,6 +173,11 @@ router.post('/generate', authenticateToken, async (req, res) => {
 
     let conventions = '';
     if (companyId) {
+      const Company = require('../models/Company');
+      const company = await Company.findById(companyId).select('owner members').lean();
+      const uid = String(req.userId);
+      const isMember = company && (String(company.owner) === uid || (company.members || []).some(m => String(m.user || m.userId) === uid));
+      if (!isMember) return res.status(403).json({ success: false, message: 'Access denied' });
       try {
         conventions = await teamMemoryService.getConventionsPrompt(companyId) || '';
       } catch (convError) {

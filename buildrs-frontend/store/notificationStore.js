@@ -154,11 +154,11 @@ function handleIncoming(notification) {
 
   // Only skip the toast if we've already shown this notification in this session.
   // Always prepend to the store so the bell/dropdown stay in sync with the server.
+  const alreadySeen = seenIds().has(notification._id);
   rememberSeen(notification._id);
   store.prepend(notification);
 
   const prefs = store.preferences || {};
-  const alreadySeen = seenIds().has(notification._id);
   playNotificationSound({
     muted: store.muted || prefs.sound === false,
     hiddenOnly: prefs.soundWhenHiddenOnly !== false,

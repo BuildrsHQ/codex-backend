@@ -190,7 +190,7 @@ export function useDashboard(userId) {
   }, [currentUserId]);
 
   const loadDashboardData = useCallback((options = {}) => {
-    const force = Boolean(options.forceRefresh);
+    const force = Boolean(options.forceRefresh || options.force);
     if (!force && dashboardDataRequest.current && dashboardDataRequest.current.userId === currentUserId) {
       return dashboardDataRequest.current.promise;
     }
@@ -207,9 +207,9 @@ export function useDashboard(userId) {
     return dashboardDataRequest.current.promise;
   }, [currentUserId]);
 
-  const loadStats = useCallback(async () => {
+  const loadStats = useCallback(async (options = {}) => {
     try {
-      const result = await loadDashboardData();
+      const result = await loadDashboardData(options);
       if (result.success && result.data?.stats) {
         if (!isCurrentUser()) return;
         setStats(result.data.stats);
@@ -242,9 +242,9 @@ export function useDashboard(userId) {
     }
   }, [isCurrentUser, saveCache]);
 
-  const loadIntegrationsHub = useCallback(async () => {
+  const loadIntegrationsHub = useCallback(async (options = {}) => {
     try {
-      const result = await loadDashboardData();
+      const result = await loadDashboardData(options);
       if (!isCurrentUser()) return;
       if (result.success && result.data) {
         const connected = result.data.connectedIntegrations || [];

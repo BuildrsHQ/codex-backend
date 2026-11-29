@@ -255,6 +255,10 @@ router.get('/', authenticateToken, async (req, res) => {
         if (!companyId) {
             return res.status(400).json({ success: false, message: 'companyId is required' });
         }
+        const company = await Company.findById(companyId).select('owner members').lean();
+        const uid = String(req.userId);
+        const isMember = company && (String(company.owner) === uid || (company.members || []).some(m => String(m.user || m.userId) === uid));
+        if (!isMember) return res.status(403).json({ success: false, message: 'Access denied' });
 
         const query = { company: companyId };
         if (before) {

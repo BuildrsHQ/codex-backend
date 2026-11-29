@@ -116,9 +116,16 @@ function enforceConcurrentJobs(maxJobs) {
         }
         if (limit !== null) {
             const isTeam = req.trial?.isTeamContext;
+            const activeStatuses = ['queued', 'running', 'awaiting_review', 'awaiting_approval', 'approving', 'rejecting'];
             const countFilter = isTeam
-                ? { companyId: req.trial?.companyId, status: { $in: ['running', 'awaiting_approval'] } }
-                : { userId: req.userId, status: { $in: ['running', 'awaiting_approval'] } };
+                ? {
+                    $or: [
+                      { companyId: req.trial?.companyId },
+                      { 'metadata.workspaceId': req.trial?.companyId },
+                    ],
+                    status: { $in: activeStatuses },
+                  }
+                : { userId: req.userId, status: { $in: activeStatuses } };
             const activeCount = await AgentExecution.countDocuments(countFilter);
             if (activeCount >= limit) {
                 return res.status(403).json({
@@ -204,9 +211,10 @@ function enforceDeploymentLimit() {
         const Model = getDeployment();
         if (!Model) return next();
         const isTeam = req.trial?.isTeamContext;
+        const activeStatuses = ['pending', 'building', 'deploying', 'success'];
         const countFilter = isTeam
-            ? { companyId: req.trial?.companyId, status: 'active' }
-            : { userId: req.userId, status: 'active' };
+            ? { companyId: req.trial?.companyId, status: { $in: activeStatuses } }
+            : { userId: req.userId, status: { $in: activeStatuses } };
         const activeDeployments = await Model.countDocuments(countFilter);
         if (!limitAllows(maxDeployments, activeDeployments)) {
             return res.status(403).json({

@@ -173,7 +173,7 @@ export default function BillingPanel({ router, toast }) {
   const setSubscription = useAuthStore((s) => s.setSubscription);
 
   const cachedSub = peekApiCache('/api/v1/billing/subscription/current');
-  const cachedInv = peekApiCache('/api/v1/billing/invoices')?.invoices;
+  const cachedInv = peekApiCache('/api/v1/billing/subscription/invoices')?.invoices;
   const [state, setState] = useState(() => cachedSub?.state || null);
   const [invoices, setInvoices] = useState(() => (Array.isArray(cachedInv) ? cachedInv : []));
   const [loading, setLoading] = useState(() => !cachedSub);

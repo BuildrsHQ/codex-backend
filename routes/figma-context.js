@@ -371,6 +371,13 @@ router.post('/read', authenticateToken, async (req, res) => {
 router.post('/cross-tool', authenticateToken, async (req, res) => {
     try {
         const { companyId, figmaFileKey, ticketId, techStack } = req.body;
+        if (companyId) {
+            const Company = require('../models/Company');
+            const company = await Company.findById(companyId).select('owner members').lean();
+            const uid = String(req.userId);
+            const isMember = company && (String(company.owner) === uid || (company.members || []).some(m => String(m.user || m.userId) === uid));
+            if (!isMember) return res.status(403).json({ success: false, message: 'Access denied' });
+        }
         
         const context = await aiContextEngine.buildCrossToolContext(req.userId, companyId, {
             includeFigma: !!figmaFileKey,

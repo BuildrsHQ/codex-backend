@@ -102,9 +102,8 @@ export default function AuthGuard({ children }) {
     return () => {
       socket.off('profile-updated', handleProfileUpdate);
       socket.off('workspace:change', handleWorkspaceChange);
-      socket.disconnect();
       socketRef.current = null;
-      disconnectRealtime({ immediate: true });
+      disconnectRealtime();
     };
   }, [demoTour, token]);
 

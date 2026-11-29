@@ -75,8 +75,8 @@ const DELEGATE_STAGE_FAILURES = {
   },
 };
 
-function refundAgentCredit(userId) {
-  return CreditPoolService.refundCredits(userId, AGENT_JOB_CREDIT_COST).catch((err) => {
+function refundAgentCredit(userId, amount = AGENT_JOB_CREDIT_COST) {
+  return CreditPoolService.refundCredits(userId, amount).catch((err) => {
     console.error('Agent credit refund error:', err.message);
   });
 }
@@ -1110,7 +1110,7 @@ router.post('/tweak', authenticateToken, async (req, res) => {
     if (claimed && claimed.modifiedCount === 0) {
       if (creditCharged) {
         creditCharged = false;
-        await refundAgentCredit(req.userId);
+        await refundAgentCredit(req.userId, creditCost);
       }
       return res.status(409).json({ success: false, message: 'Session is already running or can no longer be resumed' });
     }
@@ -1165,7 +1165,7 @@ router.post('/tweak', authenticateToken, async (req, res) => {
           const message = error.message || 'Agent follow-up failed';
           if (creditCharged) {
             creditCharged = false;
-            await refundAgentCredit(req.userId);
+            await refundAgentCredit(req.userId, creditCost);
           }
           await AgentExecution.updateOne(
             { _id: execution._id, status: { $in: ['queued', 'idle', 'running'] } },
@@ -1195,7 +1195,7 @@ router.post('/tweak', authenticateToken, async (req, res) => {
   } catch (error) {
     if (creditCharged) {
       creditCharged = false;
-      await refundAgentCredit(req.userId);
+      await refundAgentCredit(req.userId, creditCost);
     }
     return sendInternalError(req, res, error);
   }
@@ -1280,6 +1280,21 @@ router.post('/cancel', authenticateToken, async (req, res) => {
         }
       } catch (cleanupError) {
         console.error('[agent-cancel] worktree cleanup failed:', cleanupError.message);
+      }
+    }
+
+    // Refund the charged credit once. Delegate charges upfront; worker failure
+    // paths skip refunds for cancelled runs because this route owns them.
+    const creditsCharged = Number(metaValue(execution, 'creditsCharged') || 0);
+    const creditRefunded = Boolean(metaValue(execution, 'creditRefunded'));
+    if (!creditRefunded && creditsCharged > 0) {
+      const refund = await CreditPoolService.refundCredits(req.userId, creditsCharged).catch((err) => {
+        console.error('[agent-cancel] credit refund error:', err.message);
+        return null;
+      });
+      if (refund?.success) {
+        await AgentExecution.updateOne({ _id: execution._id }, { $set: { 'metadata.creditRefunded': true } });
+        execution.metadata = { ...(execution.metadata?.toObject?.() || execution.metadata || {}), creditRefunded: true };
       }
     }
 

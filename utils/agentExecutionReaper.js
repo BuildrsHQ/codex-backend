@@ -1,6 +1,7 @@
 const AgentExecution = require('../models/AgentExecution');
 const LocalTask = require('../models/LocalTask');
 const { terminateWorker } = require('./agentWorkerRegistry');
+const CreditPoolService = require('./creditPoolService');
 
 // Delegate runs get a hard 30-minute worker timeout (routes/agent-v1.js), and the
 // socket path bounds each model call, so anything shorter would reap live runs.
@@ -48,7 +49,7 @@ async function reapStaleAgentExecutions(options = {}) {
     const filter = staleExecutionFilter(now, staleAfterMs, hasExplicitStaleAfterMs);
 
     const stale = await AgentExecution.find(filter)
-        .select('_id taskId')
+        .select('_id taskId userId metadata')
         .limit(batchSize)
         .lean();
 
@@ -72,6 +73,17 @@ async function reapStaleAgentExecutions(options = {}) {
         if (!result?.modifiedCount) continue;
 
         reaped += 1;
+        const creditsCharged = Number(execution?.metadata?.creditsCharged || 0);
+        const creditRefunded = Boolean(execution?.metadata?.creditRefunded);
+        if (!creditRefunded && creditsCharged > 0 && execution?.userId) {
+          const refund = await CreditPoolService.refundCredits(execution.userId, creditsCharged).catch((err) => {
+            console.error('[agent-reaper] credit refund error:', err.message);
+            return null;
+          });
+          if (refund?.success) {
+            await AgentExecution.updateOne({ _id: execution._id }, { $set: { 'metadata.creditRefunded': true } }).catch(() => {});
+          }
+        }
         // Marking the row failed is not enough: a worker owned by this process
         // may still be making model calls. Stop it before leaving the row as
         // failed. Remote instances' callbacks already check the stored status.

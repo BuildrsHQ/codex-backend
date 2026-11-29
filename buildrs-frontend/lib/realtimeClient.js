@@ -67,7 +67,7 @@ function handleServerCacheAndDomain(eventName, payload) {
     }
     if (type.startsWith('workspace:') || type.startsWith('team:') || type.startsWith('company:')) {
       invalidateApiCache('/api/company');
-      invalidateApiCache('/api/audit');
+      invalidateApiCache('/api/audit-logs');
       invalidateApiCache('/api/ai-context');
       invalidateApiCache('/api/dashboard');
       dispatchDomainSync('workspace', payload);
