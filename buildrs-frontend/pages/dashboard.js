@@ -468,10 +468,11 @@ export default function Dashboard() {
                         </p>
                         <button
                           type="button"
-                          className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#1d263b] px-3.5 py-1.5 text-[12px] font-medium text-[#12dce5] transition hover:border-[#12dce5]/40 hover:bg-[#1a3345]"
-                          onClick={() => router.push('/debug-room')}
+                          disabled
+                          aria-disabled="true"
+                          className="mt-3 inline-flex cursor-not-allowed items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#101d2c] px-3.5 py-1.5 text-[12px] font-medium text-[#909cad] opacity-70"
                         >
-                          <Plus className="h-3.5 w-3.5" /> Start New Session
+                          Coming soon
                         </button>
                       </div>
                     </section>
@@ -932,13 +933,14 @@ export default function Dashboard() {
                         <div className="flex flex-1 min-h-[120px] flex-col items-center justify-center rounded-lg border border-white/[0.06] bg-[#0a0d15]/80 px-4 py-4 text-center">
                           <EmptySchematic variant="debug" className="mb-2 h-10 w-10" />
                           <p className="text-[13px] font-semibold text-white">No active debug rooms</p>
-                          <p className="mt-1 text-[12px] text-[#9aaeba]">Start a live session to co-debug with your team in real time.</p>
+                          <p className="mt-1 text-[12px] text-[#9aaeba]">Live collaborative debug rooms are coming soon.</p>
                           <button
                             type="button"
-                            className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#1d263b] px-3.5 py-1.5 text-[12px] font-semibold text-[#12dce5] transition hover:border-[#12dce5]/40 hover:bg-[#1a3345]"
-                            onClick={() => router.push('/debug-room')}
+                            disabled
+                            aria-disabled="true"
+                            className="mt-3 inline-flex cursor-not-allowed items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#101d2c] px-3.5 py-1.5 text-[12px] font-semibold text-[#909cad] opacity-70"
                           >
-                            Start session
+                            Coming soon
                           </button>
                         </div>
                       ) : (
@@ -964,10 +966,11 @@ export default function Dashboard() {
                               </div>
                               <button
                                 type="button"
-                                className="inline-flex items-center gap-1 shrink-0 text-[12px] font-medium text-[#12dce5] hover:text-[#68f7ff] transition"
-                                onClick={() => router.push('/debug-room')}
+                                disabled
+                                aria-disabled="true"
+                                className="inline-flex cursor-not-allowed items-center gap-1 shrink-0 text-[12px] font-medium text-[#909cad] opacity-70"
                               >
-                                Join room <ArrowRight className="h-3.5 w-3.5" />
+                                Coming soon
                               </button>
                             </div>
                           ))}

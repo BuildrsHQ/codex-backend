@@ -4,6 +4,7 @@ import Sidebar from '../components/Sidebar';
 import AuthGuard from '../components/AuthGuard';
 import useAuthStore from '../store/authStore';
 import { apiFetch, companyApi, normalizeCompanies } from '../lib/api';
+import { getAvatarUrl } from '../lib/utils';
 import { ShieldCheck, History, User, Filter } from 'lucide-react';
 
 const CATEGORY_LABELS = {

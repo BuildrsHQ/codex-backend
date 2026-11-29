@@ -113,11 +113,12 @@ const PLANS = [
     yearlyPrice: 32,
     monthlyNote: '/seat/mo',
     yearly: 384,
-    blurb: 'For small-to-mid engineering teams.',
-    cta: 'Contact sales',
+    blurb: 'Team spaces & shared pools launching soon.',
+    cta: 'Coming soon',
+    comingSoon: true,
     href: '/contact',
-    // badge: TIER_BADGE.team_standard,
-    // badgeColor: TIER_BADGE_COLORS.team_standard,
+    badge: 'Coming soon',
+    badgeColor: 'bg-[#1d263b] text-[#9aaeba]',
     features: [
       ['Everything in Pro+', true],
       ['$40/seat/month pooled credits', true],
@@ -139,11 +140,12 @@ const PLANS = [
     yearlyPrice: 96,
     monthlyNote: '/seat/mo',
     yearly: 1152,
-    blurb: 'For high-throughput engineering orgs.',
-    cta: 'Contact sales',
+    blurb: 'Org-wide scale launching soon.',
+    cta: 'Coming soon',
+    comingSoon: true,
     href: '/contact',
-    // badge: TIER_BADGE.team_premium,
-    // badgeColor: TIER_BADGE_COLORS.team_premium,
+    badge: 'Coming soon',
+    badgeColor: 'bg-[#1d263b] text-[#9aaeba]',
     features: [
       ['Everything in Team Standard', true],
       ['$200/seat/month pooled credits', true],
@@ -250,15 +252,15 @@ export default function Pricing() {
             </ScrollReveal>
             <ScrollReveal delay={0.1}>
               <h1 className="mkt-h1">
-                Six tiers, one
+                Built for solo builders,
                 <br />
-                <span className="accent">workspace.</span>
+                <span className="accent">priced to scale.</span>
               </h1>
             </ScrollReveal>
             <ScrollReveal delay={0.2}>
               <p className="mkt-sub mt-6 max-w-[520px]">
-                From free solo builds to enterprise-grade AI orchestration. Pick the
-                tier that matches your workflow, scale when you need to.
+                Start free and upgrade when you need cloud agent compute, custom deployments,
+                or higher limits. Team tiers are coming soon.
               </p>
             </ScrollReveal>
 
@@ -308,7 +310,6 @@ export default function Pricing() {
                     {plan.name}
                   </p>
                   <p className="mt-2.5 text-[13.5px] text-[#a9b7c4]">{plan.blurb}</p>
-
                   <div className="mt-7 flex items-end gap-2">
                     <span className="text-[44px] font-semibold leading-none tracking-tight text-white">
                       {getPrice(plan)}

@@ -21,7 +21,7 @@ const { io: ioClient } = require(path.resolve(__dirname, '../buildrs-frontend/no
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-for-automated-testing-32chars';
 
-jest.mock('../models/AgentExecution', () => ({ create: jest.fn(), findById: jest.fn(), findOne: jest.fn(), findOneAndUpdate: jest.fn() }));
+jest.mock('../models/AgentExecution', () => ({ create: jest.fn(), findById: jest.fn(), findOne: jest.fn(), findOneAndUpdate: jest.fn(), updateOne: jest.fn() }));
 jest.mock('../models/LocalTask', () => ({ findOne: jest.fn(), findById: jest.fn(), findOneAndUpdate: jest.fn(), findByIdAndUpdate: jest.fn() }));
 jest.mock('../models/LocalProject', () => ({ findById: jest.fn() }));
 jest.mock('../models/SpecModel', () => ({ findById: jest.fn(), findByIdAndUpdate: jest.fn() }));
@@ -158,6 +158,7 @@ beforeEach(() => {
   }));
   AgentExecution.create.mockResolvedValue(execFixture(USER_A, { metadata: {} }));
   AgentExecution.findOneAndUpdate.mockImplementation(async (query) => AgentExecution.findById(query._id));
+  AgentExecution.updateOne.mockResolvedValue({});
   CreditPoolService.deductCredits.mockResolvedValue({ success: true, remaining: 19 });
   CreditPoolService.refundCredits.mockResolvedValue({ success: true, amountRefunded: 1 });
   CodeFile.find.mockResolvedValue([]);

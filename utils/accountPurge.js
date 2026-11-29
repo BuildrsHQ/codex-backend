@@ -64,6 +64,8 @@ function asObjectIds(values) {
 const USER_FIELD_RULES = [
   // Personal data: owned by the account.
   { model: 'AIPairSession', path: 'userId', action: 'delete' },
+  { model: 'AdminAudit', path: 'actorUserId', action: 'nullify' },
+  { model: 'AdminSession', path: 'userId', action: 'delete' },
   { model: 'AgentExecution', path: 'userId', action: 'delete' },
   { model: 'AgentExecution', path: 'approvedBy', action: 'nullify' },
   { model: 'AgentExecution', path: 'rejectedBy', action: 'nullify' },
@@ -84,6 +86,9 @@ const USER_FIELD_RULES = [
   { model: 'Notification', path: 'userId', action: 'delete' },
   { model: 'Notification', path: 'actor', action: 'nullify' },
   { model: 'OTP', path: 'email', match: 'email', action: 'delete' },
+  { model: 'Payment', path: 'userId', action: 'nullify' },
+  { model: 'Payment', path: 'refunds.initiatedBy', action: 'nullify' },
+  { model: 'PlatformSettings', path: 'updatedBy', action: 'nullify' },
   { model: 'Standup', path: 'user', action: 'delete' },
   { model: 'SubagentExecution', path: 'userId', action: 'delete' },
   { model: 'Subscription', path: 'userId', action: 'delete' },
@@ -91,10 +96,13 @@ const USER_FIELD_RULES = [
   { model: 'SupportTicket', path: 'userId', action: 'delete' },
   { model: 'SupportTicket', path: 'guestEmail', match: 'email', action: 'delete' },
   { model: 'SupportTicket', path: 'assignedTo', action: 'nullify' },
+  { model: 'SupportTicket', path: 'reviewedBy', action: 'nullify' },
   { model: 'TerminalLog', path: 'userId', action: 'delete' },
   { model: 'TicketAnalysis', path: 'userId', action: 'delete' },
+  { model: 'TwoFactorChallenge', path: 'userId', action: 'delete' },
   { model: 'TeamActivity', path: 'user', action: 'delete' },
   { model: 'TeamActivity', path: 'metadata.targetUser', action: 'delete' },
+  { model: 'UserActivityDay', path: 'userId', action: 'delete' },
   { model: 'Waitlist', path: 'email', match: 'email', action: 'delete' },
   { model: 'EmailJob', path: 'payload.email', match: 'email', action: 'delete', untyped: true },
   { model: 'AuthLockout', path: 'key', match: 'email', action: 'delete' },
@@ -162,6 +170,7 @@ const COVERAGE_EXEMPTIONS = {
   'Integration.providerEmail': 'GitHub/provider identity on the integration row; removed with the row (userId rule).',
   'User.email': 'The account itself; removed last by deleteAccountData.',
   'User.onboarding.invites.email': 'Stored on the account; removed with the account.',
+  'Withdrawal.requestedBy': 'Financial payout ledger retained for accounting/audit compliance (required field).',
 };
 
 // --- helpers ----------------------------------------------------------------
