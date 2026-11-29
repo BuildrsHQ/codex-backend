@@ -15,7 +15,7 @@
  * with other members still in them are handed to a remaining member instead.
  *
  * Outside the database, deletion first stops live deployments, removes git
- * storage, revokes the GitHub grant and cancels Stripe subscriptions. If one of
+ * storage and revokes the GitHub grant. If one of
  * those cannot be completed the request fails before any data is removed, so
  * the account can be retried.
  */
@@ -417,18 +417,6 @@ async function revokeGithubGrant(accessToken) {
   }
 }
 
-async function cancelStripeSubscription(subscriptionId) {
-  const key = process.env.STRIPE_SECRET_KEY;
-  if (!key) throw new AccountPurgeError('Billing cannot be cancelled because STRIPE_SECRET_KEY is not configured. Nothing was deleted; try again once billing is configured.');
-  const stripe = require('stripe')(key);
-  try {
-    await stripe.subscriptions.cancel(subscriptionId);
-  } catch (err) {
-    if (err.code === 'resource_missing' || err.statusCode === 404) return;
-    throw new AccountPurgeError(`The Stripe subscription ${subscriptionId} could not be cancelled (${err.message}). Nothing was deleted; try again shortly.`, 502);
-  }
-}
-
 // Everything outside the database. Critical failures throw before any record is
 // removed; warnings are returned for the user to act on.
 async function runExternalTeardown(userIds, { dryRun = false } = {}) {
@@ -493,11 +481,6 @@ async function runExternalTeardown(userIds, { dryRun = false } = {}) {
     const warning = await revokeGithubGrant(integration.accessToken);
     if (warning) warnings.push(warning);
   }
-
-  const stripeSubs = await Subscription.find({
-    userId: { $in: userIds }, paymentProvider: 'stripe', paymentId: /^sub_/,
-  }).select('paymentId').lean();
-  for (const sub of stripeSubs) await cancelStripeSubscription(sub.paymentId);
 
   const otherProviders = await Subscription.find({
     userId: { $in: userIds }, paymentProvider: { $in: ['paystack', 'flutterwave'] },

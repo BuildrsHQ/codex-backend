@@ -934,7 +934,7 @@ router.post('/logout-all', authenticateToken, async (req, res) => {
  */
 // Delete account: removes the user and every record linked to them, by id or
 // email (utils/accountPurge.js). Deployments are stopped, git storage removed,
-// the GitHub grant revoked and Stripe subscriptions cancelled first; if one of
+// the GitHub grant revoked and billing subscriptions cancelled first; if one of
 // those fails nothing is deleted and the request can be retried.
 router.delete('/delete-account', authenticateToken, async (req, res) => {
     try {

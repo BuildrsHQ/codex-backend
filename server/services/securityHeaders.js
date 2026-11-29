@@ -15,7 +15,7 @@ function phase3SecurityHeaders(req, res, next) {
 
 /**
  * Phase 3 — express.json `verify` hook that preserves the exact raw bytes
- * for payment webhook signature verification (Stripe/Paystack/Flutterwave).
+ * for payment webhook signature verification (Paystack/Flutterwave).
  * express.json() consumes the request stream, so a later express.raw()
  * mount would see an empty body — this hook is the only reliable capture.
  *

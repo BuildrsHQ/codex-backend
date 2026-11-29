@@ -8,59 +8,102 @@ const User = require('../models/User');
 const BillingScheduler = require('../utils/paystackScheduler');
 const { notifyPaymentEvent } = require('../utils/notificationTriggers');
 const { requireVerifiedWebhook } = require('../utils/webhookSecurity');
-const { planAmount } = require('../utils/billingPricing');
+const {
+    PAID_TIERS,
+    DEFAULT_TIER,
+    isSupportedInterval,
+    isSupportedMode,
+    normalizeBillingInterval,
+    normalizeCheckoutMode,
+    resolveCheckoutPricing,
+    trialVerificationChargeMinor,
+    SUPPORTED_PROVIDER_CURRENCIES,
+} = require('../utils/billingPricing');
+const {
+    checkTrialEligibility,
+    activateCheckoutSubscription,
+} = require('../utils/subscriptionActivation');
+
+function verifyPaystackAmountAndCurrency(data, meta) {
+    const dataCurrency = String(data.currency || '').toUpperCase();
+    const expectedCurrency = meta.currency ? String(meta.currency).toUpperCase() : dataCurrency;
+    if (!SUPPORTED_PROVIDER_CURRENCIES.paystack.has(dataCurrency)) {
+        return { ok: false, reason: 'Unsupported currency' };
+    }
+    if (meta.currency && dataCurrency !== expectedCurrency) {
+        return { ok: false, reason: 'Currency mismatch' };
+    }
+
+    const mode = meta.mode === 'immediate' ? 'immediate' : 'trial';
+    const plan = meta.plan && PAID_TIERS.has(meta.plan) ? meta.plan : DEFAULT_TIER;
+    const interval = normalizeBillingInterval(meta.interval || 'monthly');
+
+    if (mode === 'immediate') {
+        const pricing = resolveCheckoutPricing({
+            tier: plan,
+            interval,
+            currency: expectedCurrency,
+            provider: 'paystack',
+        });
+        if (!pricing || Number(data.amount) !== pricing.amountMinor) {
+            return { ok: false, reason: 'Payment amount mismatch' };
+        }
+        return { ok: true, mode, plan, interval, currency: pricing.currency, paidMinor: pricing.amountMinor };
+    }
+
+    // Card verification charge for 14-day trial
+    const expectedVerification = trialVerificationChargeMinor(dataCurrency);
+    if (Number(data.amount) !== expectedVerification) {
+        return { ok: false, reason: 'Verification charge amount mismatch' };
+    }
+    return {
+        ok: true,
+        mode: 'trial',
+        plan,
+        interval,
+        currency: dataCurrency,
+        paidMinor: expectedVerification,
+    };
+}
 
 /**
- * Activate a 14-day card-backed trial from a verified Paystack verification
- * charge. Shared by /verify (client redirect) and the charge.success webhook
- * (server-to-server fallback when the user closes the tab).
+ * Activate a 14-day card-backed trial or immediate subscription from a verified Paystack charge.
+ * Shared by /verify and the charge.success webhook.
  */
-async function activateTrialWithAuthorization({ userId, authorizationCode, customerId }) {
-    const user = await User.findById(userId);
-    if (!user) return null;
+async function activateFromPaystackCharge({
+    userId,
+    user,
+    authorizationCode,
+    customerId,
+    plan,
+    interval,
+    currency,
+    mode,
+    paidMinor,
+    reference,
+    transactionId,
+    paymentMethod,
+}) {
+    const resolvedUser = user || (await User.findById(userId));
+    if (!resolvedUser) return null;
 
-    let subscription = await Subscription.findOne({ userId });
-    if (subscription && subscription.paymentId === authorizationCode &&
-        ['trial', 'active'].includes(subscription.status)) {
-        return subscription;
-    }
-
-    const cardAddedAt = new Date();
-    if (!subscription) {
-        subscription = new Subscription({
-            userId,
-            tier: 'pro',
-            status: 'trial',
-            isTrialWithCard: true,
-            cardAddedAt,
-            trialEndsAt: new Date(Date.now() + (14 * 24 * 60 * 60 * 1000)), // 14 days
-            customerId,
-            paymentId: authorizationCode,
-            paymentProvider: 'paystack',
-            pricing: {
-                amount: planAmount('pro'),
-                currency: 'USD',
-                interval: 'monthly'
-            }
-        });
-    } else {
-        subscription.isTrialWithCard = true;
-        subscription.cardAddedAt = cardAddedAt;
-        subscription.customerId = customerId;
-        subscription.paymentId = authorizationCode;
-        subscription.status = 'trial';
-        subscription.tier = 'pro';
-        subscription.trialEndsAt = new Date(Date.now() + (14 * 24 * 60 * 60 * 1000));
-        subscription.paymentProvider = 'paystack';
-    }
-
-    // Enable pro-tier features during trial
-    subscription.upgradeTo('pro');
-    await subscription.save();
-
-    // Schedule first charge when the 14-day trial ends
-    await BillingScheduler.scheduleFirstCharge(userId, subscription._id, cardAddedAt, subscription.tier);
-
+    const { subscription } = await activateCheckoutSubscription({
+        userId,
+        user: resolvedUser,
+        provider: 'paystack',
+        plan,
+        interval,
+        currency,
+        mode,
+        paidMinor,
+        paymentId: authorizationCode,
+        customerId,
+        reference,
+        transactionId,
+        eventId: transactionId ? `paystack:${transactionId}` : (reference ? `paystack:${reference}` : undefined),
+        paymentMethod,
+        scheduler: BillingScheduler,
+    });
     return subscription;
 }
 
@@ -76,6 +119,8 @@ async function activateTrialWithAuthorization({ userId, authorizationCode, custo
  *     responses:
  *       200:
  *         description: Payment initialized successfully
+ *       400:
+ *         description: Invalid plan, interval, or mode
  *       404:
  *         description: User not found
  *       401:
@@ -96,21 +141,54 @@ router.post('/initialize', authenticateToken, async (req, res) => {
             return res.status(503).json({ success: false, message: 'Payment provider is not configured yet.' });
         }
 
-        // Amount in cents ($0.50 = 50 cents for card verification)
-        // This is the verification charge amount
-        const amount = 50; // $0.50 verification charge
+        const body = req.body || {};
+        const requestedPlan = body.plan || DEFAULT_TIER;
+        if (!PAID_TIERS.has(requestedPlan)) {
+            return res.status(400).json({ success: false, message: 'Unknown or unsupported plan' });
+        }
+        if (!isSupportedInterval(body.interval) || !isSupportedMode(body.mode)) {
+            return res.status(400).json({ success: false, message: 'Unsupported billing interval or checkout mode' });
+        }
 
-        // Initialize transaction
+        // Preserve card-verification default when legacy callers omit mode/plan/currency
+        const mode = body.mode ? normalizeCheckoutMode(body.mode, 'immediate') : 'trial';
+        const pricing = resolveCheckoutPricing({
+            tier: requestedPlan,
+            interval: body.interval || 'monthly',
+            currency: body.currency || 'NGN',
+            provider: 'paystack',
+        });
+
+        if (mode === 'trial') {
+            const eligibility = await checkTrialEligibility(userId);
+            if (!eligibility.eligible) {
+                return res.status(400).json({
+                    success: false,
+                    message: eligibility.reason,
+                    code: 'TRIAL_INELIGIBLE',
+                });
+            }
+        }
+
+        const chargeAmountMinor = mode === 'immediate' ? pricing.amountMinor : pricing.verificationMinor;
+        const channels = mode === 'immediate'
+            ? ['card', 'bank', 'ussd', 'bank_transfer']
+            : ['card'];
+
         const response = await paystack.transaction.initialize({
             email: user.email,
-            amount: amount,
-            currency: 'USD',
-            callback_url: `${frontendUrl}/payment-success`,
-            channels: ['card'], // Only allow card payments
+            amount: chargeAmountMinor,
+            currency: pricing.currency,
+            callback_url: `${frontendUrl}/payment-success?provider=paystack`,
+            channels,
             metadata: {
                 userId: userId.toString(),
                 fullName: user.fullName,
-                isVerification: true, // Mark this as verification charge
+                plan: pricing.tier,
+                interval: pricing.interval,
+                currency: pricing.currency,
+                mode,
+                isVerification: mode === 'trial',
                 custom_fields: [
                     {
                         display_name: 'User ID',
@@ -120,7 +198,7 @@ router.post('/initialize', authenticateToken, async (req, res) => {
                     {
                         display_name: 'Charge Type',
                         variable_name: 'charge_type',
-                        value: 'verification'
+                        value: mode === 'immediate' ? 'subscription_immediate' : 'verification'
                     }
                 ]
             }
@@ -131,12 +209,16 @@ router.post('/initialize', authenticateToken, async (req, res) => {
                 success: true,
                 authorizationUrl: response.data.authorization_url,
                 reference: response.data.reference,
-                accessCode: response.data.access_code
+                accessCode: response.data.access_code,
+                amount: chargeAmountMinor / 100,
+                currency: pricing.currency,
+                mode,
+                plan: pricing.tier,
+                interval: pricing.interval,
             });
         } else {
             throw new Error(response.message || 'Failed to initialize payment');
         }
-
     } catch (error) {
         console.error('Initialize payment error:', error);
         return sendInternalError(req, res, error, { message: 'Error initializing payment' });
@@ -174,14 +256,13 @@ router.post('/initialize', authenticateToken, async (req, res) => {
  */
 router.post('/verify', authenticateToken, async (req, res) => {
     try {
-        const { reference } = req.body;
+        const { reference } = req.body || {};
         const userId = req.userId || req.user.userId || req.user.id;
 
         if (!reference) {
             return res.status(400).json({ success: false, message: 'Payment reference required' });
         }
 
-        // Verify transaction
         const response = await paystack.transaction.verify({ reference });
         const data = response.data || {};
 
@@ -192,16 +273,16 @@ router.post('/verify', authenticateToken, async (req, res) => {
             });
         }
 
-        // The reference must belong to the authenticated account and be the
-        // $0.50 card-verification charge. Without this, any successful
-        // reference could be replayed to activate a trial on another account.
-        if (String((data.metadata && data.metadata.userId) || '') !== String(userId)) {
+        const meta = data.metadata || {};
+        if (String(meta.userId || '') !== String(userId)) {
             return res.status(403).json({
                 success: false,
                 message: 'This transaction does not belong to this account'
             });
         }
-        if (Number(data.amount) !== 50 || String(data.currency || '').toUpperCase() !== 'USD') {
+
+        const verified = verifyPaystackAmountAndCurrency(data, meta);
+        if (!verified.ok) {
             return res.status(400).json({
                 success: false,
                 message: 'Payment verification failed'
@@ -209,7 +290,7 @@ router.post('/verify', authenticateToken, async (req, res) => {
         }
 
         const authorizationCode = data.authorization && data.authorization.authorization_code;
-        if (!authorizationCode) {
+        if (verified.mode === 'trial' && !authorizationCode) {
             return res.status(400).json({
                 success: false,
                 message: 'Payment did not return a reusable authorization code'
@@ -221,22 +302,23 @@ router.post('/verify', authenticateToken, async (req, res) => {
             return res.status(404).json({ success: false, message: 'User not found' });
         }
 
-        // Idempotent replay: this authorization code already has a trial.
         let subscription = await Subscription.findOne({ userId });
-        if (subscription && subscription.paymentId === authorizationCode &&
-            ['trial', 'active'].includes(subscription.status)) {
+        if (subscription && authorizationCode && subscription.paymentId === authorizationCode &&
+            ((verified.mode === 'trial' && ['trial', 'active'].includes(subscription.status)) ||
+             (verified.mode === 'immediate' && subscription.status === 'active' && subscription.tier === verified.plan && (subscription.pricing?.interval || 'monthly') === verified.interval))) {
             return res.json({
                 success: true,
                 message: 'Payment already verified',
                 subscription: {
                     status: subscription.status,
                     tier: subscription.tier,
-                    trialEndsAt: subscription.trialEndsAt
+                    trialEndsAt: subscription.trialEndsAt,
+                    endDate: subscription.endDate,
+                    nextBillingDate: subscription.nextBillingDate,
                 }
             });
         }
 
-        // Get or create customer
         let customerId = user.paystackCustomerId;
         if (!customerId) {
             const name = String(user.fullName || user.email || 'Customer').trim();
@@ -254,11 +336,21 @@ router.post('/verify', authenticateToken, async (req, res) => {
             }
         }
 
-        subscription = await activateTrialWithAuthorization({
+        subscription = await activateFromPaystackCharge({
             userId,
-            authorizationCode,
+            user,
+            authorizationCode: authorizationCode || `paystack_ref_${reference}`,
             customerId,
+            plan: verified.plan,
+            interval: verified.interval,
+            currency: verified.currency,
+            mode: verified.mode,
+            paidMinor: verified.paidMinor,
+            reference,
+            transactionId: data.id,
+            paymentMethod: data.channel || 'card',
         });
+
         if (!subscription) {
             return res.status(404).json({ success: false, message: 'User not found' });
         }
@@ -270,10 +362,12 @@ router.post('/verify', authenticateToken, async (req, res) => {
                 status: subscription.status,
                 tier: subscription.tier,
                 trialEndsAt: subscription.trialEndsAt,
-                firstChargeAt: subscription.trialEndsAt
+                firstChargeAt: subscription.trialEndsAt,
+                endDate: subscription.endDate,
+                nextBillingDate: subscription.nextBillingDate,
+                pricing: subscription.pricing,
             }
         });
-
     } catch (error) {
         console.error('Verify payment error:', error);
         return sendInternalError(req, res, error, { message: 'Error verifying payment' });
@@ -332,22 +426,22 @@ router.get('/status', authenticateToken, async (req, res) => {
                 nextBillingDate: subscription.nextBillingDate,
                 billingCycle: subscription.billingCycle,
                 amount: subscription.pricing.amount,
-                currency: subscription.pricing.currency
+                currency: subscription.pricing.currency,
+                interval: subscription.pricing.interval,
             },
             pendingCharges: pendingCharges.map(c => ({
                 type: c.chargeType,
                 scheduledFor: c.scheduledFor,
                 amount: c.amount / 100,
-                currency: 'USD'
+                currency: c.currency || subscription.pricing?.currency || 'USD',
             })),
             recentCharges: completedCharges.map(c => ({
                 type: c.chargeType,
                 completedAt: c.completedAt,
                 amount: c.amount / 100,
-                currency: 'USD'
+                currency: c.currency || subscription.pricing?.currency || 'USD',
             }))
         });
-
     } catch (error) {
         console.error('Get billing status error:', error);
         return sendInternalError(req, res, error, { message: 'Error fetching billing status' });
@@ -380,20 +474,16 @@ router.post('/cancel', authenticateToken, async (req, res) => {
             return res.status(404).json({ success: false, message: 'No subscription found' });
         }
 
-        // Cancel all pending charges
         await BillingScheduler.cancelUserCharges(userId);
 
-        // Downgrade to developer (free) tier (NO REFUND)
         subscription.upgradeTo('developer');
         subscription.status = 'cancelled';
         subscription.cancelledAt = new Date();
-        
-        // Clear payment info
         subscription.isTrialWithCard = false;
         subscription.firstChargeCompleted = false;
         subscription.billingCycle = 0;
         subscription.nextBillingDate = null;
-        
+
         await subscription.save();
 
         console.log(`✓ Subscription cancelled for user ${userId}, downgraded to developer (free) tier`);
@@ -407,7 +497,6 @@ router.post('/cancel', authenticateToken, async (req, res) => {
                 cancelledAt: subscription.cancelledAt
             }
         });
-
     } catch (error) {
         console.error('Cancel subscription error:', error);
         return sendInternalError(req, res, error, { message: 'Error canceling subscription' });
@@ -431,7 +520,6 @@ router.post('/webhook', requireVerifiedWebhook('paystack', async (req, res) => {
     const event = req.verifiedWebhookEvent;
     console.log('Paystack webhook received:', event.event);
 
-    // Handle different event types
     switch (event.event) {
         case 'charge.success':
             await handleChargeSuccess(event.data);
@@ -456,13 +544,11 @@ router.post('/webhook', requireVerifiedWebhook('paystack', async (req, res) => {
     res.status(200).json({ success: true });
 }));
 
-/**
- * Handle successful charge webhook
- */
 async function handleChargeSuccess(data) {
     try {
         const reference = data.reference;
-        const userId = data.metadata?.userId;
+        const meta = data.metadata || {};
+        const userId = meta.userId;
 
         if (!userId) {
             console.log('No userId in webhook metadata');
@@ -471,24 +557,38 @@ async function handleChargeSuccess(data) {
 
         console.log(`Charge successful for user ${userId}, reference: ${reference}`);
 
-        // Verification charge: the client may never return to the success
-        // page, so activate the trial here as a server-to-server fallback.
-        if (data.metadata?.isVerification) {
-            if (Number(data.amount) !== 50 ||
-                String(data.currency || '').toUpperCase() !== 'USD') {
-                console.log('Ignoring verification charge with unexpected amount/currency');
+        if (meta.isVerification || meta.mode === 'trial' || meta.mode === 'immediate') {
+            const verified = verifyPaystackAmountAndCurrency(data, meta);
+            if (!verified.ok) {
+                console.log('Ignoring checkout charge:', verified.reason);
                 return;
             }
             const authorizationCode = data.authorization && data.authorization.authorization_code;
-            if (!authorizationCode) {
+            if (verified.mode === 'trial' && !authorizationCode) {
                 console.log('Verification charge has no reusable authorization code');
                 return;
             }
-            await activateTrialWithAuthorization({
+            await activateFromPaystackCharge({
                 userId,
-                authorizationCode,
+                authorizationCode: authorizationCode || `paystack_ref_${reference}`,
                 customerId: data.customer && data.customer.customer_code,
+                plan: verified.plan,
+                interval: verified.interval,
+                currency: verified.currency,
+                mode: verified.mode,
+                paidMinor: verified.paidMinor,
+                reference,
+                transactionId: data.id,
+                paymentMethod: data.channel || 'card',
             });
+            if (verified.mode === 'immediate') {
+                notifyPaymentEvent({
+                    type: 'payment_succeeded',
+                    userId,
+                    detail: `Payment received (ref ${reference}). Your ${verified.plan} subscription is active.`,
+                    data: { reference, provider: 'paystack' },
+                });
+            }
             return;
         }
 
@@ -499,8 +599,6 @@ async function handleChargeSuccess(data) {
             data: { reference, provider: 'paystack' },
         });
 
-        // Only a charge that matches the subscription's price may clear
-        // past_due; a stray or partial charge must not reactivate billing.
         const subscription = await Subscription.findOne({ userId });
         if (subscription && subscription.status === 'past_due') {
             const expectedAmount = Math.round((subscription.pricing?.amount || 0) * 100);
@@ -514,15 +612,11 @@ async function handleChargeSuccess(data) {
             await subscription.save();
             console.log(`Subscription reactivated for user ${userId}`);
         }
-
     } catch (error) {
         console.error('Error handling charge success:', error);
     }
 }
 
-/**
- * Handle failed charge webhook
- */
 async function handleChargeFailed(data) {
     try {
         const reference = data.reference;
@@ -542,36 +636,27 @@ async function handleChargeFailed(data) {
             data: { reference, provider: 'paystack' },
         });
 
-        // Failed charges enter a grace state; only an explicit cancellation
-        // downgrades the tier or revokes the card, matching Flutterwave.
         const subscription = await Subscription.findOne({ userId });
         if (subscription && subscription.status !== 'past_due') {
             subscription.status = 'past_due';
             await subscription.save();
-
             console.log(`✗ Payment failed for user ${userId}, marked past_due`);
         }
-
     } catch (error) {
         console.error('Error handling charge failed:', error);
     }
 }
 
-/**
- * Handle subscription disabled webhook
- */
 async function handleSubscriptionDisabled(data) {
     try {
         const subscriptionCode = data.subscription_code;
         console.log(`Subscription disabled: ${subscriptionCode}`);
 
-        // Find and cancel subscription
-        const subscription = await Subscription.findOne({ 
-            paymentId: subscriptionCode 
+        const subscription = await Subscription.findOne({
+            paymentId: subscriptionCode
         });
 
         if (subscription) {
-            // Downgrade to developer (free) tier (NO REFUND)
             subscription.upgradeTo('developer');
             subscription.status = 'cancelled';
             subscription.cancelledAt = new Date();
@@ -580,10 +665,9 @@ async function handleSubscriptionDisabled(data) {
             subscription.billingCycle = 0;
             subscription.nextBillingDate = null;
             await subscription.save();
-            
+
             console.log(`✓ Subscription cancelled for user ${subscription.userId}, downgraded to developer (free) tier`);
         }
-
     } catch (error) {
         console.error('Error handling subscription disabled:', error);
     }

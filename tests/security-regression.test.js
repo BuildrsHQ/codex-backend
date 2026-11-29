@@ -123,13 +123,11 @@ describe('payment webhook signature verification', () => {
         });
     });
 
-    describe('legacy subscription webhook routes', () => {
-        it('routes the Stripe webhook through signature verification', () => {
+    describe('subscription and provider webhook routes', () => {
+        it('removes legacy Stripe checkout and webhook routes', () => {
             const src = readSource('routes/subscription.js');
-            expect(src).toMatch(/requireVerifiedWebhook\('stripe'/);
-            // The previous code carried a comment admitting verification was
-            // skipped; it must not come back.
-            expect(src).not.toMatch(/In production, verify Stripe signature/);
+            expect(src).not.toMatch(/requireVerifiedWebhook\('stripe'/);
+            expect(src).not.toMatch(/\/webhook\/stripe/);
         });
 
         it('retires the legacy Paystack webhook instead of activating by customer code', () => {
@@ -138,9 +136,11 @@ describe('payment webhook signature verification', () => {
             expect(src).toMatch(/This webhook is retired/);
         });
 
-        it('routes the paystack-billing webhook through verification', () => {
-            const src = readSource('routes/paystack-billing.js');
-            expect(src).toMatch(/requireVerifiedWebhook\('paystack'/);
+        it('routes the paystack-billing and flutterwave-billing webhooks through verification', () => {
+            const ps = readSource('routes/paystack-billing.js');
+            const fw = readSource('routes/flutterwave-billing.js');
+            expect(ps).toMatch(/requireVerifiedWebhook\('paystack'/);
+            expect(fw).toMatch(/requireVerifiedWebhook\('flutterwave'/);
         });
     });
 
@@ -172,10 +172,13 @@ describe('payment webhook signature verification', () => {
     describe('raw body capture', () => {
         it('matches every active webhook path', () => {
             const { isWebhookPath } = require('../utils/webhookSecurity');
-            expect(isWebhookPath('/api/v1/billing/webhook/stripe')).toBe(true);
-            expect(isWebhookPath('/api/subscription/payment/stripe')).toBe(true);
+            expect(isWebhookPath('/api/v1/billing/webhook/paystack')).toBe(true);
+            expect(isWebhookPath('/api/v1/billing/webhook/flutterwave')).toBe(true);
+            expect(isWebhookPath('/api/v1/billing/paystack/webhook')).toBe(true);
+            expect(isWebhookPath('/api/v1/billing/flutterwave/webhook')).toBe(true);
             expect(isWebhookPath('/api/subscription/payment/paystack')).toBe(false);
             expect(isWebhookPath('/api/paystack-billing/webhook')).toBe(true);
+            expect(isWebhookPath('/api/flutterwave-billing/webhook')).toBe(true);
             expect(isWebhookPath('/api/projects')).toBe(false);
         });
     });

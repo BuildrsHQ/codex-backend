@@ -9,12 +9,13 @@ function read(relativePath) {
 }
 
 describe('canonical billing migration facade', () => {
-  test('mounts every frontend billing surface under /api/v1/billing', () => {
+  test('mounts every active frontend billing surface under /api/v1/billing', () => {
     const server = read('server.js');
     expect(server).toContain("app.use('/api/v1/billing/subscription', subscriptionRoutes)");
-    expect(server).toContain("app.use('/api/v1/billing/trial', trialBillingRoutes)");
     expect(server).toContain("app.use('/api/v1/billing/paystack', paystackBillingRoutes)");
     expect(server).toContain("app.use('/api/v1/billing/flutterwave', flutterwaveBillingRoutes)");
+    expect(server).toContain("app.use('/api/v1/billing', billingV1Routes)");
+    expect(server).not.toContain('trialBillingRoutes');
   });
 
   test('frontend no longer calls legacy billing URL prefixes', () => {
@@ -34,8 +35,8 @@ describe('canonical billing migration facade', () => {
   test('canonical provider aliases preserve raw webhook bytes', () => {
     expect(isWebhookPath('/api/v1/billing/paystack/webhook')).toBe(true);
     expect(isWebhookPath('/api/v1/billing/flutterwave/webhook')).toBe(true);
-    expect(isWebhookPath('/api/v1/billing/subscription/webhook/stripe')).toBe(true);
-    expect(isWebhookPath('/api/v1/billing/subscription/payment/stripe')).toBe(true);
-    expect(isWebhookPath('/api/v1/billing/trial/status')).toBe(false);
+    expect(isWebhookPath('/api/v1/billing/webhook/paystack')).toBe(true);
+    expect(isWebhookPath('/api/v1/billing/webhook/flutterwave')).toBe(true);
+    expect(isWebhookPath('/api/v1/billing/providers')).toBe(false);
   });
 });

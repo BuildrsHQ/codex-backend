@@ -398,7 +398,7 @@ export function getDemoApiResponse(path, options = {}) {
         status: 'active',
         currentPeriodEnd: periodEnd,
         nextBillingDate: periodEnd,
-        paymentProvider: 'stripe',
+        paymentProvider: 'paystack',
         usage: {
           credits: { used: 640, limit: 1000 },
           computeHours: {
@@ -423,7 +423,7 @@ export function getDemoApiResponse(path, options = {}) {
         canCancel: true,
         canResume: false,
         nextBillingDate: periodEnd,
-        paymentProvider: 'stripe',
+        paymentProvider: 'paystack',
         usage: {
           credits: { used: 640, limit: 1000 },
           computeHours: {

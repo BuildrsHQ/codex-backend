@@ -1,6 +1,7 @@
 import Head from 'next/head';
 import Link from 'next/link';
 import { useState } from 'react';
+import useAuthStore from '../store/authStore';
 import SiteShell from '../components/SiteShell';
 import {
   ScrollReveal,
@@ -128,7 +129,7 @@ const PLANS = [
       ['20 active deployments', true],
       ['Shared Organization Spec Library', true],
       ['Role-Based Access Control (RBAC)', true],
-      ['Centralized billing (Paystack, Flutterwave, Stripe)', true],
+      ['Centralized billing (Paystack, Flutterwave)', true],
       ['Seat management & spending controls', true],
       ['Org-wide Privacy Mode', true],
     ],
@@ -204,7 +205,7 @@ const COMPARE = [
 const FAQ = [
   ['What happens when I run out of AI credits?', 'Paid accounts automatically drop back to Unlimited Auto Mode or local BYOM. You can enable Pay-As-You-Go overages at exact API cost, or upgrade to a higher tier.'],
   ['How does team pooled credit work?', 'On Team plans, seat credits pool into a single organization balance. If one engineer burns through their allocation, others can still use the shared pool.'],
-  ['Which payment methods work?', 'Buildrs bills through Stripe, Paystack, and Flutterwave. Teams in African markets (NGN, GHS, KES, ZAR) are routed to Paystack or Flutterwave automatically.'],
+  ['Which payment methods work?', 'Buildrs bills through Paystack and Flutterwave. Users in Nigeria (NGN) pay through Paystack, while international USD and other supported African currencies (ZAR, KES, GHS) route through Flutterwave.'],
   ['Can I switch tiers anytime?', 'Yes. Upgrade or downgrade from Billing in your settings. Changes take effect at the start of your next billing cycle.'],
   ['Do I need a credit card for the Developer tier?', 'No. The Developer workspace is free forever with no card on file. You only add one when upgrading.'],
   ['What is Local Privacy Mode?', 'When enabled, all AI prompts and embeddings are processed locally via Ollama or LM Studio. No data leaves your machine, ever.'],
@@ -212,6 +213,7 @@ const FAQ = [
 
 export default function Pricing() {
   const [yearly, setYearly] = useState(true);
+  const user = useAuthStore((s) => s.user);
 
   const getPrice = (plan) => {
     if (plan.price === 'Custom') return 'Custom';
@@ -330,7 +332,11 @@ export default function Pricing() {
                   )}
 
                   <Link
-                    href={plan.href}
+                    href={
+                      user && !plan.comingSoon && plan.tierKey !== 'developer' && plan.tierKey !== 'enterprise'
+                        ? `/billing?upgrade=${plan.tierKey}&interval=${yearly ? 'yearly' : 'monthly'}`
+                        : plan.href
+                    }
                     className={`mt-7 block rounded-lg py-3 text-center text-[14px] font-medium transition ${plan.featured
                         ? 'mkt-btn-primary !border-0'
                         : 'border border-[#ffffff1a] text-white hover:border-[#12dce580] hover:bg-white/5'
@@ -358,7 +364,7 @@ export default function Pricing() {
           </StaggerChildren>
 
           <p className="mkt-mono mt-6 text-center text-[11px] text-figma-text-faint">
-            all prices in USD · billed via Stripe · Paystack · Flutterwave (Partial; multi-rail coverage per region) · enterprise has custom terms
+            all prices in USD · billed via Paystack &amp; Flutterwave (multi-rail coverage per region) · enterprise has custom terms
           </p>
         </section>
 

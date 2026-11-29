@@ -1,21 +1,35 @@
 const BillingSchedule = require('../models/BillingSchedule');
 const Subscription = require('../models/Subscription');
 const paystack = require('../config/paystack');
-const { planAmountCents } = require('../utils/billingPricing');
+const { planAmountCents, normalizeBillingInterval, periodEndFrom } = require('./billingPricing');
 const { scheduleFirstCharge } = require('./firstChargeSchedule');
+const paymentLedger = require('./paymentLedger');
+
+function resolveScheduleAmountMinor(subscription, tier, options = {}) {
+    if (Number.isFinite(Number(options.amountMinor)) && Number(options.amountMinor) > 0) {
+        return Number(options.amountMinor);
+    }
+    if (subscription?.pricing?.amount > 0) {
+        return Math.round(subscription.pricing.amount * 100);
+    }
+    return planAmountCents(tier);
+}
 
 class PaystackScheduler {
     /**
      * Schedule first charge (14 days after card added - when trial ends)
      */
-    static async scheduleFirstCharge(userId, subscriptionId, cardAddedAt, tier = 'pro') {
-        const scheduledFor = new Date(cardAddedAt.getTime() + (14 * 24 * 60 * 60 * 1000)); // 14 days
+    static async scheduleFirstCharge(userId, subscriptionId, cardAddedAt, tier = 'pro', options = {}) {
+        const scheduledFor = new Date(cardAddedAt.getTime() + (14 * 24 * 60 * 60 * 1000));
         const billingSchedule = await scheduleFirstCharge({
             userId,
             subscriptionId,
             cardAddedAt,
             tier,
             provider: 'paystack',
+            currency: options.currency || 'USD',
+            interval: options.interval || 'monthly',
+            amountMinor: options.amountMinor,
         });
 
         console.log(`✓ First charge scheduled for user ${userId} at ${scheduledFor}`);
@@ -23,12 +37,13 @@ class PaystackScheduler {
     }
 
     /**
-     * Schedule second charge (2 months after first charge)
+     * Schedule second charge (one billing period after first charge)
      */
-    static async scheduleSecondCharge(userId, subscriptionId, firstChargeDate, tier = 'pro') {
-        const scheduledFor = new Date(firstChargeDate);
-        scheduledFor.setMonth(scheduledFor.getMonth() + 2); // 2 months later
-        const amount = planAmountCents(tier);
+    static async scheduleSecondCharge(userId, subscriptionId, firstChargeDate, tier = 'pro', options = {}) {
+        const interval = normalizeBillingInterval(options.interval || 'monthly');
+        const scheduledFor = periodEndFrom(firstChargeDate, interval);
+        const amount = resolveScheduleAmountMinor(null, tier, options);
+        const currency = String(options.currency || 'USD').toUpperCase();
 
         const billingSchedule = new BillingSchedule({
             userId,
@@ -37,6 +52,9 @@ class PaystackScheduler {
             chargeType: 'second_charge',
             scheduledFor,
             amount,
+            currency,
+            interval,
+            tier,
             status: 'pending'
         });
 
@@ -46,12 +64,13 @@ class PaystackScheduler {
     }
 
     /**
-     * Schedule recurring monthly charge
+     * Schedule recurring charge (monthly or yearly)
      */
-    static async scheduleRecurringCharge(userId, subscriptionId, lastChargeDate, tier = 'pro') {
-        const scheduledFor = new Date(lastChargeDate);
-        scheduledFor.setMonth(scheduledFor.getMonth() + 1); // 1 month later
-        const amount = planAmountCents(tier);
+    static async scheduleRecurringCharge(userId, subscriptionId, lastChargeDate, tier = 'pro', options = {}) {
+        const interval = normalizeBillingInterval(options.interval || 'monthly');
+        const scheduledFor = periodEndFrom(lastChargeDate, interval);
+        const amount = resolveScheduleAmountMinor(null, tier, options);
+        const currency = String(options.currency || 'USD').toUpperCase();
 
         const billingSchedule = new BillingSchedule({
             userId,
@@ -60,6 +79,9 @@ class PaystackScheduler {
             chargeType: 'recurring',
             scheduledFor,
             amount,
+            currency,
+            interval,
+            tier,
             status: 'pending'
         });
 
@@ -72,8 +94,9 @@ class PaystackScheduler {
      * Process a scheduled charge using Paystack
      */
     static async processCharge(billingSchedule) {
+        let subscription = null;
         try {
-            const subscription = await Subscription.findById(billingSchedule.subscriptionId);
+            subscription = await Subscription.findById(billingSchedule.subscriptionId);
             if (!subscription) {
                 throw new Error('Subscription not found');
             }
@@ -82,45 +105,56 @@ class PaystackScheduler {
                 throw new Error('No authorization code found');
             }
 
-            // Get user email
             const User = require('../models/User');
             const user = await User.findById(subscription.userId);
             if (!user) {
                 throw new Error('User not found');
             }
 
-            // Stable reference: if this process dies after Paystack charged but
-            // before the reference is saved, the reaper can verify this exact
-            // reference instead of guessing (and without charging again).
+            const currency = String(
+                billingSchedule.currency || subscription.pricing?.currency || 'USD'
+            ).toUpperCase();
+            const interval = normalizeBillingInterval(
+                billingSchedule.interval || subscription.pricing?.interval || 'monthly'
+            );
+            const tier = billingSchedule.tier || subscription.tier || 'pro';
             const reference =
                 billingSchedule.paystackReference || `bs-${String(billingSchedule._id)}`;
 
-            // Charge using saved authorization
             const response = await paystack.transaction.charge({
                 email: user.email,
                 amount: billingSchedule.amount,
                 authorization_code: subscription.paymentId,
-                currency: 'USD',
+                currency,
                 reference,
                 metadata: {
                     userId: subscription.userId.toString(),
                     subscriptionId: subscription._id.toString(),
                     scheduleId: billingSchedule._id.toString(),
-                    chargeType: billingSchedule.chargeType
+                    chargeType: billingSchedule.chargeType,
+                    plan: tier,
+                    interval,
                 }
             });
 
             if (response.status && response.data.status === 'success') {
-                // Update billing schedule
+                const now = new Date();
+                const nextPeriodEnd = periodEndFrom(now, interval);
+
                 billingSchedule.provider = 'paystack';
                 billingSchedule.status = 'completed';
-                billingSchedule.completedAt = new Date();
+                billingSchedule.completedAt = now;
                 billingSchedule.paystackReference = response.data.reference || reference;
                 billingSchedule.providerStatus = response.data.status;
                 await billingSchedule.save();
 
-                // Update subscription
-                const now = new Date();
+                subscription.startDate = subscription.startDate || now;
+                subscription.endDate = nextPeriodEnd;
+                subscription.nextBillingDate = nextPeriodEnd;
+                if (typeof subscription.upgradeTo === 'function') {
+                    subscription.upgradeTo(tier);
+                }
+
                 if (billingSchedule.chargeType === 'first_charge') {
                     subscription.firstChargeAt = now;
                     subscription.firstChargeCompleted = true;
@@ -128,65 +162,91 @@ class PaystackScheduler {
                     subscription.status = 'active';
                     await subscription.save();
 
-                    // Schedule second charge
                     await this.scheduleSecondCharge(
                         subscription.userId,
                         subscription._id,
                         now,
-                        subscription.tier
+                        tier,
+                        { currency, interval, amountMinor: billingSchedule.amount }
                     );
-                } else if (billingSchedule.chargeType === 'second_charge') {
-                    subscription.billingCycle = 2;
-                    subscription.nextBillingDate = new Date(now.getTime() + (30 * 24 * 60 * 60 * 1000));
+                } else {
+                    subscription.billingCycle = (subscription.billingCycle || 0) + 1;
+                    subscription.status = 'active';
                     await subscription.save();
 
-                    // Schedule recurring charge
                     await this.scheduleRecurringCharge(
                         subscription.userId,
                         subscription._id,
                         now,
-                        subscription.tier
-                    );
-                } else if (billingSchedule.chargeType === 'recurring') {
-                    subscription.billingCycle += 1;
-                    subscription.nextBillingDate = new Date(now.getTime() + (30 * 24 * 60 * 60 * 1000));
-                    await subscription.save();
-
-                    // Schedule next recurring charge
-                    await this.scheduleRecurringCharge(
-                        subscription.userId,
-                        subscription._id,
-                        now,
-                        subscription.tier
+                        tier,
+                        { currency, interval, amountMinor: billingSchedule.amount }
                     );
                 }
 
+                await paymentLedger.recordFromWebhook({
+                    eventId: `paystack:${response.data.id || billingSchedule.paystackReference || reference}`,
+                    type: 'charge.success',
+                    provider: 'paystack',
+                    userId: String(subscription.userId),
+                    plan: tier,
+                    interval,
+                    status: 'active',
+                    customerId: subscription.customerId || null,
+                    subscriptionId: billingSchedule.paystackReference || reference,
+                    currency,
+                    amountMinor: billingSchedule.amount,
+                    ledger: {
+                        chargeId: billingSchedule.paystackReference || reference,
+                        grossMinor: billingSchedule.amount,
+                        paymentMethod: 'card',
+                        customerEmail: user.email,
+                        customerName: user.fullName || '',
+                    },
+                });
+
                 console.log(`✓ Successfully processed ${billingSchedule.chargeType} for user ${subscription.userId}`);
                 return { success: true, reference: response.data.reference };
-            } else {
-                billingSchedule.provider = 'paystack';
-                billingSchedule.providerStatus =
-                    (response.data && response.data.status) || null;
-                throw new Error(response.message || 'Charge failed');
             }
 
+            billingSchedule.provider = 'paystack';
+            billingSchedule.providerStatus = (response.data && response.data.status) || null;
+            throw new Error(response.message || 'Charge failed');
         } catch (error) {
             console.error(`✗ Charge failed for billing schedule ${billingSchedule._id}:`, error.message);
-            
+
             billingSchedule.provider = 'paystack';
             billingSchedule.status = 'failed';
             billingSchedule.attempts += 1;
             billingSchedule.error = error.message;
             await billingSchedule.save();
 
-            // Keep the paid tier and card on file for a grace/retry window,
-            // matching Flutterwave. Only an explicit cancellation downgrades.
-            const subscription = await Subscription.findById(billingSchedule.subscriptionId);
-            if (subscription && subscription.status !== 'past_due') {
-                subscription.status = 'past_due';
-                await subscription.save();
+            const sub = subscription || await Subscription.findById(billingSchedule.subscriptionId);
+            if (sub && sub.status !== 'past_due') {
+                sub.status = 'past_due';
+                await sub.save();
+                console.log(`✗ Payment failed for user ${sub.userId}, marked past_due`);
+            }
 
-                console.log(`✗ Payment failed for user ${subscription.userId}, marked past_due`);
+            if (sub) {
+                await paymentLedger.recordFromWebhook({
+                    eventId: `paystack:fail:${billingSchedule._id}:${billingSchedule.attempts}`,
+                    type: 'charge.failed',
+                    provider: 'paystack',
+                    userId: String(sub.userId),
+                    plan: billingSchedule.tier || sub.tier || 'pro',
+                    interval: billingSchedule.interval || sub.pricing?.interval || 'monthly',
+                    status: 'past_due',
+                    customerId: sub.customerId || null,
+                    subscriptionId: billingSchedule.paystackReference || `bs-${String(billingSchedule._id)}`,
+                    currency: String(billingSchedule.currency || sub.pricing?.currency || 'USD').toUpperCase(),
+                    amountMinor: billingSchedule.amount,
+                    ledger: {
+                        chargeId: billingSchedule.paystackReference || `bs-${String(billingSchedule._id)}`,
+                        grossMinor: billingSchedule.amount,
+                        paymentMethod: 'card',
+                        failureReason: error.message,
+                    },
+                });
             }
 
             return { success: false, error: error.message };
@@ -202,15 +262,13 @@ class PaystackScheduler {
             const dueCharges = await BillingSchedule.find({
                 status: 'pending',
                 provider: 'paystack',
-                scheduledFor: { $lte: new Date(now.getTime() + (60 * 1000)) } // Due within next 60 seconds
+                scheduledFor: { $lte: new Date(now.getTime() + (60 * 1000)) }
             });
 
             console.log(`Found ${dueCharges.length} charges to process`);
 
             let claimedCount = 0;
             for (const charge of dueCharges) {
-                // Atomic claim (see billingScheduler.processCharge): concurrent
-                // ticks must not both charge. Loser skips silently.
                 const claimed = await BillingSchedule.findOneAndUpdate(
                     { _id: charge._id, status: 'pending' },
                     { status: 'processing', lastAttempt: new Date() },

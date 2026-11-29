@@ -507,6 +507,7 @@ export const companyApi = {
 
 export const subscriptionApi = {
   getCurrent: () => apiFetch('/api/v1/billing/subscription/current'),
+  getInvoices: () => apiFetch('/api/v1/billing/subscription/invoices'),
   // User-initiated cancellation is always period-end; immediate revocation is
   // reserved for abuse/refund handling and is not exposed to the client.
   cancel: () => apiFetch('/api/v1/billing/cancel', { method: 'POST' }),
@@ -525,7 +526,10 @@ export const subscriptionApi = {
 };
 
 export const billingApi = {
-  getTrial: () => apiFetch('/api/v1/billing/trial/status'),
+  getProviders: () => apiFetch('/api/v1/billing/providers'),
+  getEntitlement: () => apiFetch('/api/v1/billing/entitlement'),
+  getPaystackStatus: () => apiFetch('/api/v1/billing/paystack/status'),
+  getFlutterwaveStatus: () => apiFetch('/api/v1/billing/flutterwave/status'),
 };
 
 export const integrationApi = {

@@ -219,7 +219,7 @@ async function writeSnapshot(sandbox, workdir) {
     });
 
     // Persist env vars — redact ALL values except safe non-sensitive keys
-    // Never write secrets to disk (DATABASE_URL, JWT_SECRET, STRIPE_SECRET_KEY, etc.)
+    // Never write secrets to disk (DATABASE_URL, JWT_SECRET, PAYSTACK_SECRET_KEY, etc.)
     const safeEnvKeys = /^(NODE_ENV|PORT|APP_ENV|LOG_LEVEL|TZ|LANG)$/i;
     const envContent = Object.entries(sandbox.envVars || {})
         .map(([k, v]) => {

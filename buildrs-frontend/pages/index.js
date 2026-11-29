@@ -121,7 +121,7 @@ const RUN = [
   {
     tag: 'billing',
     title: 'Paid how you pay',
-    desc: 'Stripe, Paystack, and Flutterwave — localized rails for developers in Africa, Asia, and everywhere.',
+    desc: 'Paystack and Flutterwave — localized rails for developers in Africa, Asia, and everywhere.',
   },
   {
     tag: 'security',
@@ -149,7 +149,7 @@ const WHY = [
   {
     num: '04',
     title: 'Global and secure',
-    desc: 'Stripe, Paystack, Flutterwave with verified webhooks. Priced transparently for solo builders everywhere.',
+    desc: 'Paystack and Flutterwave with verified webhooks. Priced transparently for solo builders everywhere.',
   },
 ];
 
@@ -223,7 +223,7 @@ export default function Index() {
           <StaggerChildren className="mx-auto grid max-w-[1200px] grid-cols-2 gap-px px-5 py-0 sm:px-8 lg:grid-cols-4" stagger={0.08}>
             {[
               { k: '10+', v: 'tools replaced by one workspace', note: 'github · slack · figma · notion' },
-              { k: '3', v: 'payment rails · Stripe · Paystack · Flutterwave', note: 'priced in USD, paid locally' },
+              { k: '2', v: 'payment rails · Paystack · Flutterwave', note: 'priced in USD & NGN, paid locally' },
               { k: '0', v: 'merge conflicts on live co-edits', note: 'yjs CRDT conflict resolution' },
               { k: '24/7', v: 'AI pair programmer, always on', note: 'groq + google generative ai' },
             ].map((s) => (
@@ -408,7 +408,7 @@ export default function Index() {
               <div><span className="d">next.js</span> · edge rendering</div>
               <div><span className="d">yjs</span> · conflict-free editing</div>
               <div><span className="d">xterm.js</span> · sandboxed shell</div>
-              <div><span className="d">paystack</span> · <span className="d">flutterwave</span> · <span className="d">stripe</span></div>
+              <div><span className="d">paystack</span> · <span className="d">flutterwave</span> · verified webhooks</div>
               <div><span className="d">mongo</span> · audit-logged</div>
               <div><span className="ok">● buildrshq.dev — stable</span></div>
             </div>
@@ -518,8 +518,8 @@ export default function Index() {
             <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Meetings / RTC</p><span className="mkt-pill live">Live</span></div></div>
             <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">AI Pair (chat/session)</p><span className="mkt-pill live">Live</span></div></div>
             <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">AI providers (Groq/Gemini/etc)</p><span className="mkt-pill live">Live</span></div></div>
-            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Multi-rail billing (Stripe/Paystack/Flutterwave)</p><span className="mkt-pill partial">Partial</span></div></div>
-            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Verified webhooks (3 rails)</p><span className="mkt-pill live">Live</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Multi-rail billing (Paystack/Flutterwave)</p><span className="mkt-pill partial">Partial</span></div></div>
+            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Verified webhooks (Paystack &amp; Flutterwave)</p><span className="mkt-pill live">Live</span></div></div>
             <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Entitlements & credit pool</p><span className="mkt-pill partial">Partial</span></div></div>
             <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Authentication (JWT/OAuth)</p><span className="mkt-pill live">Live</span></div></div>
             <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Projects / Tasks / Teams / Companies</p><span className="mkt-pill live">Live</span></div></div>

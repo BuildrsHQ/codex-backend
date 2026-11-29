@@ -8,7 +8,7 @@ const mongoose = require('mongoose');
  * webhook replay never creates a second row. Amounts are minor units.
  */
 const PAYMENT_STATUSES = ['pending', 'successful', 'failed', 'refunded', 'partially_refunded'];
-const PROVIDERS = ['stripe', 'paystack', 'flutterwave', 'manual'];
+const PROVIDERS = ['paystack', 'flutterwave', 'manual'];
 
 const timelineSchema = new mongoose.Schema({
     type: { type: String, required: true }, // initiated | authorized | successful | failed | refund_requested | refunded | refund_failed | note

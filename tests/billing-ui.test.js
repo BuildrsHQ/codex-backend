@@ -390,9 +390,37 @@ describe('api client', () => {
 
     test('subscription reads and actions use canonical billing paths', () => {
         expect(source).toContain("'/api/v1/billing/subscription/current'");
+        expect(source).toContain("'/api/v1/billing/subscription/invoices'");
         expect(source).toContain("'/api/v1/billing/subscription/resume'");
         expect(source).toContain("'/api/v1/billing/subscription/change-plan'");
         expect(source).toContain("'/api/v1/billing/subscription/overage'");
-        expect(source).toContain("'/api/v1/billing/trial/status'");
+        expect(source).toContain("'/api/v1/billing/providers'");
+    });
+});
+
+describe('BillingPanel cancellation and invoice history', () => {
+    const panelSource = read(BILLING_PANEL_PATH);
+
+    test('handles ?payment=cancelled and fetches historical Payment invoices', () => {
+        expect(panelSource).toContain("query.payment === 'cancelled'");
+        expect(panelSource).toContain('subscriptionApi.getInvoices()');
+        expect(panelSource).toContain('formatMoney(');
+    });
+});
+
+describe('CheckoutModal contract', () => {
+    const checkoutSource = read(path.resolve(FRONTEND, 'components/CheckoutModal.js'));
+
+    test('removes Stripe completely and routes to Paystack or Flutterwave', () => {
+        expect(checkoutSource.toLowerCase()).not.toContain('stripe');
+        expect(checkoutSource).toContain("id: 'paystack'");
+        expect(checkoutSource).toContain("id: 'flutterwave'");
+        expect(checkoutSource).toContain('billingApi.getProviders()');
+    });
+
+    test('supports immediate payment and 14-day free trial choices', () => {
+        expect(checkoutSource).toContain("setMode('immediate')");
+        expect(checkoutSource).toContain("setMode('trial')");
+        expect(checkoutSource).toContain("mode: isTrialMode ? 'trial' : 'immediate'");
     });
 });

@@ -1,16 +1,17 @@
 /**
  * Trial billing consistency: every card-backed trial waits 14 days before the
- * first charge, and scheduled amounts come from the canonical tier pricing.
+ * first charge, and scheduled amounts come from canonical tier + regional pricing.
  */
 const mongoose = require('mongoose');
 
-process.env.STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY || 'sk_test_pricing';
-
 const BillingSchedule = require('../models/BillingSchedule');
-const { planAmount, planAmountCents } = require('../utils/billingPricing');
+const {
+  planAmount,
+  planAmountCents,
+  resolveCheckoutPricing,
+} = require('../utils/billingPricing');
 const flutterwaveScheduler = require('../utils/flutterwaveScheduler');
 const paystackScheduler = require('../utils/paystackScheduler');
-const stripeScheduler = require('../utils/billingScheduler');
 
 const FOURTEEN_DAYS_MS = 14 * 24 * 60 * 60 * 1000;
 const USER_ID = new mongoose.Types.ObjectId();
@@ -29,12 +30,22 @@ describe('canonical tier pricing', () => {
     expect(planAmountCents('pro')).toBe(2000);
     expect(planAmountCents('team_premium')).toBe(12000);
   });
+
+  test('resolves regional NGN for Paystack and USD for Flutterwave across monthly/yearly', () => {
+    expect(resolveCheckoutPricing({ tier: 'pro', interval: 'monthly', provider: 'paystack' }))
+      .toMatchObject({ currency: 'NGN', amount: 21500, amountMinor: 2150000, verificationMinor: 10000 });
+    expect(resolveCheckoutPricing({ tier: 'pro', interval: 'yearly', provider: 'paystack' }))
+      .toMatchObject({ currency: 'NGN', amount: 215000, amountMinor: 21500000 });
+    expect(resolveCheckoutPricing({ tier: 'pro', interval: 'monthly', provider: 'flutterwave' }))
+      .toMatchObject({ currency: 'USD', amount: 20, amountMinor: 2000, verificationMinor: 50 });
+    expect(resolveCheckoutPricing({ tier: 'pro', interval: 'yearly', provider: 'flutterwave' }))
+      .toMatchObject({ currency: 'USD', amount: 192, amountMinor: 19200 });
+  });
 });
 
 describe.each([
   ['Flutterwave', () => flutterwaveScheduler],
   ['Paystack', () => paystackScheduler],
-  ['Stripe', () => stripeScheduler],
 ])('%s first charge', (_name, getScheduler) => {
   test('is scheduled 14 days out at the canonical plan amount', async () => {
     const scheduler = getScheduler();

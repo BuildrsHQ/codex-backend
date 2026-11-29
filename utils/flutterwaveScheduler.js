@@ -1,33 +1,56 @@
 const BillingSchedule = require('../models/BillingSchedule');
 const Subscription = require('../models/Subscription');
 const flw = require('../config/flutterwave');
-const { planAmountCents } = require('../utils/billingPricing');
+const { planAmountCents, normalizeBillingInterval, periodEndFrom } = require('./billingPricing');
 const { scheduleFirstCharge: createFirstChargeSchedule } = require('./firstChargeSchedule');
+const paymentLedger = require('./paymentLedger');
+
+const CURRENCY_COUNTRY = {
+    NGN: 'NG',
+    ZAR: 'ZA',
+    KES: 'KE',
+    GHS: 'GH',
+    USD: 'US',
+};
+
+function countryForCurrency(currency = 'USD') {
+    return CURRENCY_COUNTRY[String(currency || 'USD').toUpperCase()] || 'US';
+}
+
+function resolveScheduleAmountMinor(tier, options = {}) {
+    if (Number.isFinite(Number(options.amountMinor)) && Number(options.amountMinor) > 0) {
+        return Number(options.amountMinor);
+    }
+    return planAmountCents(tier);
+}
 
 /**
  * Schedule first charge when the 14-day trial ends
  */
-async function scheduleFirstCharge(userId, subscriptionId, cardAddedAt, tier = 'pro') {
-    const firstChargeTime = new Date(cardAddedAt.getTime() + (14 * 24 * 60 * 60 * 1000)); // 14 days
+async function scheduleFirstCharge(userId, subscriptionId, cardAddedAt, tier = 'pro', options = {}) {
+    const firstChargeTime = new Date(cardAddedAt.getTime() + (14 * 24 * 60 * 60 * 1000));
     const billingSchedule = await createFirstChargeSchedule({
         userId,
         subscriptionId,
         cardAddedAt,
         tier,
         provider: 'flutterwave',
+        currency: options.currency || 'USD',
+        interval: options.interval || 'monthly',
+        amountMinor: options.amountMinor,
     });
 
     console.log(`✓ First charge scheduled for user ${userId} at ${firstChargeTime}`);
-    
     return billingSchedule;
 }
 
 /**
- * Schedule second charge (2 months after first charge)
+ * Schedule second charge (one billing period after first charge)
  */
-async function scheduleSecondCharge(userId, subscriptionId, firstChargeDate, tier = 'pro') {
-    const secondChargeTime = new Date(firstChargeDate);
-    secondChargeTime.setMonth(secondChargeTime.getMonth() + 2); // 2 months later
+async function scheduleSecondCharge(userId, subscriptionId, firstChargeDate, tier = 'pro', options = {}) {
+    const interval = normalizeBillingInterval(options.interval || 'monthly');
+    const secondChargeTime = periodEndFrom(firstChargeDate, interval);
+    const currency = String(options.currency || 'USD').toUpperCase();
 
     const billingSchedule = new BillingSchedule({
         userId,
@@ -35,22 +58,25 @@ async function scheduleSecondCharge(userId, subscriptionId, firstChargeDate, tie
         provider: 'flutterwave',
         chargeType: 'second_charge',
         scheduledFor: secondChargeTime,
-        amount: planAmountCents(tier),
+        amount: resolveScheduleAmountMinor(tier, options),
+        currency,
+        interval,
+        tier,
         status: 'pending'
     });
 
     await billingSchedule.save();
     console.log(`✓ Second charge scheduled for user ${userId} at ${secondChargeTime}`);
-    
     return billingSchedule;
 }
 
 /**
- * Schedule recurring monthly charge
+ * Schedule recurring charge (monthly or yearly)
  */
-async function scheduleRecurringCharge(userId, subscriptionId, lastChargeDate, tier = 'pro') {
-    const nextChargeTime = new Date(lastChargeDate);
-    nextChargeTime.setMonth(nextChargeTime.getMonth() + 1); // 1 month later
+async function scheduleRecurringCharge(userId, subscriptionId, lastChargeDate, tier = 'pro', options = {}) {
+    const interval = normalizeBillingInterval(options.interval || 'monthly');
+    const nextChargeTime = periodEndFrom(lastChargeDate, interval);
+    const currency = String(options.currency || 'USD').toUpperCase();
 
     const billingSchedule = new BillingSchedule({
         userId,
@@ -58,13 +84,15 @@ async function scheduleRecurringCharge(userId, subscriptionId, lastChargeDate, t
         provider: 'flutterwave',
         chargeType: 'recurring',
         scheduledFor: nextChargeTime,
-        amount: planAmountCents(tier),
+        amount: resolveScheduleAmountMinor(tier, options),
+        currency,
+        interval,
+        tier,
         status: 'pending'
     });
 
     await billingSchedule.save();
     console.log(`✓ Recurring charge scheduled for user ${userId} at ${nextChargeTime}`);
-    
     return billingSchedule;
 }
 
@@ -72,15 +100,15 @@ async function scheduleRecurringCharge(userId, subscriptionId, lastChargeDate, t
  * Process a scheduled charge using Flutterwave
  */
 async function processCharge(billingSchedule) {
+    let subscription = null;
     try {
         console.log(`Processing ${billingSchedule.chargeType} for user ${billingSchedule.userId}...`);
 
-        const subscription = await Subscription.findById(billingSchedule.subscriptionId);
+        subscription = await Subscription.findById(billingSchedule.subscriptionId);
         if (!subscription) {
             throw new Error('Subscription not found');
         }
 
-        // Get customer ID and payment token
         const customerId = subscription.customerId;
         const paymentToken = subscription.paymentId;
 
@@ -88,94 +116,133 @@ async function processCharge(billingSchedule) {
             throw new Error('Customer ID or payment token not found');
         }
 
-        // Create charge using Flutterwave tokenized charge. The tx_ref is
-        // derived from the schedule id so ops can always trace the attempt,
-        // even if the response (and its transaction id) is lost to a crash.
+        const currency = String(
+            billingSchedule.currency || subscription.pricing?.currency || 'USD'
+        ).toUpperCase();
+        const interval = normalizeBillingInterval(
+            billingSchedule.interval || subscription.pricing?.interval || 'monthly'
+        );
+        const tier = billingSchedule.tier || subscription.tier || 'pro';
+        const txRef = `charge_${billingSchedule._id}`;
+
         const payload = {
             token: paymentToken,
-            currency: 'USD',
-            country: 'US',
-            amount: billingSchedule.amount / 100, // Convert cents to dollars
+            currency,
+            country: countryForCurrency(currency),
+            amount: billingSchedule.amount / 100,
             email: subscription.email || 'customer@buildershq.com',
-            tx_ref: `charge_${billingSchedule._id}`,
+            tx_ref: txRef,
             narration: `BuildrsHQ ${billingSchedule.chargeType.replace('_', ' ')}`,
         };
 
         const response = await flw.Tokenized.charge(payload);
 
         if (response.status === 'success') {
-            // Update billing schedule
+            const now = new Date();
+            const nextPeriodEnd = periodEndFrom(now, interval);
+
             billingSchedule.provider = 'flutterwave';
             billingSchedule.status = 'completed';
             billingSchedule.flutterwaveTransactionId = response.data.id;
             billingSchedule.providerStatus = response.data.status || null;
-            billingSchedule.completedAt = new Date();
+            billingSchedule.completedAt = now;
             await billingSchedule.save();
 
-            // Update subscription
+            subscription.startDate = subscription.startDate || now;
+            subscription.endDate = nextPeriodEnd;
+            subscription.nextBillingDate = nextPeriodEnd;
+            if (typeof subscription.upgradeTo === 'function') {
+                subscription.upgradeTo(tier);
+            }
+
             if (billingSchedule.chargeType === 'first_charge') {
-                subscription.firstChargeAt = new Date();
+                subscription.firstChargeAt = now;
                 subscription.firstChargeCompleted = true;
                 subscription.billingCycle = 1;
                 subscription.status = 'active';
                 await subscription.save();
 
-                // Schedule second charge
                 await scheduleSecondCharge(
                     billingSchedule.userId,
                     billingSchedule.subscriptionId,
-                    new Date(),
-                    subscription.tier
+                    now,
+                    tier,
+                    { currency, interval, amountMinor: billingSchedule.amount }
                 );
-            } else if (billingSchedule.chargeType === 'second_charge') {
-                subscription.billingCycle = 2;
+            } else {
+                subscription.billingCycle = (subscription.billingCycle || 0) + 1;
+                subscription.status = 'active';
                 await subscription.save();
 
-                // Schedule first recurring charge
                 await scheduleRecurringCharge(
                     billingSchedule.userId,
                     billingSchedule.subscriptionId,
-                    new Date(),
-                    subscription.tier
-                );
-            } else if (billingSchedule.chargeType === 'recurring') {
-                subscription.billingCycle += 1;
-                subscription.nextBillingDate = new Date(Date.now() + (30 * 24 * 60 * 60 * 1000));
-                await subscription.save();
-
-                // Schedule next recurring charge
-                await scheduleRecurringCharge(
-                    billingSchedule.userId,
-                    billingSchedule.subscriptionId,
-                    new Date(),
-                    subscription.tier
+                    now,
+                    tier,
+                    { currency, interval, amountMinor: billingSchedule.amount }
                 );
             }
 
+            await paymentLedger.recordFromWebhook({
+                eventId: `flutterwave:${response.data.id || txRef}`,
+                type: 'charge.completed',
+                provider: 'flutterwave',
+                userId: String(billingSchedule.userId),
+                plan: tier,
+                interval,
+                status: 'active',
+                customerId: subscription.customerId || null,
+                subscriptionId: txRef,
+                currency,
+                amountMinor: billingSchedule.amount,
+                ledger: {
+                    chargeId: response.data.id ? String(response.data.id) : txRef,
+                    grossMinor: billingSchedule.amount,
+                    paymentMethod: 'card',
+                    customerEmail: subscription.email || null,
+                },
+            });
+
             console.log(`✓ Successfully processed ${billingSchedule.chargeType} for user ${billingSchedule.userId}`);
             return { success: true, data: response.data };
-        } else {
-            billingSchedule.provider = 'flutterwave';
-            billingSchedule.providerStatus =
-                (response.data && response.data.status) || null;
-            throw new Error(response.message || 'Charge failed');
         }
 
+        billingSchedule.provider = 'flutterwave';
+        billingSchedule.providerStatus = (response.data && response.data.status) || null;
+        throw new Error(response.message || 'Charge failed');
     } catch (error) {
         console.error(`✗ Charge failed for user ${billingSchedule.userId}:`, error.message);
 
-        // Update billing schedule with error
         billingSchedule.provider = 'flutterwave';
         billingSchedule.status = 'failed';
         billingSchedule.error = error.message;
         billingSchedule.attempts += 1;
         await billingSchedule.save();
 
-        // Update subscription status
-        const subscription = await Subscription.findById(billingSchedule.subscriptionId);
-        if (subscription) {
-            subscription.status = 'past_due';
-            await subscription.save();
+        const sub = subscription || await Subscription.findById(billingSchedule.subscriptionId);
+        if (sub) {
+            sub.status = 'past_due';
+            await sub.save();
+
+            await paymentLedger.recordFromWebhook({
+                eventId: `flutterwave:fail:${billingSchedule._id}:${billingSchedule.attempts}`,
+                type: 'charge.completed',
+                provider: 'flutterwave',
+                userId: String(sub.userId || billingSchedule.userId),
+                plan: billingSchedule.tier || sub.tier || 'pro',
+                interval: billingSchedule.interval || sub.pricing?.interval || 'monthly',
+                status: 'past_due',
+                customerId: sub.customerId || null,
+                subscriptionId: `charge_${billingSchedule._id}`,
+                currency: String(billingSchedule.currency || sub.pricing?.currency || 'USD').toUpperCase(),
+                amountMinor: billingSchedule.amount,
+                ledger: {
+                    chargeId: `charge_${billingSchedule._id}`,
+                    grossMinor: billingSchedule.amount,
+                    paymentMethod: 'card',
+                    failureReason: error.message,
+                },
+            });
         }
 
         return { success: false, error: error.message };
@@ -190,21 +257,16 @@ async function processScheduledCharges() {
         const now = new Date();
         const oneMinuteFromNow = new Date(now.getTime() + (60 * 1000));
 
-        // Find all pending charges that are due within the next minute
         const dueCharges = await BillingSchedule.find({
             status: 'pending',
             provider: 'flutterwave',
-            scheduledFor: {
-                $lte: oneMinuteFromNow
-            }
+            scheduledFor: { $lte: oneMinuteFromNow }
         });
 
         console.log(`Found ${dueCharges.length} charges to process`);
 
         let claimedCount = 0;
         for (const charge of dueCharges) {
-            // Atomic claim (see billingScheduler.processCharge): concurrent
-            // ticks must not both charge. Loser skips silently.
             const claimed = await BillingSchedule.findOneAndUpdate(
                 { _id: charge._id, status: 'pending' },
                 { status: 'processing', lastAttempt: new Date() },

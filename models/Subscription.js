@@ -119,8 +119,8 @@ const subscriptionSchema = new mongoose.Schema({
     // Payment
     paymentProvider: {
         type: String,
-        enum: ['stripe', 'paystack', 'flutterwave', 'manual'],
-        default: 'stripe'
+        enum: ['paystack', 'flutterwave', 'manual'],
+        default: 'paystack'
     },
     paymentId: String,
     customerId: String,

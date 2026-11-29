@@ -26,6 +26,6 @@ describe('legacy Paystack webhook', () => {
             });
 
         expect(response.status).toBe(410);
-        expect(response.body.message).toMatch(/paystack-billing\/webhook/);
+        expect(response.body.message).toMatch(/billing\/paystack\/webhook|paystack-billing\/webhook/);
     });
 });

@@ -60,7 +60,6 @@ const adminRoutes = require('./routes/admin');
 const adminAuthRoutes = require('./routes/admin-auth');
 const { requirePlatformAdmin, adminPanelLimiter } = require('./middleware/platformAdmin');
 const { maintenanceMode } = require('./middleware/maintenanceMode');
-const trialBillingRoutes = require('./routes/trial-billing');
 const paystackBillingRoutes = require('./routes/paystack-billing');
 const supportRoutes = require('./routes/support');
 const notificationsRoutes = require('./routes/notifications');
@@ -515,7 +514,6 @@ app.use('/api/admin/disputes', adminPanelLimiter, requirePlatformAdmin, require(
 app.use('/api/admin/insights', adminPanelLimiter, requirePlatformAdmin, require('./routes/admin-insights'));
 app.use('/api/admin/settings', adminPanelLimiter, requirePlatformAdmin, require('./routes/admin-settings'));
 app.use('/api/admin/notifications', adminPanelLimiter, requirePlatformAdmin, require('./routes/admin-notifications'));
-app.use('/api/trial-billing', legacyBillingDeprecation('legacy trial billing API'), trialBillingRoutes);
 app.use('/api/paystack-billing', legacyBillingDeprecation('legacy Paystack billing API'), paystackBillingRoutes);
 app.use('/api/flutterwave-billing', legacyBillingDeprecation('legacy Flutterwave billing API'), flutterwaveBillingRoutes);
 app.use('/api/support', supportRoutes);
@@ -569,7 +567,6 @@ app.use('/api/v1/billing', billingV1Routes);
 // while they are extracted. Legacy URLs stay mounted only for old clients and
 // provider callbacks, and are deprecation-wrapped above.
 app.use('/api/v1/billing/subscription', subscriptionRoutes);
-app.use('/api/v1/billing/trial', trialBillingRoutes);
 app.use('/api/v1/billing/paystack', paystackBillingRoutes);
 app.use('/api/v1/billing/flutterwave', flutterwaveBillingRoutes);
 app.use('/api/projects', checkTrialStatus, enforceDeploymentLimit(), projectRoutes);
@@ -720,7 +717,7 @@ app.get('/api/docs', (req, res) => {
                 'AI Pair Programming (/api/ai-pair)',
                 'Team Collaboration (/api/company, /api/messaging, /api/collaboration)',
                 'Integrations (/api/integrations)',
-                'Subscription & Billing (/api/subscription, /api/trial-billing, /api/paystack-billing)',
+                'Subscription & Billing (/api/subscription, /api/v1/billing, /api/paystack-billing, /api/flutterwave-billing)',
                 'Support System (/api/support)',
                 'Meetings (/api/meetings)',
                 'Notifications (/api/notifications)'

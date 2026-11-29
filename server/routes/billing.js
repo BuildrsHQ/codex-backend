@@ -18,49 +18,80 @@ const router = express.Router();
 // Server-side pricing (decisions 3.5/3.6): amounts and currencies come from
 // docs/regionalPricing.json via resolvePrice — client-supplied `amount` is
 // NEVER trusted (pay-$0.01-for-pro), redirect URLs are fixed (client URLs are
-// open redirect), and team tiers bill in standard USD. Yearly off-Stripe
-// rails are still 400 (no multiple decided).
+// open redirect), and team tiers bill in standard USD.
 const MONTHLY_USD = { pro: 20, pro_plus: 60, team_standard: 40, team_premium: 120 };
+
+router.get('/providers', (_req, res) => {
+  const { loadTable } = require('../../config/regionalPricing');
+  let table = null;
+  try {
+    table = loadTable();
+  } catch {
+    table = null;
+  }
+  const providers = [
+    {
+      id: 'paystack',
+      name: 'Paystack',
+      configured: Boolean(process.env.PAYSTACK_SECRET_KEY),
+      currency: 'NGN',
+      description: 'Card, bank transfer, mobile money (NGN)',
+    },
+    {
+      id: 'flutterwave',
+      name: 'Flutterwave',
+      configured: Boolean(process.env.FLUTTERWAVE_SECRET_KEY),
+      currency: 'USD',
+      description: 'International cards, bank, USSD, mobile money (USD)',
+    },
+  ];
+  res.json({
+    success: true,
+    providers,
+    available: providers.filter((p) => p.configured).map((p) => p.id),
+    regionalPricing: table
+      ? {
+          annualMultiple: table.annual_multiple || 10,
+          tiers: table.pricing_tiers || {},
+        }
+      : null,
+  });
+});
 
 // Checkout needs auth; webhook must NOT (providers call it without a JWT).
 router.post('/checkout', authenticateToken, async (req, res) => {
   try {
     const { plan = 'pro', interval = 'monthly', country, currency, provider: hint, email, lat, lng } = req.body || {};
-    if (hint === 'stripe') {
-      return res.status(400).json({ success: false, message: 'Stripe rail retired — see regional gateway map' });
+    if (hint && !['paystack', 'flutterwave', 'flutterwave_global'].includes(hint)) {
+      return res.status(400).json({ success: false, message: 'Unsupported payment provider; use paystack or flutterwave' });
     }
     const provider = hint || routeProvider({ country, currency });
     const adapter = getAdapter(provider);
     const FRONTEND = process.env.FRONTEND_URL || 'http://localhost:5500';
     const priced = resolvePrice(plan, currency);
+    if (interval !== 'monthly' && interval !== 'yearly') {
+      return res.status(400).json({ success: false, message: 'Unknown billing interval' });
+    }
+    let amount = priced.amount != null ? priced.amount : MONTHLY_USD[plan];
+    if (!amount) {
+      return res.status(400).json({ success: false, message: 'Unknown plan (enterprise is custom pricing)' });
+    }
+    if (interval === 'yearly') {
+      const { loadTable } = require('../../config/regionalPricing');
+      amount = amount * (loadTable().annual_multiple || 10);
+    }
     const params = {
       userId: req.userId,
       email: email || req.user?.email,
       plan,
       interval,
+      amount,
       currency: priced.currency,
       successUrl: `${FRONTEND}/payment-success?provider=${provider}`,
       cancelUrl: `${FRONTEND}/pricing`,
       callbackUrl: `${FRONTEND}/payment-success?provider=${provider}`,
       redirectUrl: `${FRONTEND}/payment-success?provider=${provider}`,
     };
-    if (provider !== 'stripe') {
-      // Stripe prices via env price IDs (immune while the rail exists);
-      // other rails take amounts computed above — never the client's.
-      // Yearly = monthly × annual_multiple (10 ≈ 2 months free).
-      if (interval !== 'monthly' && interval !== 'yearly') {
-        return res.status(400).json({ success: false, message: 'Unknown billing interval' });
-      }
-      let monthly = priced.amount != null ? priced.amount : MONTHLY_USD[plan];
-      if (!monthly) {
-        return res.status(400).json({ success: false, message: 'Unknown plan (enterprise is custom pricing)' });
-      }
-      if (interval === 'yearly') {
-        const { loadTable } = require('../../config/regionalPricing');
-        monthly = monthly * (loadTable().annual_multiple || 10);
-      }
-      params.amount = monthly;
-    }
     const result = await adapter.createCheckout(params);
     res.json({ success: true, data: { provider, ...result, edge: nearestEdge({ country, currency, lat, lng }) } });
   } catch (err) {
@@ -76,7 +107,7 @@ router.post('/webhook/:provider', async (req, res) => {
     const adapter = getAdapter(provider);
     const rawBody = req.rawBody || Buffer.from(JSON.stringify(req.body || {}));
     const signature =
-      req.headers['stripe-signature'] || req.headers['x-paystack-signature'] || req.headers['verif-hash'];
+      req.headers['x-paystack-signature'] || req.headers['verif-hash'] || req.headers['flw-signature'];
     const normalized = await adapter.verifyWebhook({ rawBody, signature, headers: req.headers });
     normalized.provider = provider;
     // Ledger first: a verified charge is money received even if the

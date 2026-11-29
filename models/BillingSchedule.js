@@ -24,23 +24,30 @@ const billingScheduleSchema = new mongoose.Schema({
         type: Number,
         required: true
     },
+    currency: {
+        type: String,
+        default: 'USD'
+    },
+    interval: {
+        type: String,
+        enum: ['monthly', 'yearly'],
+        default: 'monthly'
+    },
+    tier: {
+        type: String,
+        default: 'pro'
+    },
     status: {
         type: String,
         enum: ['pending', 'processing', 'completed', 'failed', 'cancelled'],
         default: 'pending'
     },
-    // Which rail created this row. Older rows predate this field; the reaper
-    // infers their provider from the stored reference before falling back to
-    // Stripe.
+    // Which rail created this row.
     provider: {
         type: String,
-        enum: ['stripe', 'paystack', 'flutterwave']
+        enum: ['paystack', 'flutterwave']
     },
     idempotencyKey: String,
-    stripePaymentIntentId: String,
-    // These were written by the provider schedulers but never declared, so
-    // Mongoose strict mode silently dropped them. The reaper needs them to
-    // verify a stuck charge against the provider.
     paystackReference: String,
     flutterwaveTransactionId: String,
     // Last status returned by the provider during reconciliation.

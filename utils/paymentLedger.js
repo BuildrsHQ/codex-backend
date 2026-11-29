@@ -8,17 +8,14 @@ const { nextSequence } = require('../models/Counter');
 const { notifyAdmins } = require('./adminNotifications');
 
 const SUCCESS_EVENTS = {
-    stripe: new Set(['invoice.paid']),
     paystack: new Set(['charge.success']),
     flutterwave: new Set(['charge.completed']), // status decides success/failure
 };
 const FAILURE_EVENTS = {
-    stripe: new Set(['invoice.payment_failed']),
     paystack: new Set(['charge.failed']),
     flutterwave: new Set(),
 };
 const REFUND_EVENTS = {
-    stripe: new Set(['charge.refunded']),
     paystack: new Set(['refund.processed', 'refund.failed']),
     flutterwave: new Set(['refund.completed']),
 };
@@ -123,6 +120,7 @@ async function recordCharge(normalized, outcome) {
         providerEventId: normalized.eventId,
         providerReference,
         providerCustomerId: normalized.customerId ? String(normalized.customerId) : null,
+        type: ledger.type === 'one_time' ? 'one_time' : 'subscription_payment',
         plan: normalized.plan || subscription?.tier || null,
         interval: normalized.interval === 'yearly' ? 'yearly' : 'monthly',
         amountMinor,
