@@ -26,6 +26,11 @@ import {
   ArrowUpRight,
   Globe,
   Gauge,
+  Sparkles,
+  CheckCircle2,
+  XCircle,
+  Terminal,
+  Wrench,
 } from 'lucide-react';
 
 /* ------------------------------------------------------------------ */
@@ -162,6 +167,51 @@ function runtimeLabel(runtime) {
   return map[runtime] || 'Node.js';
 }
 
+const FAILURE_STAGE_LABELS = {
+  validation: 'File Validation',
+  prepare: 'Source Preparation',
+  build: 'Build & Dependencies',
+  deploy: 'Container Launch',
+  start: 'App Startup',
+  verify: 'Health Check',
+  hook: 'Deploy Hook',
+  platform: 'Platform Infrastructure',
+};
+
+function selfHealChip(d) {
+  const sh = d?.selfHeal;
+  if (!sh?.status) return null;
+  if (sh.status === 'pending' || sh.status === 'running') {
+    return { label: sh.attempts ? `Auto-healing (${sh.attempts}/3)` : 'Auto-healing…', cls: 'deploy-status-building', spinning: true };
+  }
+  if (sh.status === 'succeeded') {
+    return { label: 'AI Fixed', cls: 'deploy-status-ready', spinning: false };
+  }
+  if (sh.requiredEnv?.length) {
+    return { label: `Needs ${sh.requiredEnv.length} Env Var${sh.requiredEnv.length === 1 ? '' : 's'}`, cls: 'deploy-status-failed', spinning: false };
+  }
+  if (sh.status === 'gave_up') {
+    return { label: 'Needs Manual Fix', cls: 'deploy-status-failed', spinning: false };
+  }
+  return null;
+}
+
+function extractClientFailureDigest(detail) {
+  if (detail?.failureDigest) return detail.failureDigest;
+  const raw = [detail?.runtimeLogs, detail?.buildLogs].filter(Boolean).join('\n');
+  if (!raw) return detail?.selfHeal?.lastError || '';
+  const lines = raw
+    .replace(/\u001b\[[0-9;]*[A-Za-z]/g, '')
+    .split('\n')
+    .map((line) => line.replace(/^#\d+\s+[\d.]+\s?/, '').trim())
+    .filter((line) => line && !/^total\s+\d+$/i.test(line) && !/Context contents:/i.test(line));
+  const matches = lines.filter((line) => (
+    /(?:error|failed|exception|cannot find|module not found|err!|enoent|syntaxerror|type error|exit code|exited with|missing|traceback)/i.test(line)
+  ));
+  const chosen = matches.length ? matches.slice(-6) : lines.slice(-6);
+  return chosen.join('\n').slice(0, 900);
+}
+
 /* ================================================================== */
 /* Deployment page — Figma "Deployment" section (TN...NP1 / 718:67538) */
 /* Screens: list · details-overview · details-build-logs · create x3  */
@@ -219,6 +269,7 @@ export default function DeploymentPage() {
   const [domainInput, setDomainInput] = useState('');
   const [scaleForm, setScaleForm] = useState({ min: 1, max: 1, desired: 1 });
   const [promoteTarget, setPromoteTarget] = useState('');
+  const [quickEnvValues, setQuickEnvValues] = useState({});
 
   const loadDeployments = useCallback(async (options = {}) => {
     try {
@@ -488,6 +539,50 @@ export default function DeploymentPage() {
     }
   };
 
+  const triggerHeal = async (d) => {
+    if (!d?._id) return;
+    setActionBusy('heal');
+    setError(null);
+    try {
+      const data = await apiFetch(`/api/deployments/${d._id}/heal`, { method: 'POST', noCache: true });
+      if (data?.deployment) {
+        setDetail(data.deployment);
+        setDeployments((prev) => prev.map((x) => (String(x._id) === String(d._id) ? { ...x, ...data.deployment } : x)));
+      }
+    } catch (err) {
+      setError(err?.data?.error || err?.data?.message || err?.message || 'Could not start AI auto-heal');
+    } finally {
+      setActionBusy(null);
+    }
+  };
+
+  const saveQuickRequiredEnv = async (d) => {
+    const required = d?.selfHeal?.requiredEnv || [];
+    if (!d?._id || !required.length) return;
+    const entries = required
+      .map((item) => ({ key: item.key, value: String(quickEnvValues[item.key] || '').trim(), secret: true }))
+      .filter((item) => item.value);
+    if (!entries.length) {
+      setError('Enter at least one required environment variable value first.');
+      return;
+    }
+    setActionBusy('quick-env');
+    setError(null);
+    try {
+      await apiFetch(`/api/deployments/${d._id}/env`, {
+        method: 'PATCH',
+        noCache: true,
+        body: JSON.stringify({ env: entries }),
+      });
+      setQuickEnvValues({});
+      await Promise.all([fetchDetail(d._id, { forceRefresh: true }), loadDeployments({ forceRefresh: true })]);
+    } catch (err) {
+      setError(err?.data?.error || err?.data?.message || err?.message || 'Failed to save environment variables');
+    } finally {
+      setActionBusy(null);
+    }
+  };
+
   const stopDeployment = async (d) => {
     if (!window.confirm(`Stop ${d.subdomain}.buildrshq.dev? This tears down the running container.`)) return;
     try {
@@ -663,6 +758,16 @@ export default function DeploymentPage() {
                                 <span className={`deploy-pill ${meta.cls}`}>
                                   <span className="deploy-pill-dot" />{meta.label}
                                 </span>
+                                {(() => {
+                                  const chip = selfHealChip(d);
+                                  if (!chip) return null;
+                                  return (
+                                    <span className={`deploy-pill ${chip.cls} deploy-list-row-pill`}>
+                                      {chip.spinning ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
+                                      {chip.label}
+                                    </span>
+                                  );
+                                })()}
                                 {d.status === 'success' && d.monitor?.status === 'down' && (
                                   <span className="deploy-pill deploy-status-failed deploy-list-row-pill">
                                     <span className="deploy-pill-dot" />Down
@@ -756,22 +861,135 @@ export default function DeploymentPage() {
                               <SummaryField label="Commit" value={commitFor(detail)} />
                               <SummaryField label="Region" value={detail.region || detail.metadata?.region || 'iad1'} />
                             </div>
-                            {detail.errorMessage && (
-                              <div className="deploy-failure">
-                                <OctagonAlert className="w-4 h-4" />
-                                <span>{detail.errorMessage}</span>
+                            {detail.status === 'failed' && (() => {
+                              const stageText = FAILURE_STAGE_LABELS[detail.failureStage] || detail.failureStage || 'Deployment';
+                              const faultLabel = detail.fault === 'platform' ? 'Platform infrastructure issue' : 'Your code / build configuration';
+                              const digestPreview = extractClientFailureDigest(detail);
+                              return (
+                                <div className="deploy-diagnostic-box">
+                                  <div className="deploy-diagnostic-head">
+                                    <div className="deploy-diagnostic-title">
+                                      <OctagonAlert className="w-4 h-4 shrink-0" />
+                                      <span>Failed during <strong>{stageText}</strong> · {faultLabel}</span>
+                                    </div>
+                                    <button type="button" className="deploy-btn-outline" onClick={() => setDetailTab('logs')}>
+                                      <Terminal className="w-3.5 h-3.5" /> Full Logs
+                                    </button>
+                                  </div>
+                                  {detail.errorMessage && (
+                                    <p className="deploy-diagnostic-msg">{detail.errorMessage}</p>
+                                  )}
+                                  {digestPreview && (
+                                    <pre className="deploy-diagnostic-pre"><code>{digestPreview}</code></pre>
+                                  )}
+                                </div>
+                              );
+                            })()}
+
+                            {detailSteps.length > 0 && (
+                              <div className="deploy-heal-steps">
+                                {detailSteps.map((step) => (
+                                  <span key={step.name} className={`deploy-step-chip is-${step.status || 'pending'}`}>
+                                    {step.status === 'running' ? <Loader2 className="w-3 h-3 animate-spin" />
+                                      : step.status === 'done' ? <CheckCircle2 className="w-3 h-3" />
+                                      : step.status === 'failed' ? <XCircle className="w-3 h-3" />
+                                      : <span className="deploy-pill-dot" />}
+                                    <span>{step.name}</span>
+                                  </span>
+                                ))}
                               </div>
                             )}
-                            {detail.selfHeal?.status && detail.selfHeal.status !== 'succeeded' && (
-                              <div className="deploy-failure deploy-failure-warn">
-                                <RefreshCw className="w-4 h-4 animate-spin" />
-                                <span>
-                                  Self-heal {detail.selfHeal.status}
-                                  {detail.selfHeal.summary ? ` — ${detail.selfHeal.summary}` : ''}
-                                  {detail.selfHeal.progress ? ` · ${detail.selfHeal.progress}` : ''}
-                                </span>
-                              </div>
-                            )}
+
+                            {(detail.selfHeal?.status || detail.status === 'failed') && (() => {
+                              const sh = detail.selfHeal || {};
+                              const st = sh.status;
+                              const isHealerActive = st === 'pending' || st === 'running';
+                              const isHealed = st === 'succeeded';
+                              const cardClass = isHealed
+                                ? 'deploy-heal-card deploy-heal-succeeded'
+                                : isHealerActive
+                                  ? 'deploy-heal-card deploy-heal-running'
+                                  : 'deploy-heal-card deploy-heal-failed';
+                              return (
+                                <div className={cardClass}>
+                                  <div className="deploy-heal-head">
+                                    <div className="deploy-heal-title">
+                                      {isHealerActive ? (
+                                        <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                                      ) : isHealed ? (
+                                        <CheckCircle2 className="w-4 h-4 shrink-0" />
+                                      ) : (
+                                        <Wrench className="w-4 h-4 shrink-0" />
+                                      )}
+                                      <span>
+                                        {isHealed
+                                          ? 'AI Auto-Heal repaired & redeployed'
+                                          : isHealerActive
+                                            ? `AI Auto-Heal active${sh.attempts ? ` (Attempt ${sh.attempts}/3)` : ''}`
+                                            : st === 'gave_up'
+                                              ? 'AI Auto-Heal stopped — review below'
+                                              : 'AI Auto-Heal ready'}
+                                      </span>
+                                    </div>
+                                    <div className="deploy-heal-actions">
+                                      {sh.agentExecutionId && (
+                                        <button
+                                          type="button"
+                                          className="deploy-btn-outline"
+                                          onClick={() => router.push(`/ai-agents?session=${sh.agentExecutionId}`)}
+                                        >
+                                          <Sparkles className="w-3.5 h-3.5" /> {isHealerActive ? 'Watch AI Session' : 'View AI Session'}
+                                        </button>
+                                      )}
+                                      {detail.status === 'failed' && !isHealerActive && (
+                                        <button
+                                          type="button"
+                                          className="deploy-btn-primary"
+                                          disabled={opBusy}
+                                          onClick={() => triggerHeal(detail)}
+                                        >
+                                          {actionBusy === 'heal'
+                                            ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                            : <Sparkles className="w-3.5 h-3.5" />}
+                                          {st === 'gave_up' ? 'Retry AI Auto-Heal' : 'Run AI Auto-Heal'}
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                  {(sh.progress || sh.summary) && (
+                                    <p className="deploy-heal-copy">{isHealed ? sh.summary : (sh.progress || sh.summary)}</p>
+                                  )}
+                                  {Array.isArray(sh.requiredEnv) && sh.requiredEnv.length > 0 && (
+                                    <div className="deploy-env-quick">
+                                      <p className="deploy-env-quick-title">Missing environment variables detected by AI:</p>
+                                      <div className="deploy-env-quick-grid">
+                                        {sh.requiredEnv.map((item) => (
+                                          <label key={item.key} className="deploy-env-quick-field">
+                                            <span className="deploy-mono">{item.key}</span>
+                                            {item.reason && <small>{item.reason}</small>}
+                                            <input
+                                              type="password"
+                                              className="deploy-input"
+                                              placeholder={`Enter ${item.key}`}
+                                              value={quickEnvValues[item.key] || ''}
+                                              onChange={(e) => setQuickEnvValues((prev) => ({ ...prev, [item.key]: e.target.value }))}
+                                            />
+                                          </label>
+                                        ))}
+                                      </div>
+                                      <button
+                                        type="button"
+                                        className="deploy-btn-primary"
+                                        disabled={opBusy}
+                                        onClick={() => saveQuickRequiredEnv(detail)}
+                                      >
+                                        {actionBusy === 'quick-env' ? 'Saving & Redeploying…' : 'Save Env Vars & Redeploy'}
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })()}
                           </section>
 
                           <div className="deploy-grid-2">

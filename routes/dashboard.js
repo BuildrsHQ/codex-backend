@@ -9,6 +9,7 @@ const { authenticateToken } = require('../middleware/auth');
 const { canonicalTier } = require('../utils/tierNames');
 const providerSync = require('../utils/providerSync');
 const { sendError, sendInternalError } = require('../utils/httpErrors');
+const realtimeBus = require('../utils/realtimeBus');
 
 /**
  * @swagger
@@ -491,6 +492,8 @@ router.post('/sync/:platform', authenticateToken, async (req, res) => {
             await IntegrationData.deleteMany({ userId: req.userId, platform });
             await IntegrationData.insertMany(docs);
         }
+
+        realtimeBus.emitProjectUpdate?.(req.userId, { type: 'integration:synced', platform, itemsAdded: docs.length });
 
         res.json({
             success: true,

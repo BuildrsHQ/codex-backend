@@ -259,11 +259,20 @@ async function redeployDeployment({
       buildLogs: deployment.buildLogs,
       runtimeLogs: deployment.runtimeLogs,
     });
+    const selfHealMod = (() => {
+      try { return require('./deploymentSelfHeal'); } catch { return null; }
+    })();
+    const rootCause = typeof selfHealMod?.summarizeRootCause === 'function'
+      ? selfHealMod.summarizeRootCause(deployment, 180)
+      : '';
+    const failNotice = rootCause
+      ? `${subdomain}.buildrshq.dev failed (${deployment.failureStage || 'build'}): ${rootCause}${scheduleOnFailure ? ' AI auto-heal queued.' : ''}`
+      : `${deployment.errorMessage}${scheduleOnFailure ? ' AI auto-heal queued.' : ''}`;
     notifyDeploymentEvent({
       type: 'deployment_failed',
       deployment: { _id: deployment._id, environment: subdomain, company: workspaceId },
       userId,
-      detail: deployment.errorMessage,
+      detail: failNotice,
     });
     if (scheduleOnFailure) scheduleSelfHeal(deployment._id);
     throw error;

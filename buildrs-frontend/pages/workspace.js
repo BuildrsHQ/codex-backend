@@ -1,10 +1,11 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import Sidebar from '../components/Sidebar';
 import AuthGuard from '../components/AuthGuard';
 import useAuthStore from '../store/authStore';
-import { apiFetch, companyApi, projectApi } from '../lib/api';
+import { apiFetch, companyApi, peekApiCache, projectApi } from '../lib/api';
+import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 import { getAvatarUrl } from '../lib/utils';
 import { Plus, FolderOpen, Users, Calendar, X } from 'lucide-react';
 
@@ -13,9 +14,13 @@ export default function Workspace() {
   const user = useAuthStore((s) => s.user);
   const subscription = useAuthStore((s) => s.subscription);
 
-  const [workspaces, setWorkspaces] = useState([]);
-  const [projects, setProjects] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const cachedCompanies = peekApiCache('/api/company/my-companies')?.companies;
+  const cachedProjects = peekApiCache('/api/projects')?.projects;
+  const hasCachedInitial = Array.isArray(cachedCompanies) && Array.isArray(cachedProjects);
+  const [workspaces, setWorkspaces] = useState(() => (Array.isArray(cachedCompanies) ? cachedCompanies : []));
+  const [projects, setProjects] = useState(() => (Array.isArray(cachedProjects) ? cachedProjects : []));
+  const [loading, setLoading] = useState(() => !hasCachedInitial);
+  const hasLoadedRef = useRef(hasCachedInitial);
   const [selectedWorkspace, setSelectedWorkspace] = useState(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -23,12 +28,15 @@ export default function Workspace() {
   const [newDescription, setNewDescription] = useState('');
   const [error, setError] = useState('');
 
-  const loadWorkspaces = useCallback(async () => {
+  const loadWorkspaces = useCallback(async ({ forceRefresh = false } = {}) => {
     try {
+      if (!hasLoadedRef.current) setLoading(true);
+      const opts = forceRefresh ? { forceRefresh: true } : {};
       const [companyRes, projectRes] = await Promise.all([
-        companyApi.getMyCompanies(),
-        projectApi.list(),
+        companyApi.getMyCompanies(opts),
+        projectApi.list(opts),
       ]);
+      hasLoadedRef.current = true;
       setWorkspaces(companyRes.companies || []);
       setProjects(projectRes.projects || []);
     } catch (err) {
@@ -40,6 +48,9 @@ export default function Workspace() {
 
   useEffect(() => {
     loadWorkspaces();
+    return subscribeRealtimeDomain(['workspace', 'projects'], () => {
+      loadWorkspaces({ forceRefresh: true });
+    });
   }, [loadWorkspaces]);
 
   const getProjectCount = (workspaceId) => {

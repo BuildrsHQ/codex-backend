@@ -3,7 +3,8 @@ import Head from 'next/head';
 import Sidebar from '../components/Sidebar';
 import AuthGuard from '../components/AuthGuard';
 import useAuthStore from '../store/authStore';
-import { apiFetch, SOCKET_URL, isDemoTourActive } from '../lib/api';
+import { apiFetch, peekApiCache } from '../lib/api';
+import { subscribeCollabEvent, subscribeRealtimeDomain } from '../lib/realtimeClient';
 import {
   Bot,
   Send,
@@ -31,7 +32,6 @@ import {
 } from 'lucide-react';
 import { getTierLimits, normalizeTier } from '../lib/tier';
 import { useRouter } from 'next/router';
-import { io } from 'socket.io-client';
 import { useCurrentCompany } from '../hooks/useCurrentCompany';
 import { normalizeProgress, progressLabel } from '../lib/agentProgress';
 import { ReasoningSummary, ThinkingBubble } from '../components/AgentReasoning';
@@ -510,12 +510,15 @@ export default function AiPair() {
   const aiLimit = getAiLimitForTier(tier);
   const aiEnabled = getTierLimits(tier).features.aiPair || aiLimit > 0;
 
-  const [sessions, setSessions] = useState([]);
+  const cachedChatSessions = peekApiCache('/api/ai-pair/sessions')?.sessions;
+  const [sessions, setSessions] = useState(() => (Array.isArray(cachedChatSessions) ? cachedChatSessions : []));
   const [activeSession, setActiveSession] = useState(null);
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
-  const [loadingSessions, setLoadingSessions] = useState(true);
+  const [loadingSessions, setLoadingSessions] = useState(() => !Array.isArray(cachedChatSessions));
+  const hasLoadedChatRef = useRef(Array.isArray(cachedChatSessions));
+  const hasLoadedAgentRunsRef = useRef(false);
   const [error, setError] = useState(null);
   const [showNewSession, setShowNewSession] = useState(false);
   const [repos, setRepos] = useState([]);
@@ -587,9 +590,15 @@ export default function AiPair() {
 
   useEffect(() => {
     if (activeView !== 'runs') return undefined;
-    fetchAgentSessions();
-    const id = setInterval(() => fetchAgentSessions(undefined, { noCache: true }), 5000);
-    return () => clearInterval(id);
+    fetchAgentSessions(undefined, { silent: hasLoadedAgentRunsRef.current });
+    const id = setInterval(() => fetchAgentSessions(undefined, { silent: true }), 15000);
+    const offDomain = subscribeRealtimeDomain(['agents'], () => {
+      fetchAgentSessions(undefined, { silent: true });
+    });
+    return () => {
+      clearInterval(id);
+      offDomain();
+    };
   }, [activeView, selectedExecution?._id]);
 
   useEffect(() => {
@@ -597,14 +606,8 @@ export default function AiPair() {
   }, [messages, loading]);
 
   useEffect(() => {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('authToken') : null;
-    if (!token || isDemoTourActive()) return;
-    const socketUrl = SOCKET_URL;
-    const sock = io(`${socketUrl}/collab`, { auth: { token }, transports: ['websocket', 'polling'] });
-    agentSocketRef.current = sock;
     subagentParentRef.current = null;
     setSubagents([]);
-    sock.on('connect', () => sock.emit('agent:join'));
 
     // The room is per user, so only accept workers that belong to the run the
     // composer started. The first event establishes the parent execution id.
@@ -617,20 +620,59 @@ export default function AiPair() {
       }
       setSubagents((prev) => mergeSubagent(prev, worker));
     };
-    sock.on('agent:subagent:spawned', acceptSubagent);
-    sock.on('agent:subagent:progress', acceptSubagent);
-    sock.on('agent:subagent:complete', acceptSubagent);
-    sock.on('agent:subagent:error', acceptSubagent);
-    sock.on('agent:progress', (p) => {
-      if (!p || !p.type) return;
-      const step = normalizeProgress(p);
-      setAgentSteps((prev) => [...prev.slice(-19), step]);
-      setMessages((prev) => attachStepToThinking(prev, step));
+
+    const offSpawn = subscribeCollabEvent('agent:subagent:spawned', acceptSubagent);
+    const offSubProgress = subscribeCollabEvent('agent:subagent:progress', acceptSubagent);
+    const offSubComplete = subscribeCollabEvent('agent:subagent:complete', acceptSubagent);
+    const offSubError = subscribeCollabEvent('agent:subagent:error', acceptSubagent);
+
+    const offStatus = subscribeCollabEvent('agent:execution-status', (update) => {
+      if (!update?.executionId) return;
+      const execId = String(update.executionId);
+      setAgentSessions((prev) => prev.map((item) => (
+        String(item._id) === execId
+          ? { ...item, status: update.status, ...(update.summary ? { summary: update.summary } : {}) }
+          : item
+      )));
+      setSelectedExecution((prev) => (
+        prev && String(prev._id) === execId
+          ? { ...prev, status: update.status, ...(update.summary ? { summary: update.summary } : {}) }
+          : prev
+      ));
+      fetchAgentSessions(selectedExecutionIdRef.current, { silent: true });
     });
+
+    const offProgress = subscribeCollabEvent('agent:progress', (p) => {
+      if (!p) return;
+      const eventKind = p.type || p.phase;
+      if (eventKind && !String(eventKind).toLowerCase().includes('thinking')) {
+        const step = normalizeProgress({ ...p, type: eventKind });
+        setAgentSteps((prev) => [...prev.slice(-19), step]);
+        setMessages((prev) => attachStepToThinking(prev, step));
+      }
+      if (!p.executionId || p.ephemeral || !p.message || String(p.phase || '').toLowerCase().includes('thinking')) return;
+      const execId = String(p.executionId);
+      const logEntry = {
+        timestamp: p.timestamp || new Date().toISOString(),
+        type: p.phase || p.type || 'progress',
+        message: p.message,
+      };
+      const appendLog = (item) => {
+        const existing = Array.isArray(item.terminalLog) ? item.terminalLog : [];
+        if (existing.length && existing[existing.length - 1]?.message === logEntry.message) return item;
+        return { ...item, terminalLog: [...existing, logEntry] };
+      };
+      setAgentSessions((prev) => prev.map((item) => (String(item._id) === execId ? appendLog(item) : item)));
+      setSelectedExecution((prev) => (prev && String(prev._id) === execId ? appendLog(prev) : prev));
+    });
+
     return () => {
-      sock.emit('agent:leave');
-      sock.disconnect();
-      agentSocketRef.current = null;
+      offSpawn();
+      offSubProgress();
+      offSubComplete();
+      offSubError();
+      offStatus();
+      offProgress();
     };
   }, [activeSession]);
 
@@ -660,24 +702,28 @@ export default function AiPair() {
   }
 
   async function fetchSessions() {
-    setLoadingSessions(true);
+    if (!hasLoadedChatRef.current) setLoadingSessions(true);
     try {
       const data = await apiFetch('/api/ai-pair/sessions');
-      if (data.success) setSessions(data.sessions || []);
+      if (data.success) {
+        hasLoadedChatRef.current = true;
+        setSessions(data.sessions || []);
+      }
     } catch (err) {
-      setError('Failed to load sessions');
+      if (!hasLoadedChatRef.current) setError('Failed to load sessions');
     } finally {
       setLoadingSessions(false);
     }
   }
 
-  async function fetchAgentSessions(preferredId, options = {}) {
+  async function fetchAgentSessions(preferredId, { silent = false, ...options } = {}) {
     const requestId = ++agentSessionsRequestRef.current;
-    setLoadingAgentSessions(true);
+    if (!silent && !hasLoadedAgentRunsRef.current) setLoadingAgentSessions(true);
     try {
-      const data = await apiFetch('/api/v1/agent/sessions', { noCache: true, ...options });
+      const data = await apiFetch('/api/v1/agent/sessions?lite=1', { noCache: true, ...options });
       const loadedSessions = data.sessions || [];
       if (requestId !== agentSessionsRequestRef.current) return;
+      hasLoadedAgentRunsRef.current = true;
       setAgentSessions(loadedSessions);
       const targetId = preferredId || selectedExecutionIdRef.current;
       const selected = targetId
@@ -685,13 +731,24 @@ export default function AiPair() {
         : loadedSessions[0];
       if (selected) {
         selectedExecutionIdRef.current = selected._id;
-        setSelectedExecution(selected);
+        setSelectedExecution((prev) => {
+          const prevLogs = Array.isArray(prev?.terminalLog) ? prev.terminalLog : [];
+          const nextLogs = Array.isArray(selected.terminalLog) ? selected.terminalLog : [];
+          return {
+            ...selected,
+            terminalLog: prev && String(prev._id) === String(selected._id) && prevLogs.length > nextLogs.length
+              ? prevLogs
+              : nextLogs,
+          };
+        });
       } else if (!targetId) {
         selectedExecutionIdRef.current = null;
         setSelectedExecution(null);
       }
     } catch (err) {
-      if (requestId === agentSessionsRequestRef.current) setError(err.message || 'Failed to load agent runs');
+      if (requestId === agentSessionsRequestRef.current && !hasLoadedAgentRunsRef.current) {
+        setError(err.message || 'Failed to load agent runs');
+      }
     } finally {
       if (requestId === agentSessionsRequestRef.current) setLoadingAgentSessions(false);
     }

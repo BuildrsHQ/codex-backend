@@ -4,7 +4,8 @@ import { useRouter } from 'next/router';
 import Sidebar from '../components/Sidebar';
 import AuthGuard from '../components/AuthGuard';
 import useAuthStore from '../store/authStore';
-import { apiFetch, figmaApi, invalidateApiCache } from '../lib/api';
+import { apiFetch, figmaApi, invalidateApiCache, peekApiCache } from '../lib/api';
+import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 import useToastStore from '../store/toastStore';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import {
@@ -384,8 +385,10 @@ export default function Integrations() {
   const user = useAuthStore((s) => s.user);
   const subscription = useAuthStore((s) => s.subscription);
 
-  const [integrations, setIntegrations] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const cachedIntegrations = peekApiCache('/api/integrations')?.integrations;
+  const [integrations, setIntegrations] = useState(() => (Array.isArray(cachedIntegrations) ? cachedIntegrations : []));
+  const [loading, setLoading] = useState(() => !Array.isArray(cachedIntegrations));
+  const hasLoadedRef = useRef(Array.isArray(cachedIntegrations));
   const [error, setError] = useState(null);
   const [connecting, setConnecting] = useState(null);
   const [disconnecting, setDisconnecting] = useState(null);
@@ -412,16 +415,18 @@ export default function Integrations() {
   }, []);
 
   const fetchIntegrations = useCallback(async (force = false, { silent = false } = {}) => {
+    const keepVisible = silent || hasLoadedRef.current;
     try {
-      if (!silent) setLoading(true);
+      if (!keepVisible) setLoading(true);
       setError(null);
       const data = await apiFetch('/api/integrations', force ? { forceRefresh: true, noCache: true } : undefined);
+      hasLoadedRef.current = true;
       setIntegrations(data.integrations || []);
     } catch (err) {
       console.error('Failed to load integrations:', err);
-      setError(err.message || 'Failed to load integrations');
+      if (!keepVisible) setError(err.message || 'Failed to load integrations');
     } finally {
-      if (!silent) setLoading(false);
+      setLoading(false);
     }
   }, []);
 
@@ -437,6 +442,10 @@ export default function Integrations() {
   useEffect(() => {
     fetchIntegrations();
     fetchFigmaStatus();
+    return subscribeRealtimeDomain(['integrations', 'dashboard'], () => {
+      fetchIntegrations(true, { silent: true });
+      fetchFigmaStatus();
+    });
   }, [fetchIntegrations, fetchFigmaStatus]);
 
   useEffect(() => {

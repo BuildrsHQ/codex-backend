@@ -4,7 +4,8 @@ import { useRouter } from 'next/router';
 import Sidebar from '../components/Sidebar';
 import AuthGuard from '../components/AuthGuard';
 import useAuthStore from '../store/authStore';
-import { apiFetch } from '../lib/api';
+import { apiFetch, peekApiCache } from '../lib/api';
+import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 import { useCurrentCompany, NoWorkspaceEmptyState } from '../hooks/useCurrentCompany';
 import { getTierLimits, normalizeTier } from '../lib/tier';
 import { getAvatarUrl } from '../lib/utils';
@@ -18,11 +19,19 @@ export default function Messaging() {
   const tierLimits = getTierLimits(normalizeTier(subscription?.tier));
   const canUseChat = tierLimits.features.teamChat;
 
-  const [channels, setChannels] = useState([]);
+  const canPeek = typeof peekApiCache === 'function';
+  const cachedCompanies = canPeek ? peekApiCache('/api/company/my-companies')?.companies : null;
+  const cachedCompanyId = cachedCompanies?.[0]?._id || '';
+  const cachedChannels = canPeek && cachedCompanyId ? peekApiCache(`/api/messaging/channels?companyId=${cachedCompanyId}`)?.channels : null;
+
+  const [channels, setChannels] = useState(() => (Array.isArray(cachedChannels) ? cachedChannels : []));
   const [selectedChannel, setSelectedChannel] = useState(null);
   const [messages, setMessages] = useState([]);
   const [newMessage, setNewMessage] = useState('');
-  const [loadingChannels, setLoadingChannels] = useState(true);
+  const [loadingChannels, setLoadingChannels] = useState(() => !Array.isArray(cachedChannels) && !Boolean(cachedCompanies && cachedCompanies.length === 0));
+  const hasLoadedChannelsRef = useRef(Array.isArray(cachedChannels));
+  const selectedChannelRef = useRef(selectedChannel);
+  selectedChannelRef.current = selectedChannel;
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newChannelName, setNewChannelName] = useState('');
@@ -43,10 +52,21 @@ export default function Messaging() {
   useEffect(() => {
     if (companyId) {
       loadChannels(companyId);
-    } else if (companyResolved) {
+      if (typeof subscribeRealtimeDomain === 'function') {
+        return subscribeRealtimeDomain(['messaging', 'standup', 'workspace'], () => {
+          loadChannels(companyId, { forceRefresh: true });
+          if (selectedChannelRef.current?._id) {
+            loadMessages(selectedChannelRef.current._id, { forceRefresh: true });
+          }
+        });
+      }
+      return undefined;
+    }
+    if (companyResolved) {
       setLoadingChannels(false);
       setChannels([]);
     }
+    return undefined;
   }, [companyId, companyResolved]);
 
   useEffect(() => {
@@ -86,24 +106,32 @@ export default function Messaging() {
     return () => { cancelled = true; };
   }, []);
 
-  async function loadChannels(company) {
+  async function loadChannels(company, { forceRefresh = false } = {}) {
     try {
-      setLoadingChannels(true);
-      const data = await apiFetch(`/api/messaging/channels?companyId=${company}`);
+      if (!hasLoadedChannelsRef.current) setLoadingChannels(true);
+      const data = await apiFetch(`/api/messaging/channels?companyId=${company}`, forceRefresh ? { forceRefresh: true } : undefined);
       if (data.success === false) throw new Error(data.message || 'Failed to load channels');
+      hasLoadedChannelsRef.current = true;
       setChannels(data.channels || []);
     } catch (err) {
       console.error('Failed to load channels:', err);
-      setChannels([]);
+      if (!hasLoadedChannelsRef.current) setChannels([]);
     } finally {
       setLoadingChannels(false);
     }
   }
 
-  async function loadMessages(channelId) {
+  async function loadMessages(channelId, { forceRefresh = false } = {}) {
     try {
-      setLoadingMessages(true);
-      const data = await apiFetch(`/api/messaging/messages?channelId=${channelId}&limit=50`);
+      const peeked = !forceRefresh && typeof peekApiCache === 'function'
+        ? peekApiCache(`/api/messaging/messages?channelId=${channelId}&limit=50`)?.messages
+        : null;
+      if (Array.isArray(peeked)) {
+        setMessages(peeked);
+      } else {
+        setLoadingMessages(true);
+      }
+      const data = await apiFetch(`/api/messaging/messages?channelId=${channelId}&limit=50`, forceRefresh ? { forceRefresh: true } : undefined);
       if (data.success === false) throw new Error(data.message || 'Failed to load messages');
       setMessages(data.messages || []);
     } catch (err) {

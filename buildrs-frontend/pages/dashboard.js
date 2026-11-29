@@ -94,11 +94,19 @@ export default function Dashboard() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [showDevTabNav, setShowDevTabNav] = useState('Terminal');
   const [isCreatingProject, setIsCreatingProject] = useState(false);
+  const [, setClockTick] = useState(() => Date.now());
   const openedNewProjectRef = useRef(false);
 
   useEffect(() => {
     setHasHydrated(true);
   }, []);
+
+  const hasActiveDevelopment = Boolean(overview?.activeDevelopment);
+  useEffect(() => {
+    const ms = hasActiveDevelopment ? 2000 : 15000;
+    const timer = setInterval(() => setClockTick(Date.now()), ms);
+    return () => clearInterval(timer);
+  }, [hasActiveDevelopment]);
 
   // Onboarding hands off with ?newProject=1 so "Create your first project"
   // lands directly in the existing wizard.
@@ -719,11 +727,36 @@ export default function Dashboard() {
                           ))}
                         </div>
 
-                        <div className="rounded-lg border border-white/[0.06] bg-[#0a0d15] p-3.5 font-mono text-[11px] leading-relaxed text-[#c7d2dd] overflow-x-auto whitespace-pre-wrap min-h-[72px]">
-                          {showDevTabNav === 'Terminal' && (overview.activeDevelopment.terminalLog || 'No output captured yet.')}
+                        <div className="rounded-lg border border-white/[0.06] bg-[#0a0d15] p-3.5 font-mono text-[11px] leading-relaxed text-[#c7d2dd] overflow-x-auto whitespace-pre-wrap min-h-[72px] max-h-[260px] overflow-y-auto">
+                          {showDevTabNav === 'Terminal' && (
+                            <>
+                              <div>{overview.activeDevelopment.terminalLog || 'No output captured yet.'}</div>
+                              {overview.activeDevelopment.livePreview && (
+                                <div className="mt-2.5 border-t border-white/[0.06] pt-2 text-[#a4edf0]">
+                                  {overview.activeDevelopment.liveFilePath && (
+                                    <div className="mb-1 text-[10px] uppercase tracking-wider text-[#12dce5]">
+                                      Streaming {overview.activeDevelopment.liveFilePath}
+                                    </div>
+                                  )}
+                                  {overview.activeDevelopment.livePreview}
+                                </div>
+                              )}
+                            </>
+                          )}
                           {showDevTabNav === 'Diff' && (
                             overview.activeDevelopment.filesChanged > 0
-                              ? `${overview.activeDevelopment.filesChanged} file${overview.activeDevelopment.filesChanged === 1 ? '' : 's'} changed on ${overview.activeDevelopment.branch || 'agent'} — open the Editor to review the diff.`
+                              ? (
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <span>{overview.activeDevelopment.filesChanged} file{overview.activeDevelopment.filesChanged === 1 ? '' : 's'} changed on {overview.activeDevelopment.branch || 'agent'}.</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => router.push(`/ai-agents?session=${overview.activeDevelopment.id}&tab=diff`)}
+                                    className="rounded border border-[#12dce5]/30 bg-[#12dce5]/10 px-2.5 py-1 text-[11px] font-medium text-[#12dce5] hover:bg-[#12dce5]/20"
+                                  >
+                                    Inspect Diff
+                                  </button>
+                                </div>
+                              )
                               : 'No diff available yet.'
                           )}
                           {showDevTabNav === 'Validation' && (

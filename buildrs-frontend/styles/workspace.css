@@ -19408,6 +19408,180 @@
   color: #e5b84a;
 }
 
+.deploy-diagnostic-box {
+  margin-top: 1rem;
+  padding: 0.9rem 1rem;
+  border-radius: 10px;
+  background: rgba(236, 20, 20, 0.07);
+  border: 1px solid rgba(236, 20, 20, 0.28);
+  color: #f3b5b5;
+}
+
+.deploy-diagnostic-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.deploy-diagnostic-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: #ff9b9b;
+  font-size: 0.85rem;
+}
+
+.deploy-diagnostic-msg {
+  margin: 0.5rem 0 0;
+  font-size: 0.82rem;
+  color: #e9c4c4;
+}
+
+.deploy-diagnostic-pre {
+  margin: 0.65rem 0 0;
+  padding: 0.7rem 0.85rem;
+  border-radius: 8px;
+  background: #070b11;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #ffd3d3;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.76rem;
+  line-height: 1.5;
+  overflow-x: auto;
+  max-height: 180px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.deploy-heal-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.9rem;
+}
+
+.deploy-step-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  text-transform: capitalize;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+  color: #9aaeba;
+}
+
+.deploy-step-chip.is-done {
+  color: #56e5a9;
+  border-color: rgba(86, 229, 169, 0.3);
+  background: rgba(86, 229, 169, 0.08);
+}
+
+.deploy-step-chip.is-running {
+  color: #e5b84a;
+  border-color: rgba(229, 184, 74, 0.35);
+  background: rgba(229, 184, 74, 0.1);
+}
+
+.deploy-step-chip.is-failed {
+  color: #ec8f8f;
+  border-color: rgba(236, 20, 20, 0.35);
+  background: rgba(236, 20, 20, 0.1);
+}
+
+.deploy-heal-card {
+  margin-top: 0.9rem;
+  padding: 0.9rem 1rem;
+  border-radius: 10px;
+  border: 1px solid rgba(18, 220, 229, 0.28);
+  background: rgba(18, 220, 229, 0.06);
+}
+
+.deploy-heal-running {
+  border-color: rgba(18, 220, 229, 0.38);
+  background: rgba(18, 220, 229, 0.08);
+  color: #a4edf0;
+}
+
+.deploy-heal-succeeded {
+  border-color: rgba(86, 229, 169, 0.32);
+  background: rgba(86, 229, 169, 0.08);
+  color: #56e5a9;
+}
+
+.deploy-heal-failed {
+  border-color: rgba(229, 184, 74, 0.35);
+  background: rgba(229, 184, 74, 0.07);
+  color: #e5b84a;
+}
+
+.deploy-heal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.deploy-heal-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.deploy-heal-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.deploy-heal-copy {
+  margin: 0.5rem 0 0;
+  font-size: 0.8rem;
+  color: #dcebf1;
+  line-height: 1.45;
+}
+
+.deploy-env-quick {
+  margin-top: 0.85rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.deploy-env-quick-title {
+  margin: 0 0 0.55rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #e5b84a;
+}
+
+.deploy-env-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.65rem;
+  margin-bottom: 0.75rem;
+}
+
+.deploy-env-quick-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.76rem;
+  color: #c7d2dd;
+}
+
+.deploy-env-quick-field small {
+  color: #9aaeba;
+  font-size: 0.7rem;
+}
+
 .deploy-domain-link {
   display: flex;
   align-items: center;

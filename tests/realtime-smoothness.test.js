@@ -70,5 +70,12 @@ describe('Global realtime smoothness and AI live streaming contracts', () => {
     expect(aiAgents).toContain('formatDuration(execution.startedAt || execution.createdAt, endOf(execution), nowMs)');
     expect(agentRoute).toContain('if (msg.payload?.ephemeral) return;');
     expect(agentRoute).toContain("router.get('/sessions/:executionId'");
+
+    const dashboardHook = read('buildrs-frontend/hooks/useDashboard.js');
+    const dashboardOverview = read('utils/dashboardOverview.js');
+    expect(dashboardHook).toContain("subscribeCollabEvent('agent:progress'");
+    expect(dashboardHook).toContain("subscribeCollabEvent('agent:execution-status'");
+    expect(dashboardOverview).toContain("'members.user': userId");
+    expect(dashboardOverview).toContain('visibleLogsForExecution(runningAgent');
   });
 });

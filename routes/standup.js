@@ -11,6 +11,7 @@ const { authenticateToken } = require('../middleware/auth');
 const { canPostToChannel } = require('../utils/channelPolicy');
 const { notifyStandupPosted } = require('../utils/notificationTriggers');
 const { boundedLimit } = require('../utils/queryLimits');
+const realtimeBus = require('../utils/realtimeBus');
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -225,6 +226,8 @@ router.post('/', authenticateToken, async (req, res) => {
         if (delivered) {
             notifyStandupPosted({ standup, channel, author: req.user });
         }
+
+        realtimeBus.emitProjectUpdate?.(req.userId, { type: 'standup:created', companyId: String(companyId), standupId: String(standup._id) });
 
         res.status(201).json({
             success: true,

@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import useAuthStore from '../store/authStore';
-import { subscriptionApi } from '../lib/api';
+import { peekApiCache, subscriptionApi } from '../lib/api';
+import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 import CheckoutModal from './CheckoutModal';
 import PaymentSuccessModal from './PaymentSuccessModal';
 import { PLANS, FREE_PLAN, planById, planName, planDirection, yearlySavingsPercent } from '../lib/plans';
@@ -171,9 +172,12 @@ export default function BillingPanel({ router, toast }) {
   const user = useAuthStore((s) => s.user);
   const setSubscription = useAuthStore((s) => s.setSubscription);
 
-  const [state, setState] = useState(null);
-  const [invoices, setInvoices] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const cachedSub = peekApiCache('/api/v1/billing/subscription/current');
+  const cachedInv = peekApiCache('/api/v1/billing/invoices')?.invoices;
+  const [state, setState] = useState(() => cachedSub?.state || null);
+  const [invoices, setInvoices] = useState(() => (Array.isArray(cachedInv) ? cachedInv : []));
+  const [loading, setLoading] = useState(() => !cachedSub);
+  const hasLoadedRef = useRef(Boolean(cachedSub));
   const [loadError, setLoadError] = useState(null);
   const [busy, setBusy] = useState(null);
   const [dialog, setDialog] = useState(null);
@@ -181,12 +185,13 @@ export default function BillingPanel({ router, toast }) {
   const [checkout, setCheckout] = useState(null);
   const [paymentResult, setPaymentResult] = useState(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async ({ forceRefresh = false } = {}) => {
     setLoadError(null);
+    if (!hasLoadedRef.current) setLoading(true);
     try {
       const [currentRes, invoicesRes] = await Promise.allSettled([
-        subscriptionApi.getCurrent(),
-        subscriptionApi.getInvoices(),
+        forceRefresh ? subscriptionApi.getCurrent({ forceRefresh: true }) : subscriptionApi.getCurrent(),
+        forceRefresh ? subscriptionApi.getInvoices({ forceRefresh: true }) : subscriptionApi.getInvoices(),
       ]);
       if (currentRes.status !== 'fulfilled') {
         throw currentRes.reason;
@@ -195,13 +200,14 @@ export default function BillingPanel({ router, toast }) {
       if (data.subscription) setSubscription(data.subscription);
       // `state` is derived server-side so this view never re-derives billing
       // rules, and can never disagree with them the way the old tab did.
+      hasLoadedRef.current = true;
       setState(data.state || null);
 
       if (invoicesRes.status === 'fulfilled' && Array.isArray(invoicesRes.value?.invoices)) {
         setInvoices(invoicesRes.value.invoices);
       }
     } catch (err) {
-      setLoadError(err.message || 'Could not load your billing details');
+      if (!hasLoadedRef.current) setLoadError(err.message || 'Could not load your billing details');
     } finally {
       setLoading(false);
     }
@@ -209,6 +215,9 @@ export default function BillingPanel({ router, toast }) {
 
   useEffect(() => {
     load();
+    return subscribeRealtimeDomain(['billing', 'subscription', 'notifications'], () => {
+      load({ forceRefresh: true });
+    });
   }, [load]);
 
   // Deep link: /billing?upgrade=pro&interval=yearly opens the checkout modal,

@@ -879,4 +879,49 @@ describe('deployment self-heal worker', () => {
     expect(result.healed).toBe(true);
     expect(redeployDeployment).toHaveBeenCalled();
   });
+
+  test('uses at least 4096 max tokens so AI file-repair output is not truncated mid-JSON', () => {
+    expect(selfHeal._config.AGENT_MAX_TOKENS).toBeGreaterThanOrEqual(4096);
+  });
+
+  test('summarizeRootCause strips ANSI sequences and extracts concise high-signal failure lines', () => {
+    const line = selfHeal.summarizeRootCause({
+      failureStage: 'build',
+      errorMessage: 'Build failed',
+      buildLogs: '\u001b[31mnpm ERR!\u001b[0m Cannot find module "zod"\n  at Object.<anonymous> (index.js:1:1)',
+      runtimeLogs: '',
+    });
+    expect(line).toContain('Cannot find module "zod"');
+    expect(line).not.toContain('\u001b[');
+  });
+
+  test('runs follow-up AI pass cleanly when validation catches an error after edits', async () => {
+    const autoValidator = require('../utils/autoValidator');
+    Deployment.findOneAndUpdate.mockResolvedValue(deployment({ fault: 'user', failureStage: 'build' }));
+    agentOrchestrator.executeAgenticLoop
+      .mockResolvedValueOnce({
+        success: true,
+        iterations: [{
+          action: { tool: 'edit_file', parameters: { fileId: 'file-id' } },
+          result: { success: true },
+        }],
+        summary: { finalThought: 'Fixed dependency' },
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        iterations: [{
+          action: { tool: 'edit_file', parameters: { fileId: 'file-id' } },
+          result: { success: true },
+        }],
+        summary: { finalThought: 'Fixed syntax follow-up' },
+      });
+    autoValidator.validate
+      .mockResolvedValueOnce({ success: false, errors: [{ message: 'Unexpected token }' }] })
+      .mockResolvedValueOnce({ success: true, errors: [] });
+
+    const result = await selfHeal.processDeployment('deployment-id');
+    expect(result.healed).toBe(true);
+    expect(agentOrchestrator.executeAgenticLoop).toHaveBeenCalledTimes(2);
+    expect(redeployDeployment).toHaveBeenCalled();
+  });
 });

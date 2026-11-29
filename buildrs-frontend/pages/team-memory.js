@@ -1,10 +1,11 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import Sidebar from '../components/Sidebar';
 import AuthGuard from '../components/AuthGuard';
 import useAuthStore from '../store/authStore';
-import { apiFetch, normalizeCompanies } from '../lib/api';
+import { apiFetch, normalizeCompanies, peekApiCache } from '../lib/api';
+import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 import { NoWorkspaceEmptyState } from '../hooks/useCurrentCompany';
 import { Plus, X, BookOpen, ChevronDown, Loader2, BookMarked, Layers, AlertTriangle } from 'lucide-react';
 
@@ -34,10 +35,17 @@ export default function TeamMemory() {
   const subscription = useAuthStore((s) => s.subscription);
   const router = useRouter();
 
-  const [companies, setCompanies] = useState([]);
-  const [selectedCompany, setSelectedCompany] = useState(null);
-  const [conventions, setConventions] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const cachedCompanies = normalizeCompanies(peekApiCache('/api/company/my-companies')?.companies);
+  const initialComp = cachedCompanies[0] || null;
+  const cachedConventions = initialComp?._id ? peekApiCache(`/api/ai-context/team-conventions/${initialComp._id}`)?.conventions : null;
+
+  const [companies, setCompanies] = useState(cachedCompanies);
+  const [selectedCompany, setSelectedCompany] = useState(initialComp);
+  const [conventions, setConventions] = useState(() => (Array.isArray(cachedConventions) ? cachedConventions : []));
+  const [loading, setLoading] = useState(() => Boolean(initialComp?._id) && !Array.isArray(cachedConventions));
+  const hasLoadedByCompanyRef = useRef(
+    initialComp?._id && Array.isArray(cachedConventions) ? new Set([initialComp._id]) : new Set()
+  );
   const [showModal, setShowModal] = useState(false);
   const [clock, setClock] = useState('');
 
@@ -63,12 +71,24 @@ export default function TeamMemory() {
     }
   }, []);
 
-  const loadConventions = useCallback(async () => {
-    if (!selectedCompany?._id) return;
-    setLoading(true);
+  const loadConventions = useCallback(async ({ forceRefresh = false } = {}) => {
+    if (!selectedCompany?._id) {
+      setLoading(false);
+      return;
+    }
+    const compId = selectedCompany._id;
+    const peeked = !forceRefresh ? peekApiCache(`/api/ai-context/team-conventions/${compId}`)?.conventions : null;
+    if (Array.isArray(peeked)) {
+      setConventions(peeked);
+      hasLoadedByCompanyRef.current.add(compId);
+    }
+    if (!hasLoadedByCompanyRef.current.has(compId)) setLoading(true);
     try {
-      const res = await apiFetch(`/api/ai-context/team-conventions/${selectedCompany._id}`);
-      if (res.success) setConventions(res.conventions || []);
+      const res = await apiFetch(`/api/ai-context/team-conventions/${compId}`, forceRefresh ? { forceRefresh: true } : undefined);
+      if (res.success) {
+        hasLoadedByCompanyRef.current.add(compId);
+        setConventions(res.conventions || []);
+      }
     } catch {
       /* no-op */
     } finally {
@@ -82,6 +102,9 @@ export default function TeamMemory() {
 
   useEffect(() => {
     loadConventions();
+    return subscribeRealtimeDomain(['team-memory', 'workspace', 'teams'], () => {
+      loadConventions({ forceRefresh: true });
+    });
   }, [loadConventions]);
 
   const grouped = conventions.reduce((acc, c) => {

@@ -4,7 +4,7 @@ import { io } from 'socket.io-client';
 import useAuthStore from '../store/authStore';
 import { useAuth } from '../hooks/useAuth';
 import { isDemoTourActive, subscriptionApi, SOCKET_URL } from '../lib/api';
-import { connectRealtime, disconnectRealtime } from '../lib/realtimeClient';
+import { connectRealtime, disconnectRealtime, dispatchDomainSync } from '../lib/realtimeClient';
 
 export default function AuthGuard({ children }) {
   const router = useRouter();
@@ -90,10 +90,18 @@ export default function AuthGuard({ children }) {
       useAuthStore.getState().updateUser(nextUser);
     };
 
+    const handleWorkspaceChange = (payload) => {
+      dispatchDomainSync('workspace', payload || {});
+      dispatchDomainSync('dashboard', payload || {});
+      dispatchDomainSync('projects', payload || {});
+    };
+
     socket.on('profile-updated', handleProfileUpdate);
+    socket.on('workspace:change', handleWorkspaceChange);
 
     return () => {
       socket.off('profile-updated', handleProfileUpdate);
+      socket.off('workspace:change', handleWorkspaceChange);
       socket.disconnect();
       socketRef.current = null;
       disconnectRealtime({ immediate: true });

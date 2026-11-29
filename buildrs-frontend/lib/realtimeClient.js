@@ -49,14 +49,51 @@ function dispatchCollabEvent(eventName, payload) {
 
 function handleServerCacheAndDomain(eventName, payload) {
   if (eventName === 'project:update') {
+    const type = String(payload?.type || '').toLowerCase();
+    if (type.startsWith('integration:')) {
+      invalidateApiCache('/api/integrations');
+      invalidateApiCache('/api/figma');
+      invalidateApiCache('/api/dashboard');
+      dispatchDomainSync('integrations', payload);
+      dispatchDomainSync('dashboard', payload);
+      return;
+    }
+    if (type.startsWith('mcp:')) {
+      invalidateApiCache('/api/mcp');
+      invalidateApiCache('/api/dashboard');
+      dispatchDomainSync('mcp', payload);
+      dispatchDomainSync('dashboard', payload);
+      return;
+    }
+    if (type.startsWith('workspace:') || type.startsWith('team:') || type.startsWith('company:')) {
+      invalidateApiCache('/api/company');
+      invalidateApiCache('/api/audit');
+      invalidateApiCache('/api/ai-context');
+      invalidateApiCache('/api/dashboard');
+      dispatchDomainSync('workspace', payload);
+      dispatchDomainSync('teams', payload);
+      dispatchDomainSync('audit', payload);
+      dispatchDomainSync('team-memory', payload);
+      dispatchDomainSync('dashboard', payload);
+      return;
+    }
+    if (type.startsWith('meeting:') || type.startsWith('standup:')) {
+      invalidateApiCache('/api/meetings');
+      invalidateApiCache('/api/standup');
+      invalidateApiCache('/api/dashboard');
+      dispatchDomainSync('meetings', payload);
+      dispatchDomainSync('standup', payload);
+      dispatchDomainSync('dashboard', payload);
+      return;
+    }
     invalidateApiCache('/api/projects');
     invalidateApiCache('/api/dashboard');
     invalidateApiCache('/api/v1/specs');
     dispatchDomainSync('projects', payload);
-    if (payload?.taskId || String(payload?.type || '').includes('task')) {
+    if (payload?.taskId || type.includes('task')) {
       dispatchDomainSync('tasks', payload);
     }
-    if (String(payload?.type || '').includes('spec')) {
+    if (type.includes('spec')) {
       dispatchDomainSync('specs', payload);
     }
     dispatchDomainSync('dashboard', payload);
@@ -89,6 +126,7 @@ function handleServerCacheAndDomain(eventName, payload) {
     // triggering heavy GET refreshes or cache wipes on every single delta.
     if (payload && !payload.ephemeral) {
       invalidateApiCache('/api/v1/agent');
+      dispatchDomainSync('dashboard', payload);
     }
   }
 }

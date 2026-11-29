@@ -169,6 +169,13 @@ function handleIncoming(notification) {
   if (notification.priority === 'high' && !alreadySeen) {
     useToastStore.getState().addToast(notification.message || notification.title, 'info', 6000);
   }
+  if (typeof window !== 'undefined') {
+    try {
+      window.dispatchEvent(new CustomEvent('buildrs:domain-sync', { detail: { domain: 'dashboard', payload: notification, at: Date.now() } }));
+    } catch {
+      // ignore if CustomEvent unavailable
+    }
+  }
 }
 
 async function refreshCount() {

@@ -6,6 +6,7 @@ const { authenticateToken } = require('../middleware/auth');
 const crypto = require('crypto');
 const Company = require('../models/Company');
 const { notifyMeetingEvent } = require('../utils/notificationTriggers');
+const realtimeBus = require('../utils/realtimeBus');
 
 // Verify user is a member of the company before operating
 async function requireCompanyMember(req, res, next) {
@@ -91,6 +92,8 @@ router.post('/', authenticateToken, requireCompanyMember, async (req, res) => {
             actor: meeting.host,
             detail: `${meeting.title} — scheduled for ${meeting.scheduledAt ? new Date(meeting.scheduledAt).toLocaleString() : 'unscheduled date'}`,
         });
+
+        realtimeBus.emitProjectUpdate?.(req.userId, { type: 'meeting:created', companyId: String(meeting.company || req.body.companyId || ''), meetingId: String(meeting._id) });
 
         res.json({
             success: true,
@@ -323,7 +326,7 @@ router.get('/:id', authenticateToken, async (req, res) => {
                 return res.status(403).json({ success: false, message: 'Access denied' });
             }
         }
-        
+
         res.json({
             success: true,
             meeting
@@ -383,7 +386,7 @@ router.get('/room/:roomId', authenticateToken, async (req, res) => {
                 return res.status(403).json({ success: false, message: 'Access denied' });
             }
         }
-        
+
         res.json({
             success: true,
             meeting
@@ -418,6 +421,8 @@ router.put('/:id', authenticateToken, async (req, res) => {
         await meeting.populate('host', 'fullName email profilePicture');
         await meeting.populate('participants.user', 'fullName email profilePicture');
         
+        realtimeBus.emitProjectUpdate?.(req.userId, { type: 'meeting:updated', companyId: String(meeting.company || ''), meetingId: String(meeting._id) });
+
         res.json({
             success: true,
             meeting

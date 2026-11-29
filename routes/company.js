@@ -12,6 +12,7 @@ const { ensurePersonalWorkspace } = require('../utils/personalWorkspace');
 const companyRoleService = require('../server/services/companyRoleService');
 const { cappedMemberLimit, resolveMemberLimit } = require('../utils/companyLimits');
 const { sendError } = require('../utils/httpErrors');
+const realtimeBus = require('../utils/realtimeBus');
 
 /**
  * @swagger
@@ -123,6 +124,8 @@ router.post('/create', authenticateToken, permissionMatrix.requirePermission('co
             type: 'project_created',
             action: `Created company workspace: ${name}`
         });
+
+        realtimeBus.emitProjectUpdate?.(req.userId, { type: 'workspace:created', companyId: String(company._id) });
         
         res.json({
             success: true,
@@ -1052,6 +1055,7 @@ router.put('/:companyId/settings', authenticateToken, permissionMatrix.requirePe
         
         await company.save();
         
+        realtimeBus.emitProjectUpdate?.(req.userId, { type: 'workspace:settings', companyId: String(company._id) });
         res.json({ success: true, message: 'Settings updated successfully', settings: company.settings });
     } catch (error) {
         console.error('Update settings error:', error);

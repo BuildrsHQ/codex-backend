@@ -1,9 +1,10 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import Head from 'next/head';
 import Sidebar from '../components/Sidebar';
 import AuthGuard from '../components/AuthGuard';
 import useAuthStore from '../store/authStore';
-import { apiFetch, companyApi, normalizeCompanies } from '../lib/api';
+import { apiFetch, companyApi, normalizeCompanies, peekApiCache } from '../lib/api';
+import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 import {
   Server,
   Plus,
@@ -22,10 +23,17 @@ export default function McpPage() {
   const user = useAuthStore((s) => s.user);
   const subscription = useAuthStore((s) => s.subscription);
 
-  const [companies, setCompanies] = useState([]);
-  const [selectedCompany, setSelectedCompany] = useState('');
-  const [servers, setServers] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const cachedComps = normalizeCompanies(peekApiCache('/api/company/my-companies')?.companies);
+  const initialCompId = cachedComps[0]?._id || '';
+  const cachedServers = initialCompId ? peekApiCache(`/api/mcp/company/${initialCompId}`)?.servers : null;
+
+  const [companies, setCompanies] = useState(cachedComps);
+  const [selectedCompany, setSelectedCompany] = useState(initialCompId);
+  const [servers, setServers] = useState(() => (Array.isArray(cachedServers) ? cachedServers : []));
+  const [loading, setLoading] = useState(() => Boolean(initialCompId) && !Array.isArray(cachedServers));
+  const hasLoadedByCompanyRef = useRef(
+    initialCompId && Array.isArray(cachedServers) ? new Set([initialCompId]) : new Set()
+  );
   const [error, setError] = useState(null);
   const [probingId, setProbingId] = useState(null);
   const [clock, setClock] = useState('');
@@ -41,19 +49,27 @@ export default function McpPage() {
   const [headers, setHeaders] = useState('');
   const [enabled, setEnabled] = useState(true);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async ({ forceRefresh = false } = {}) => {
     if (!selectedCompany) {
       setServers([]);
       setLoading(false);
       return;
     }
-    setLoading(true);
+    const peeked = !forceRefresh ? peekApiCache(`/api/mcp/company/${selectedCompany}`)?.servers : null;
+    if (Array.isArray(peeked)) {
+      setServers(peeked);
+      hasLoadedByCompanyRef.current.add(selectedCompany);
+    }
+    if (!hasLoadedByCompanyRef.current.has(selectedCompany)) setLoading(true);
     setError(null);
     try {
-      const res = await apiFetch(`/api/mcp/company/${selectedCompany}`);
+      const res = await apiFetch(`/api/mcp/company/${selectedCompany}`, forceRefresh ? { forceRefresh: true } : undefined);
+      hasLoadedByCompanyRef.current.add(selectedCompany);
       setServers(res.servers || []);
     } catch (err) {
-      setError(err.message || 'Failed to load MCP servers');
+      if (!hasLoadedByCompanyRef.current.has(selectedCompany)) {
+        setError(err.message || 'Failed to load MCP servers');
+      }
     } finally {
       setLoading(false);
     }
@@ -85,6 +101,9 @@ export default function McpPage() {
 
   useEffect(() => {
     load();
+    return subscribeRealtimeDomain(['mcp', 'workspace'], () => {
+      load({ forceRefresh: true });
+    });
   }, [load]);
 
   function openCreate() {
