@@ -10,8 +10,9 @@ import {
   meetingApi,
   companyApi,
 } from '../lib/api';
+import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 
-const REFRESH_INTERVAL_MS = 30000;
+const REFRESH_INTERVAL_MS = 60000;
 const DASHBOARD_CACHE_KEY = 'buildrs-dashboard-cache-v1';
 
 function dashboardCacheKey(userId) {
@@ -188,19 +189,21 @@ export function useDashboard(userId) {
     setLoading(cached.overview == null);
   }, [currentUserId]);
 
-  const loadDashboardData = useCallback(() => {
-    if (!dashboardDataRequest.current || dashboardDataRequest.current.userId !== currentUserId) {
-      const request = { userId: currentUserId, promise: dashboardApi.getData({ noCache: true }) };
-      dashboardDataRequest.current = request;
-      request.promise.then(
-        () => {
-          if (dashboardDataRequest.current === request) dashboardDataRequest.current = null;
-        },
-        () => {
-          if (dashboardDataRequest.current === request) dashboardDataRequest.current = null;
-        }
-      );
+  const loadDashboardData = useCallback((options = {}) => {
+    const force = Boolean(options.forceRefresh);
+    if (!force && dashboardDataRequest.current && dashboardDataRequest.current.userId === currentUserId) {
+      return dashboardDataRequest.current.promise;
     }
+    const request = { userId: currentUserId, promise: dashboardApi.getData(options) };
+    dashboardDataRequest.current = request;
+    request.promise.then(
+      () => {
+        if (dashboardDataRequest.current === request) dashboardDataRequest.current = null;
+      },
+      () => {
+        if (dashboardDataRequest.current === request) dashboardDataRequest.current = null;
+      }
+    );
     return dashboardDataRequest.current.promise;
   }, [currentUserId]);
 
@@ -227,9 +230,9 @@ export function useDashboard(userId) {
     }
   }, [isCurrentUser, loadDashboardData, saveCache]);
 
-  const loadOverview = useCallback(async () => {
+  const loadOverview = useCallback(async (options = {}) => {
     try {
-      const result = await dashboardApi.getOverview({ noCache: true });
+      const result = await dashboardApi.getOverview(options);
       if (!isCurrentUser()) return;
       const nextOverview = result.success && result.data ? result.data : null;
       setOverview(nextOverview);
@@ -436,9 +439,19 @@ export function useDashboard(userId) {
     }
   }, [isCurrentUser, saveCache]);
 
-  const refreshAll = useCallback(async () => {
+  const refreshAll = useCallback(async ({ forceRefresh = true } = {}) => {
     if (!currentUserId) return;
-    await Promise.all([loadStats(), loadOverview(), loadIntegrationsHub(), loadActivity(), loadProjects(), loadTasks(), loadCompanies(), loadMeetings()]);
+    const opts = forceRefresh ? { forceRefresh: true } : {};
+    await Promise.all([
+      loadStats(opts),
+      loadOverview(opts),
+      loadIntegrationsHub(opts),
+      loadActivity(),
+      loadProjects(),
+      loadTasks(),
+      loadCompanies(),
+      loadMeetings(),
+    ]);
   }, [currentUserId, loadStats, loadOverview, loadIntegrationsHub, loadActivity, loadProjects, loadTasks, loadCompanies, loadMeetings]);
 
   useEffect(() => {
@@ -464,10 +477,18 @@ export function useDashboard(userId) {
       if (document.visibilityState === 'visible') refreshAll();
     };
     document.addEventListener('visibilitychange', onVisible);
-    const interval = setInterval(refreshAll, REFRESH_INTERVAL_MS);
+
+    const offRealtime = subscribeRealtimeDomain(
+      ['projects', 'tasks', 'deployments', 'agents', 'specs', 'notifications', 'dashboard'],
+      () => refreshAll({ forceRefresh: true }),
+      { debounceMs: 150 }
+    );
+
+    const interval = setInterval(() => refreshAll({ forceRefresh: true }), REFRESH_INTERVAL_MS);
 
     return () => {
       mounted.current = false;
+      offRealtime();
       document.removeEventListener('visibilitychange', onVisible);
       clearInterval(interval);
     };

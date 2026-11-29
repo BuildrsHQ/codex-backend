@@ -270,9 +270,10 @@ async function approveExecution({
   approvalSaved = true;
 
   const targetTaskId = taskId || execution.taskId || metaValue(execution, 'taskId');
+  let syncedTask = null;
   if (targetTaskId) {
     try {
-      await LocalTask.findOneAndUpdate(
+      syncedTask = await LocalTask.findOneAndUpdate(
         { _id: targetTaskId, userId },
         { status: 'done', completedAt: new Date(), 'agentExecution.status': 'completed', updatedAt: new Date() }
       );
@@ -284,14 +285,21 @@ async function approveExecution({
     try { await containerWorker.teardownWorker(targetTaskId); } catch { /* best effort */ }
   }
 
-  if (hasChanges && execution.projectId) {
+  const resolvedProjectId = execution.projectId || metaValue(execution, 'projectId') || syncedTask?.projectId || null;
+  const shouldAutoDeploy = Boolean((hasChanges || appliedChanges?.applied) && resolvedProjectId);
+  const autoDeploy = { triggered: shouldAutoDeploy };
+  if (shouldAutoDeploy) {
+    const executionForDeploy = execution.projectId
+      ? execution
+      : { ...(typeof execution.toObject === 'function' ? execution.toObject() : execution), projectId: resolvedProjectId };
     setImmediate(() => {
-      require('./agentAutoDeploy').redeployApprovedProject({ execution, userId, workspaceId })
+      require('./agentAutoDeploy')
+        .redeployApprovedProject({ execution: executionForDeploy, userId, workspaceId })
         .catch((error) => console.error('[agent-approval] automatic redeployment failed:', error.message));
     });
   }
 
-  return { ok: true, execution, sddVerification: specResults };
+  return { ok: true, execution, sddVerification: specResults, autoDeploy };
   } catch (error) {
     if (!approvalSaved) {
       execution.status = previousStatus;

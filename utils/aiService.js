@@ -59,11 +59,17 @@ function createThoughtEmitter(onThought) {
     if (typeof onThought !== 'function') return null;
     let reasoningBuf = '';
     let contentLineBuf = '';
+    let contentPreviewBuf = '';
+    let reasoningChars = 0;
+    let contentChars = 0;
+    let currentFilePath = '';
     let insideFence = false;
     let lastEmitAt = 0;
+    let lastStreamAt = 0;
+    let lastPulseAt = 0;
     const seenMarkers = new Set();
 
-    const safeEmit = (type, text) => {
+    const safeEmit = (type, text, extra = null) => {
         const cleaned = String(text || '').replace(/\s+/g, ' ').trim();
         if (!cleaned) return;
         let clipped = cleaned;
@@ -74,11 +80,35 @@ function createThoughtEmitter(onThought) {
             clipped = `${cut.trimEnd()}...`;
         }
         try {
-            onThought({ type, message: clipped });
+            onThought({ type, message: clipped, ...(extra || {}) });
             lastEmitAt = Date.now();
         } catch (_) {
             // Stream observers must never abort model generation.
         }
+    };
+
+    const safeEmitStream = (payload) => {
+        try {
+            onThought({ type: 'stream', ...payload });
+            lastStreamAt = Date.now();
+        } catch (_) {
+            // Stream observers must never abort model generation.
+        }
+    };
+
+    const emitTargetMarker = (target, action = 'writing') => {
+        const normalized = String(target || '').trim().replace(/^["'`]+|["'`]+$/g, '');
+        if (!normalized || normalized.length > 220) return false;
+        const key = `${action}:${normalized}`;
+        currentFilePath = action === 'writing' ? normalized : currentFilePath;
+        if (seenMarkers.has(key)) return false;
+        seenMarkers.add(key);
+        safeEmit(
+            'writing',
+            action === 'delete' ? `Removing ${normalized}...` : `Drafting ${normalized}...`,
+            { path: normalized }
+        );
+        return true;
     };
 
     const flushReasoning = (force = false) => {
@@ -130,20 +160,17 @@ function createThoughtEmitter(onThought) {
         }
         const fileMatch = trimmed.match(/^(?:#{1,6}\s*)?(?:file|path|filename|filepath|target)\s*[:=]\s*(.+)$/i);
         if (fileMatch) {
-            const target = fileMatch[1].trim().replace(/^["'`]+|["'`]+$/g, '');
-            if (target && !seenMarkers.has(target)) {
-                seenMarkers.add(target);
-                safeEmit('writing', `Drafting ${target}...`);
-            }
+            emitTargetMarker(fileMatch[1], 'writing');
+            return;
+        }
+        const jsonPathMatch = trimmed.match(/(?:^|[{,\s])"(?:path|filePath|filepath|file)"\s*:\s*"([^"]+)"/);
+        if (jsonPathMatch) {
+            emitTargetMarker(jsonPathMatch[1], 'writing');
             return;
         }
         const deleteMatch = trimmed.match(/^(?:#{1,6}\s*)?(?:delete|remove)\s*[:=]\s*(.+)$/i);
         if (deleteMatch) {
-            const target = deleteMatch[1].trim().replace(/^["'`]+|["'`]+$/g, '');
-            if (target && !seenMarkers.has(`del:${target}`)) {
-                seenMarkers.add(`del:${target}`);
-                safeEmit('writing', `Removing ${target}...`);
-            }
+            emitTargetMarker(deleteMatch[1], 'delete');
             return;
         }
         if (insideFence) return;
@@ -157,21 +184,54 @@ function createThoughtEmitter(onThought) {
         pushReasoning(chunk) {
             if (!chunk) return;
             reasoningBuf += chunk;
+            reasoningChars += String(chunk).length;
             flushReasoning(false);
+            const now = Date.now();
+            if (now - lastPulseAt >= 250) {
+                lastPulseAt = now;
+                safeEmitStream({
+                    kind: 'thinking_pulse',
+                    chars: reasoningChars,
+                    message: 'Thinking & analyzing project architecture...',
+                });
+            }
         },
         pushContent(chunk) {
             if (!chunk) return;
             flushReasoning(true);
+            contentChars += String(chunk).length;
+            contentPreviewBuf = `${contentPreviewBuf}${chunk}`.slice(-1200);
             contentLineBuf += chunk;
             const lines = contentLineBuf.split('\n');
             contentLineBuf = lines.pop() ?? '';
             for (const line of lines) processContentLine(line);
+            const now = Date.now();
+            if (now - lastStreamAt >= 100) {
+                safeEmitStream({
+                    kind: 'content',
+                    path: currentFilePath || null,
+                    delta: String(chunk).slice(-240),
+                    preview: contentPreviewBuf,
+                    chars: contentChars,
+                    message: currentFilePath ? `Generating ${currentFilePath}...` : 'Generating changes...',
+                });
+            }
         },
         flush() {
             flushReasoning(true);
             if (contentLineBuf.trim()) {
                 processContentLine(contentLineBuf);
                 contentLineBuf = '';
+            }
+            if (contentPreviewBuf) {
+                safeEmitStream({
+                    kind: 'content',
+                    path: currentFilePath || null,
+                    delta: '',
+                    preview: contentPreviewBuf,
+                    chars: contentChars,
+                    message: currentFilePath ? `Finalizing ${currentFilePath}...` : 'Finalizing response...',
+                });
             }
         },
     };

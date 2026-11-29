@@ -1,10 +1,12 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import Sidebar from '../components/Sidebar';
 import AuthGuard from '../components/AuthGuard';
 import useAuthStore from '../store/authStore';
-import { apiFetch, projectApi } from '../lib/api';
+import { apiFetch, peekApiCache, projectApi } from '../lib/api';
+import useProjectRealtime from '../lib/useProjectRealtime';
+import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 import CreateTaskWizard from '../components/CreateTaskWizard';
 import PageHeader from '../components/PageHeader';
 import FigmaFramePicker from '../components/figma/FigmaFramePicker';
@@ -146,8 +148,13 @@ export default function Tasks() {
   const subscription = useAuthStore((s) => s.subscription);
   const { selectedCompany } = useCurrentCompany();
 
-  const [tasks, setTasks] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const cachedInitialTasks = peekApiCache('/api/projects/tasks')?.tasks;
+  const cachedInitialProjects = peekApiCache('/api/projects')?.projects;
+  const [tasks, setTasks] = useState(() => (
+    Array.isArray(cachedInitialTasks) ? cachedInitialTasks.map(normalizeTask) : []
+  ));
+  const [loading, setLoading] = useState(() => !Array.isArray(cachedInitialTasks));
+  const hasLoadedTasksRef = useRef(Array.isArray(cachedInitialTasks));
   const [error, setError] = useState(null);
   const [activeTab, setActiveTab] = useState('all');
   const [showWizard, setShowWizard] = useState(false);
@@ -155,8 +162,8 @@ export default function Tasks() {
   const [cyclingId, setCyclingId] = useState(null);
   const [expandedTaskId, setExpandedTaskId] = useState(null);
   const [specs, setSpecs] = useState([]);
-  const [projects, setProjects] = useState([]);
-  const [projectsLoading, setProjectsLoading] = useState(true);
+  const [projects, setProjects] = useState(() => (Array.isArray(cachedInitialProjects) ? cachedInitialProjects : []));
+  const [projectsLoading, setProjectsLoading] = useState(() => !Array.isArray(cachedInitialProjects));
   const [projectsError, setProjectsError] = useState('');
   const [contextSavingId, setContextSavingId] = useState(null);
   const [delegatingId, setDelegatingId] = useState(null);
@@ -176,19 +183,56 @@ export default function Tasks() {
 
   const loadTasks = useCallback(async (force = false) => {
     try {
-      setLoading(true);
+      if (!hasLoadedTasksRef.current) setLoading(true);
       setError(null);
       const data = await apiFetch('/api/projects/tasks', force ? { forceRefresh: true } : undefined);
       if (data.success === false) throw new Error(data.message || 'Failed to load tasks');
+      hasLoadedTasksRef.current = true;
       setTasks((data.tasks || []).map(normalizeTask));
     } catch (err) {
-      setError(err.message || 'Failed to load tasks');
+      if (!hasLoadedTasksRef.current) setError(err.message || 'Failed to load tasks');
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => { loadTasks(); }, [loadTasks]);
+
+  useProjectRealtime({
+    onProjectUpdate: () => {
+      loadTasks(true);
+    },
+    onAgentStatus: (payload) => {
+      const normalizedStatus = payload.status === 'awaiting_review' ? 'awaiting_approval' : payload.status;
+      setTasks((current) => {
+        let matched = false;
+        const next = current.map((task) => {
+          const sameSession = task.agentSessionId && String(task.agentSessionId) === String(payload.executionId);
+          const sameTask = payload.taskId && String(task.id) === String(payload.taskId);
+          if (!sameSession && !sameTask) return task;
+          matched = true;
+          return {
+            ...task,
+            ...(normalizedStatus === 'approved' || normalizedStatus === 'completed' ? { status: 'done' } : {}),
+            ...(normalizedStatus === 'rejected' || normalizedStatus === 'cancelled' ? { status: 'backlog' } : {}),
+            agentExecution: {
+              ...task.agentExecution,
+              status: normalizedStatus,
+              error: normalizedStatus === 'failed' ? (payload.summary || task.agentExecution?.error || '') : '',
+            },
+          };
+        });
+        if (!matched) loadTasks(true);
+        return next;
+      });
+    },
+  });
+
+  useEffect(() => {
+    return subscribeRealtimeDomain(['tasks', 'projects', 'agents'], () => {
+      loadTasks(true);
+    });
+  }, [loadTasks]);
 
   const activeAgentTaskIds = tasks
     .filter((task) => task.agentSessionId && ['queued', 'running'].includes(task.agentExecution?.status))

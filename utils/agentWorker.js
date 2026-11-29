@@ -247,6 +247,46 @@ async function runAgent() {
       metadata: { tool: 'AI code generation', provider, model },
     });
 
+    let lastStreamProgressAt = 0;
+    let lastStreamPath = '';
+    let lastMilestoneMessage = '';
+    const handleWorkerThought = (entry) => {
+      if (!entry || typeof entry !== 'object') return;
+      // Never forward raw private model reasoning (`type === 'thinking'`).
+      if (String(entry.type || '').toLowerCase() === 'thinking') return;
+      if (entry.type === 'stream') {
+        const now = Date.now();
+        const nextPath = entry.path || '';
+        if (nextPath === lastStreamPath && now - lastStreamProgressAt < 110) return;
+        lastStreamProgressAt = now;
+        lastStreamPath = nextPath;
+        postProgress({
+          status: 'running',
+          phase: 'stream',
+          ephemeral: true,
+          message: entry.message || (nextPath ? `Generating ${nextPath}...` : 'Generating output...'),
+          metadata: {
+            kind: entry.kind || 'content',
+            path: nextPath || null,
+            preview: entry.preview || '',
+            delta: entry.delta || '',
+            chars: entry.chars || 0,
+          },
+        });
+        return;
+      }
+      const message = String(entry.message || '').trim();
+      if (!message || message === lastMilestoneMessage) return;
+      lastMilestoneMessage = message;
+      const phase = entry.type === 'writing' ? 'writing_file' : (entry.type === 'planning' ? 'planning' : 'generation');
+      postProgress({
+        status: 'running',
+        phase,
+        message,
+        ...(entry.path ? { metadata: { path: entry.path } } : {}),
+      });
+    };
+
     const result = await agentRunner.requestChangeSet({
       messages,
       codeContext,
@@ -262,8 +302,9 @@ async function runAgent() {
           ? `Analyzing task and generating changes (${model || provider || 'default model'})...`
           : `Response had no applicable changes; refining output (${attempt}/${maxAttempts})...`,
       }),
-      // Keep provider streaming enabled without exposing its private reasoning.
-      onThought: () => {},
+      // Stream public planning/file-writing milestones + safe generation previews while
+      // still suppressing private chain-of-thought reasoning (`type === 'thinking'`).
+      onThought: handleWorkerThought,
     });
 
     if (!result.success) {

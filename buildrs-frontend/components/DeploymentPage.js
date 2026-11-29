@@ -4,8 +4,9 @@ import { useRouter } from 'next/router';
 import Sidebar from './Sidebar';
 import AuthGuard from './AuthGuard';
 import useAuthStore from '../store/authStore';
-import { apiFetch, projectApi } from '../lib/api';
+import { apiFetch, peekApiCache, projectApi } from '../lib/api';
 import useDeploymentRealtime, { applyDeploymentPatch } from '../lib/useDeploymentRealtime';
+import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 import PageHeader from './PageHeader';
 import {
   ArrowLeft,
@@ -171,8 +172,12 @@ export default function DeploymentPage() {
   const subscription = useAuthStore((s) => s.subscription);
   const router = useRouter();
 
-  const [deployments, setDeployments] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const cachedInitialDeployments = peekApiCache('/api/deployments')?.deployments;
+  const [deployments, setDeployments] = useState(() => (
+    Array.isArray(cachedInitialDeployments) ? cachedInitialDeployments : []
+  ));
+  const [loading, setLoading] = useState(() => !Array.isArray(cachedInitialDeployments));
+  const hasLoadedDeploymentsRef = useRef(Array.isArray(cachedInitialDeployments));
   const [error, setError] = useState(null);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
@@ -218,16 +223,27 @@ export default function DeploymentPage() {
   const loadDeployments = useCallback(async (options = {}) => {
     try {
       const data = await apiFetch('/api/deployments', options);
-      if (data?.deployments) setDeployments(data.deployments);
+      if (data?.deployments) {
+        hasLoadedDeploymentsRef.current = true;
+        setDeployments(data.deployments);
+      }
       setError(null);
     } catch (err) {
-      setError(err?.data?.message || err?.message || 'Failed to load deployments');
+      if (!hasLoadedDeploymentsRef.current) {
+        setError(err?.data?.message || err?.message || 'Failed to load deployments');
+      }
     } finally {
       setLoading(false);
     }
   }, []);
 
-  useEffect(() => { loadDeployments(); }, [loadDeployments]);
+  useEffect(() => { loadDeployments({ forceRefresh: hasLoadedDeploymentsRef.current }); }, [loadDeployments]);
+
+  useEffect(() => {
+    return subscribeRealtimeDomain(['deployments', 'agents'], () => {
+      loadDeployments({ forceRefresh: true });
+    });
+  }, [loadDeployments]);
 
   // Instant status/steps/logs from the server. Polling below stays as a
   // fallback for missed events and older backends.

@@ -33,6 +33,27 @@ const { buildCodebaseSnapshot, selectSnapshotContentFiles, shrinkContextSnapshot
 // jobs refund below so only executions that actually ran consume budget.
 const AGENT_JOB_CREDIT_COST = CreditPoolService.AGENT_JOB_CREDIT_COST;
 
+function emitExecutionLifecycle(userId, executionId, status, extra = {}) {
+  if (!userId || !executionId || !status) return;
+  const payload = {
+    executionId: String(executionId),
+    status,
+    ...extra,
+  };
+  if (typeof realtimeBus.emitAgentExecutionStatus === 'function') {
+    realtimeBus.emitAgentExecutionStatus(userId, payload);
+  }
+  if (typeof realtimeBus.emitProjectUpdate === 'function') {
+    realtimeBus.emitProjectUpdate(userId, {
+      projectId: extra.projectId ? String(extra.projectId) : null,
+      taskId: extra.taskId ? String(extra.taskId) : null,
+      executionId: String(executionId),
+      type: `agent:${status}`,
+      status,
+    });
+  }
+}
+
 // A failed delegation must tell the user what actually went wrong. These stages
 // are infrastructure/plumbing failures: the diagnostic stays in the log (and
 // Sentry) while the response names the part that failed and is safe to retry.
@@ -174,6 +195,9 @@ function spawnAgentWorker(executionId, taskId, workspaceId, projectId, specIds, 
       if (settled) return;
       if (msg.type === 'progress') {
         realtimeBus.emitAgentProgress(userId || executionId, msg.payload);
+        // High-frequency streaming tokens are ephemeral; push over Socket.IO immediately
+        // without hammering MongoDB with hundreds of tiny $push writes per run.
+        if (msg.payload?.ephemeral) return;
         AgentExecution.updateOne(
           { _id: executionId, status: { $in: ['queued', 'running', 'approving'] } },
           {
@@ -577,6 +601,12 @@ router.post('/delegate', agentDelegateLimiter, authenticateToken, enforceConcurr
     execution.status = 'running';
     execution.terminalLog.push({ timestamp: new Date(), type: 'start', message: `Started on ${branch}` });
     await execution.save();
+    emitExecutionLifecycle(req.userId, execution._id, 'running', {
+      taskId,
+      projectId: taskProjectId,
+      taskTitle: execution.taskTitle,
+      branch,
+    });
     stage = 'start-worker';
     const workerPromise = spawnAgentWorker(
       execution._id.toString(),
@@ -629,6 +659,12 @@ router.post('/delegate', agentDelegateLimiter, authenticateToken, enforceConcurr
           cacheInvalidator.invalidateForTask(task._id);
         } catch (e) { /* ignore */ }
       }
+      emitExecutionLifecycle(req.userId, execution._id, 'awaiting_review', {
+        taskId,
+        projectId: taskProjectId,
+        completedAt: new Date().toISOString(),
+        planOnly: Boolean(result?.planOnly),
+      });
     };
     const onWorkerFailed = async (err) => {
       // A cancelled run is settled by the cancel route, which handles its credit.
@@ -660,6 +696,12 @@ router.post('/delegate', agentDelegateLimiter, authenticateToken, enforceConcurr
           cacheInvalidator.invalidateForTask(task._id);
         } catch (e) { /* ignore */ }
       }
+      emitExecutionLifecycle(req.userId, execution._id, 'failed', {
+        taskId,
+        projectId: taskProjectId,
+        completedAt: new Date().toISOString(),
+        summary: failureMessage,
+      });
     };
     // Each outcome has its own handler: an error while recording success must
     // not run the failure path and mark a finished run as failed.
@@ -748,8 +790,40 @@ router.post('/delegate', agentDelegateLimiter, authenticateToken, enforceConcurr
 
 router.get('/sessions', authenticateToken, async (req, res) => {
   try {
-    const sessions = await AgentExecution.find({ userId: req.userId }).sort({ createdAt: -1 }).limit(100).lean();
+    const isLite = req.query.lite === '1' || req.query.lite === 'true';
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 100, 1), 100);
+    if (!isLite) {
+      const sessions = await AgentExecution.find({ userId: req.userId }).sort({ createdAt: -1 }).limit(limit).lean();
+      return res.json({ success: true, sessions });
+    }
+    const sessions = await AgentExecution.find(
+      { userId: req.userId },
+      {
+        snapshots: 0,
+        'contextSnapshot.files': 0,
+        'proposedChanges.content': 0,
+        'proposedChanges.originalContent': 0,
+        'proposedChanges.diff': 0,
+        logs: { $slice: -20 },
+        terminalLog: { $slice: -40 },
+      }
+    )
+      .sort({ createdAt: -1 })
+      .limit(limit)
+      .lean();
     res.json({ success: true, sessions });
+  } catch (error) {
+    return sendInternalError(req, res, error);
+  }
+});
+
+router.get('/sessions/:executionId', authenticateToken, async (req, res) => {
+  try {
+    const execution = await AgentExecution.findOne({ _id: req.params.executionId, userId: req.userId }).lean();
+    if (!execution) {
+      return res.status(404).json({ success: false, message: 'Session not found' });
+    }
+    res.json({ success: true, execution });
   } catch (error) {
     return sendInternalError(req, res, error);
   }
@@ -912,11 +986,21 @@ router.post('/approve', authenticateToken, async (req, res) => {
         ...(result.sddVerification ? { sddVerification: result.sddVerification } : {}),
       });
     }
+    emitExecutionLifecycle(req.userId, result.execution._id, result.execution.status || 'approved', {
+      taskId: taskId || result.execution.taskId,
+      projectId: result.execution.projectId || resolveProjectId({ execution: result.execution }),
+      autoDeploy: result.autoDeploy || null,
+    });
     res.json({
       success: true,
       execution: result.execution,
-      message: planOnly ? 'Agent plan accepted' : 'Agent branch merged',
+      message: planOnly
+        ? 'Agent plan accepted'
+        : result.autoDeploy?.triggered && result.autoDeploy?.subdomain
+        ? `Agent branch merged — auto-deploying ${result.autoDeploy.subdomain}.buildrshq.dev`
+        : 'Agent branch merged',
       sddVerification: result.sddVerification,
+      autoDeploy: result.autoDeploy || null,
     });
   } catch (error) {
     console.error('Approve execution error:', error);
@@ -949,6 +1033,10 @@ router.post('/reject', authenticateToken, async (req, res) => {
       workspaceId,
       reason: req.body.reason || '',
       source: 'rest',
+    });
+    emitExecutionLifecycle(req.userId, execution._id, 'rejected', {
+      taskId: taskId || execution.taskId,
+      projectId: resolveProjectId({ execution }),
     });
     res.json({ success: true, execution: result.execution, message: 'Agent work rejected and task rolled back' });
   } catch (error) {
@@ -1031,6 +1119,12 @@ router.post('/tweak', authenticateToken, async (req, res) => {
     const localPrivacyMode = metaValue(execution, 'localPrivacyMode') || false;
     const targetTaskId = execution.taskId?.toString() || metaValue(execution, 'taskId') || null;
     const projectId = resolveProjectId({ execution });
+    emitExecutionLifecycle(req.userId, execution._id, 'running', {
+      taskId: targetTaskId,
+      projectId,
+      taskTitle: execution.taskTitle,
+      branch: execution.branch,
+    });
     const tweakFileWorkspaceId = metaValue(execution, 'fileWorkspaceId')
       || (workspaceAccess.personal ? req.userId : workspaceId);
     spawnAgentWorker(
@@ -1060,6 +1154,11 @@ router.post('/tweak', authenticateToken, async (req, res) => {
               updatedAt: new Date(),
             }).catch((error) => console.error('[agent] could not sync tweak task:', error.message));
           }
+          emitExecutionLifecycle(req.userId, execution._id, 'awaiting_review', {
+            taskId: targetTaskId,
+            projectId,
+            completedAt: new Date().toISOString(),
+          });
         },
         async (error) => {
           if (await executionWasCancelled(execution._id)) return;
@@ -1083,6 +1182,12 @@ router.post('/tweak', authenticateToken, async (req, res) => {
               updatedAt: new Date(),
             }).catch((taskError) => console.error('[agent] could not sync tweak failure:', taskError.message));
           }
+          emitExecutionLifecycle(req.userId, execution._id, 'failed', {
+            taskId: targetTaskId,
+            projectId,
+            completedAt: new Date().toISOString(),
+            summary: message,
+          });
         }
       );
 
@@ -1170,6 +1275,11 @@ router.post('/cancel', authenticateToken, async (req, res) => {
       }
     }
 
+    emitExecutionLifecycle(req.userId, execution._id, 'cancelled', {
+      taskId: execution.taskId,
+      projectId: resolveProjectId({ execution }),
+      completedAt: execution.completedAt ? execution.completedAt.toISOString() : new Date().toISOString(),
+    });
     res.json({ success: true, execution });
   } catch (error) {
     console.error('Cancel execution error:', error);

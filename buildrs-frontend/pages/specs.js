@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import { AlertTriangle, Check, CheckCircle2, CircleHelp, Loader2, Plus, Play, ShieldAlert, X } from 'lucide-react';
 import Sidebar from '../components/Sidebar';
 import AuthGuard from '../components/AuthGuard';
 import useAuthStore from '../store/authStore';
-import { apiFetch, projectApi } from '../lib/api';
+import { apiFetch, peekApiCache, projectApi } from '../lib/api';
+import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 import PageHeader from '../components/PageHeader';
 import { EmptySchematic, SpecContractGlyph } from '../components/DashboardIcons';
 
@@ -233,12 +234,19 @@ export default function SpecsPage() {
   const router = useRouter();
   // Specs belong to a project. A workspace is optional collaboration context,
   // so a solo project gets the full spec workflow with no workspace at all.
-  const [projects, setProjects] = useState([]);
-  const [projectId, setProjectId] = useState('');
-  const [loadingProjects, setLoadingProjects] = useState(true);
-  const [specs, setSpecs] = useState([]);
+  const cachedInitialProjects = peekApiCache('/api/projects')?.projects;
+  const initialProjectId = Array.isArray(cachedInitialProjects) ? (cachedInitialProjects[0]?.id || cachedInitialProjects[0]?._id || '') : '';
+  const cachedInitialSpecs = initialProjectId ? peekApiCache(`/api/v1/specs/project/${initialProjectId}`)?.specs : null;
+  const [projects, setProjects] = useState(() => (Array.isArray(cachedInitialProjects) ? cachedInitialProjects : []));
+  const [projectId, setProjectId] = useState(initialProjectId);
+  const [loadingProjects, setLoadingProjects] = useState(() => !Array.isArray(cachedInitialProjects));
+  const [specs, setSpecs] = useState(() => (Array.isArray(cachedInitialSpecs) ? cachedInitialSpecs : []));
   const [selectedSpecId, setSelectedSpecId] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => Boolean(initialProjectId) && !Array.isArray(cachedInitialSpecs));
+  const hasLoadedProjectsRef = useRef(Array.isArray(cachedInitialProjects));
+  const hasLoadedSpecsByProjectRef = useRef(
+    initialProjectId && Array.isArray(cachedInitialSpecs) ? new Set([initialProjectId]) : new Set()
+  );
   const [loadError, setLoadError] = useState('');
   const [notice, setNotice] = useState('');
   const [saving, setSaving] = useState(false);
@@ -251,15 +259,16 @@ export default function SpecsPage() {
   useEffect(() => {
     let active = true;
     (async () => {
-      setLoadingProjects(true);
+      if (!hasLoadedProjectsRef.current) setLoadingProjects(true);
       try {
         const result = await projectApi.list();
         if (!active) return;
         const list = result.projects || [];
+        hasLoadedProjectsRef.current = true;
         setProjects(list);
         setProjectId((current) => current || list[0]?.id || list[0]?._id || '');
       } catch (error) {
-        if (active) setLoadError(error.message || 'Could not load projects');
+        if (active && !hasLoadedProjectsRef.current) setLoadError(error.message || 'Could not load projects');
       } finally {
         if (active) setLoadingProjects(false);
       }
@@ -267,21 +276,35 @@ export default function SpecsPage() {
     return () => { active = false; };
   }, []);
 
-  const loadSpecs = useCallback(async () => {
+  const loadSpecs = useCallback(async ({ forceRefresh = false } = {}) => {
     if (!projectId) { setSpecs([]); setLoading(false); return; }
-    setLoading(true);
+    const cachedForProject = peekApiCache(`/api/v1/specs/project/${projectId}`)?.specs;
+    if (!forceRefresh && Array.isArray(cachedForProject)) {
+      setSpecs(cachedForProject);
+      hasLoadedSpecsByProjectRef.current.add(projectId);
+    }
+    if (!hasLoadedSpecsByProjectRef.current.has(projectId)) setLoading(true);
     setLoadError('');
     try {
-      const result = await apiFetch(`/api/v1/specs/project/${projectId}`);
+      const result = await apiFetch(`/api/v1/specs/project/${projectId}`, forceRefresh ? { forceRefresh: true } : undefined);
+      hasLoadedSpecsByProjectRef.current.add(projectId);
       setSpecs(result.specs || []);
     } catch (error) {
-      setLoadError(error.message || 'Could not load specs');
+      if (!hasLoadedSpecsByProjectRef.current.has(projectId)) {
+        setLoadError(error.message || 'Could not load specs');
+      }
     } finally {
       setLoading(false);
     }
   }, [projectId]);
 
   useEffect(() => { loadSpecs(); }, [loadSpecs]);
+
+  useEffect(() => {
+    return subscribeRealtimeDomain(['specs', 'projects'], () => {
+      loadSpecs({ forceRefresh: true });
+    });
+  }, [loadSpecs]);
 
   const closeEditor = () => {
     setEditing(null);

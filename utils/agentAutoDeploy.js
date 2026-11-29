@@ -270,37 +270,59 @@ async function redeployDeployment({
   }
 }
 
-async function redeployApprovedProject({ execution, userId, workspaceId }) {
-  const projectId = execution.projectId ? String(execution.projectId) : null;
+async function resolveDeployContextForMerge({ execution, workspaceId }) {
+  const projectId = execution?.projectId ? String(execution.projectId) : null;
   if (!projectId) return { skipped: true, reason: 'Execution is not linked to a project.' };
 
-  const project = await LocalProject.findById(projectId).select('workspaceId').lean()
-    || await TeamProject.findById(projectId).select('company').lean();
+  const project = await LocalProject.findById(projectId).select('workspaceId githubRepoName').lean()
+    || await TeamProject.findById(projectId).select('company githubRepoName').lean();
   const resolvedWorkspaceId = workspaceId || project?.workspaceId || project?.company || null;
   if (resolvedWorkspaceId) {
-    const company = await Company.findById(resolvedWorkspaceId).select('settings.autoDeploy').lean();
-    if (company?.settings?.autoDeploy === false) {
-      return { skipped: true, reason: 'Auto-deploy is disabled for this workspace.' };
+    const company = await Company.findById(resolvedWorkspaceId).select('settings.autoDeployOnMerge').lean();
+    if (company?.settings?.autoDeployOnMerge === false) {
+      return { skipped: true, reason: 'Auto-deploy on agent merge is disabled for this workspace.' };
     }
   }
 
+  const repoRef = repoRefFromProject(project);
+  const repoFullName = repoRef?.fullName || project?.githubRepoName || null;
   const deployment = await Deployment.findOne({
-    projectKey: projectId,
-    status: 'success',
-    containerId: { $ne: null },
+    $or: [
+      { projectKey: projectId },
+      { projectId },
+      ...(repoFullName ? [{ repoFullName }] : []),
+    ],
+    status: { $in: ['success', 'failed'] },
   }).sort({ updatedAt: -1 });
-  if (!deployment) return { skipped: true, reason: 'No active deployment exists for this project.' };
+  if (!deployment) return { skipped: true, reason: 'No active or failed deployment exists for this project.' };
+
+  return { skipped: false, deployment, resolvedWorkspaceId, projectId };
+}
+
+async function redeployApprovedProject({ execution, userId, workspaceId, deployment: preloadedDeployment = null }) {
+  let deployment = preloadedDeployment;
+  let resolvedWorkspaceId = workspaceId || null;
+  let projectId = execution?.projectId ? String(execution.projectId) : null;
+
+  if (!deployment) {
+    const resolved = await resolveDeployContextForMerge({ execution, workspaceId });
+    if (resolved.skipped) return resolved;
+    deployment = resolved.deployment;
+    resolvedWorkspaceId = resolved.resolvedWorkspaceId;
+    projectId = resolved.projectId;
+  }
 
   return redeployDeployment({
     deployment,
     userId,
     workspaceId: resolvedWorkspaceId,
-    projectId,
+    projectId: projectId || deployment.projectKey || (deployment.projectId ? String(deployment.projectId) : null),
     reason: `Redeploying ${deployment.subdomain}.buildrshq.dev after approved changes.`,
   });
 }
 
 module.exports = {
+  resolveDeployContextForMerge,
   redeployApprovedProject,
   redeployDeployment,
   resetSelfHealState,

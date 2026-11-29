@@ -752,12 +752,20 @@ class AgentSocketHandler {
       return socket.emit('agent:error', { message: result.message });
     }
 
-    socket.emit('agent:approved', { execution, taskId, message: 'Changes approved and merged' });
+    socket.emit('agent:approved', {
+      execution: result.execution || execution,
+      taskId,
+      autoDeploy: result.autoDeploy || null,
+      message: result.autoDeploy?.triggered && result.autoDeploy?.subdomain
+        ? `Changes approved and merged — auto-deploying ${result.autoDeploy.subdomain}.buildrshq.dev`
+        : 'Changes approved and merged',
+    });
 
     realtimeBus.emitAgentProgress(socket.userId, {
       type: 'approve',
       executionId,
       status: 'completed',
+      autoDeploy: result.autoDeploy || null,
     });
   }
 

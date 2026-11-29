@@ -57,14 +57,24 @@ beforeEach(() => {
 describe('redeployApprovedProject', () => {
   const execution = { projectId: 'project-id' };
 
-  test('skips deployment when workspace auto-deploy is disabled', async () => {
-    Company.findById.mockReturnValue(query({ settings: { autoDeploy: false } }));
+  test('skips deployment when workspace autoDeployOnMerge is explicitly disabled', async () => {
+    Company.findById.mockReturnValue(query({ settings: { autoDeployOnMerge: false } }));
 
     await expect(redeployApprovedProject({ execution, userId: 'user-id' }))
       .resolves.toMatchObject({ skipped: true });
 
     expect(Deployment.findOne).not.toHaveBeenCalled();
     expect(deploymentService.deployProject).not.toHaveBeenCalled();
+  });
+
+  test('still auto-deploys approved merges when editor Cmd+S autoDeploy is false', async () => {
+    Company.findById.mockReturnValue(query({ settings: { autoDeploy: false, autoDeployOnMerge: true } }));
+    const deployment = { ...activeDeployment(), status: 'failed', containerId: null };
+    Deployment.findOne.mockReturnValue({ sort: jest.fn().mockResolvedValue(deployment) });
+
+    const result = await redeployApprovedProject({ execution, userId: 'user-id' });
+    expect(result).toMatchObject({ success: true });
+    expect(deployment.status).toBe('success');
   });
 
   test('skips when the project has no active deployment', async () => {

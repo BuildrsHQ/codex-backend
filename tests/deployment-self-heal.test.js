@@ -839,4 +839,44 @@ describe('deployment self-heal worker', () => {
       type: 'deployment_heal_failed',
     }));
   });
+
+  test('is enabled by default when DEPLOY_SELF_HEAL_ENABLED is unset, and disables when set to false', () => {
+    const prev = process.env.DEPLOY_SELF_HEAL_ENABLED;
+    delete process.env.DEPLOY_SELF_HEAL_ENABLED;
+    jest.resetModules();
+    const freshDefault = jest.requireActual('../utils/deploymentSelfHeal');
+    expect(freshDefault._config.ENABLED).toBe(true);
+
+    process.env.DEPLOY_SELF_HEAL_ENABLED = 'false';
+    jest.resetModules();
+    const freshDisabled = jest.requireActual('../utils/deploymentSelfHeal');
+    expect(freshDisabled._config.ENABLED).toBe(false);
+
+    if (prev === undefined) delete process.env.DEPLOY_SELF_HEAL_ENABLED;
+    else process.env.DEPLOY_SELF_HEAL_ENABLED = prev;
+  });
+
+  test('falls back to project-scoped CodeFiles when workspace-scoped query finds none', async () => {
+    const dep = deployment({ workspaceId: 'stale-workspace', fault: 'user' });
+    Deployment.findOneAndUpdate.mockResolvedValue(dep);
+    CodeFile.find
+      .mockReturnValueOnce(filesQuery([]))
+      .mockReturnValueOnce(filesQuery([
+        { _id: 'file-2', name: 'server.js', path: '/', language: 'javascript', company: null },
+      ]))
+      .mockReturnValueOnce(filesQuery([]));
+
+    agentOrchestrator.executeAgenticLoop.mockResolvedValue({
+      success: true,
+      iterations: [{
+        action: { tool: 'edit_file', parameters: { fileId: 'file-2' } },
+        result: { success: true },
+      }],
+      summary: { finalThought: 'Fixed server entrypoint.' },
+    });
+
+    const result = await selfHeal.processDeployment('deployment-id');
+    expect(result.healed).toBe(true);
+    expect(redeployDeployment).toHaveBeenCalled();
+  });
 });

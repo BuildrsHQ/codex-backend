@@ -33,9 +33,9 @@ function readInt(name, fallback) {
   return Number.isFinite(value) && value >= 0 ? value : fallback;
 }
 
-// Opt-in. Self-heal edits code and redeploys without a human watching, so it
-// must be enabled deliberately rather than by default.
-const ENABLED = process.env.DEPLOY_SELF_HEAL_ENABLED === 'true';
+// Enabled by default unless explicitly disabled with DEPLOY_SELF_HEAL_ENABLED=false.
+// Individual workspaces can still opt out via Company.settings.selfHeal === false.
+const ENABLED = process.env.DEPLOY_SELF_HEAL_ENABLED !== 'false';
 const POLL_INTERVAL_MS = readInt('DEPLOY_SELF_HEAL_POLL_MS', 60 * 1000);
 const MAX_ATTEMPTS = Math.max(1, readInt('DEPLOY_SELF_HEAL_MAX_ATTEMPTS', 3));
 const LOOKBACK_MS = readInt('DEPLOY_SELF_HEAL_LOOKBACK_MS', 24 * 60 * 60 * 1000);
@@ -875,7 +875,6 @@ async function runHealingAgent(deployment, { projectId, workspaceId, files = [],
     try {
       previewFiles = await CodeFile.find({
         _id: { $in: previewCandidates.map((file) => file._id) },
-        company: workspaceId,
         project: String(projectId),
       })
         .select('name path content')
@@ -1191,13 +1190,22 @@ async function processDeployment(deploymentId) {
     );
   }
 
-  const files = await CodeFile.find({
+  let files = await CodeFile.find({
     project: String(projectId),
     company: deployment.workspaceId || null
   })
     .select('name path language company')
     .limit(1000)
     .lean();
+
+  if (!files.length) {
+    // Files created before workspace scoping or under a personal scope may have
+    // a different `company` field; project ownership is already bound on the deployment.
+    files = await CodeFile.find({ project: String(projectId) })
+      .select('name path language company')
+      .limit(1000)
+      .lean();
+  }
 
   // Workspace is optional. Prefer the CodeFiles' own company (the scope the
   // agent's file tools use), then the deployment/project workspace, then the

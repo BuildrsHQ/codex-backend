@@ -1,15 +1,10 @@
 import { useEffect, useRef } from 'react';
-import { io } from 'socket.io-client';
-import { SOCKET_URL, isDemoTourActive } from './api';
+import { subscribeCollabEvent } from './realtimeClient';
 
 /**
  * Unified realtime listener for Projects and ProjectDetails.
- *
- * Subscribes once to the `/collab` namespace (`agent:<userId>` room) and forwards
- * live backend events across:
- *   - `project:update` (project metadata, provisioning, tasks)
- *   - `deployment:update` (deployment builds, steps, live URLs, failures)
- *   - `agent:execution-status` & `agent:progress` (AI agent runs)
+ * Reuses the app-wide persistent /collab WebSocket singleton so navigation
+ * stays instant with zero reconnection delay.
  */
 export default function useProjectRealtime({
   onProjectUpdate,
@@ -26,39 +21,23 @@ export default function useProjectRealtime({
   };
 
   useEffect(() => {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('authToken') : null;
-    if (!token || isDemoTourActive()) return undefined;
-
-    const socket = io(`${SOCKET_URL}/collab`, {
-      auth: { token },
-      transports: ['websocket', 'polling'],
-    });
-
-    const handleProject = (payload) => {
+    const offProject = subscribeCollabEvent('project:update', (payload) => {
       if (payload) handlersRef.current.onProjectUpdate?.(payload);
-    };
-    const handleDeployment = (payload) => {
+    });
+    const offDeploy = subscribeCollabEvent('deployment:update', (payload) => {
       if (payload && payload.deploymentId) handlersRef.current.onDeploymentUpdate?.(payload);
-    };
-    const handleAgentStatus = (payload) => {
+    });
+    const offAgentStatus = subscribeCollabEvent('agent:execution-status', (payload) => {
       if (payload && payload.executionId && payload.status) handlersRef.current.onAgentStatus?.(payload);
-    };
-    const handleAgentProgress = (payload) => {
+    });
+    const offAgentProgress = subscribeCollabEvent('agent:progress', (payload) => {
       if (payload && payload.executionId) handlersRef.current.onAgentProgress?.(payload);
-    };
-
-    socket.on('connect', () => socket.emit('agent:join'));
-    socket.on('project:update', handleProject);
-    socket.on('deployment:update', handleDeployment);
-    socket.on('agent:execution-status', handleAgentStatus);
-    socket.on('agent:progress', handleAgentProgress);
-
+    });
     return () => {
-      socket.off('project:update', handleProject);
-      socket.off('deployment:update', handleDeployment);
-      socket.off('agent:execution-status', handleAgentStatus);
-      socket.off('agent:progress', handleAgentProgress);
-      socket.disconnect();
+      offProject();
+      offDeploy();
+      offAgentStatus();
+      offAgentProgress();
     };
   }, []);
 }

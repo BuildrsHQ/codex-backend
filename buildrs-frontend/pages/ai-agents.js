@@ -30,7 +30,34 @@ import useAuthStore from '../store/authStore';
 import { useCurrentCompany } from '../hooks/useCurrentCompany';
 import { agentApi, apiFetch } from '../lib/api';
 import useAgentExecutionRealtime from '../lib/useAgentExecutionRealtime';
+import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 import s from '../styles/AiAgents.module.css';
+
+const AGENT_SESSIONS_CACHE_PREFIX = 'buildrs-agent-sessions-lite-v1';
+
+function readAgentSessionsSnapshot(userId) {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(`${AGENT_SESSIONS_CACHE_PREFIX}:${userId || 'anon'}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeAgentSessionsSnapshot(userId, sessions) {
+  if (typeof window === 'undefined' || !Array.isArray(sessions)) return;
+  try {
+    window.sessionStorage.setItem(
+      `${AGENT_SESSIONS_CACHE_PREFIX}:${userId || 'anon'}`,
+      JSON.stringify(sessions.slice(0, 40))
+    );
+  } catch {
+    // storage quota unavailable
+  }
+}
 
 const MODEL_PREFERENCE_KEY = 'buildrs-ai-model-preference';
 
@@ -65,14 +92,14 @@ function statusMeta(status) {
   return STATUS_META[status] || { label: status || 'Unknown', tone: 'neutral' };
 }
 
-function formatDuration(start, end) {
+function formatDuration(start, end, nowMs = Date.now()) {
   if (!start) return '—';
   const from = new Date(start).getTime();
-  const to = end ? new Date(end).getTime() : Date.now();
+  const to = end ? new Date(end).getTime() : nowMs;
   const seconds = Math.max(0, Math.round((to - from) / 1000));
   const minutes = Math.floor(seconds / 60);
   const hours = Math.floor(minutes / 60);
-  if (hours > 0) return `${hours}h ${minutes % 60}m`;
+  if (hours > 0) return `${hours}h ${minutes % 60}m ${seconds % 60}s`;
   return `${minutes}m ${seconds % 60}s`;
 }
 
@@ -258,7 +285,7 @@ function terminalTone(type, metadata = null) {
   if (value.includes('think') || value.includes('research') || value.includes('context')) return s.terminalThought;
   if (value.includes('plan')) return s.terminalPlan;
   if (value.includes('valid') || value.includes('warn') || value.includes('check')) return s.terminalWarn;
-  if (value.includes('file_change')) return s.terminalPlan;
+  if (value.includes('file_change') || value === 'writing_file') return s.terminalPlan;
   if (value.includes('tool_result')) return s.terminalSuccess;
   if (value.includes('tool_start')) return s.terminalPlan;
   if (value.includes('creat') || value.includes('success') || value.includes('start') || value.includes('batch') || value.includes('complete') || value === 'writing' || value === 'generation') return s.terminalSuccess;
@@ -268,13 +295,14 @@ function terminalTone(type, metadata = null) {
 function terminalTag(type) {
   const value = String(type || '').toLowerCase();
   if (value.includes('file_change')) return 'File change';
+  if (value === 'writing_file' || value === 'writing') return 'Writing file';
   if (value.includes('tool_start')) return 'Tool started';
   if (value.includes('tool_result')) return 'Tool result';
   if (value.includes('think')) return 'Thinking';
   if (value.includes('plan')) return 'Plan';
   if (value.includes('research')) return 'Research';
   if (value.includes('context')) return 'Context';
-  if (value.includes('generation') || value === 'writing') return 'Building';
+  if (value.includes('generation')) return 'Generating';
   if (value.includes('valid') || value.includes('check')) return 'Validation';
   if (value.includes('complete')) return 'Complete';
   if (value.includes('error') || value.includes('fail')) return 'Issue';
@@ -626,7 +654,7 @@ function AgentApproachCard({ prompt, planSteps, latestLogMessage, time }) {
   );
 }
 
-function AgentResponseCard({ execution, files, running }) {
+function AgentResponseCard({ execution, files, running, nowMs }) {
   const responseTime = execution.completedAt || execution.updatedAt;
   const fallbackText = running
     ? 'The agent is working on your request. Its response and code changes will appear here.'
@@ -640,7 +668,9 @@ function AgentResponseCard({ execution, files, running }) {
           <Sparkles size={14} className={s.agentResponseIcon} />
           <span>AI Agent</span>
           {execution.model && <span>{execution.model}</span>}
-          {execution.startedAt && <span>{formatDuration(execution.startedAt, endOf(execution))}</span>}
+          {(execution.startedAt || execution.createdAt) && (
+            <span>{formatDuration(execution.startedAt || execution.createdAt, endOf(execution), nowMs)}</span>
+          )}
         </div>
         {formatMessageTime(responseTime) && (
           <time dateTime={isoDateTime(responseTime)}>{formatMessageTime(responseTime)}</time>
@@ -661,7 +691,7 @@ function AgentResponseCard({ execution, files, running }) {
   );
 }
 
-function SessionRow({ execution, onOpen }) {
+function SessionRow({ execution, onOpen, nowMs }) {
   const meta = statusMeta(execution.status);
   const progress = progressOf(execution);
   const running = IN_PROGRESS.includes(execution.status);
@@ -687,7 +717,7 @@ function SessionRow({ execution, onOpen }) {
           )}
         </span>
       </div>
-      <span className={s.muted}>{formatDuration(execution.startedAt || execution.createdAt, endOf(execution))}</span>
+      <span className={s.muted}>{formatDuration(execution.startedAt || execution.createdAt, endOf(execution), nowMs)}</span>
       <ChevronRight size={16} className={s.chevron} />
     </button>
   );
@@ -900,11 +930,12 @@ function StartSession({ initialTitle, model, company, companies, onBack, onStart
   );
 }
 
-function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onSubmitTweak, onNewSession, onOpenModelPicker, selectedModel, busy, notice, error, onApprove, onReject, onCancel, onRetry }) {
+function SessionDetail({ execution, liveStream = null, nowMs, tab, onTab, onBack, onTweak, onRefresh, onSubmitTweak, onNewSession, onOpenModelPicker, selectedModel, busy, notice, error, onApprove, onReject, onCancel, onRetry }) {
   const [confirmReject, setConfirmReject] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [instruction, setInstruction] = useState('');
   const terminalListRef = useRef(null);
+  const liveStreamPreRef = useRef(null);
   const meta = statusMeta(execution.status);
   const reviewable = REVIEWABLE.includes(execution.status);
   const running = IN_PROGRESS.includes(execution.status);
@@ -939,6 +970,12 @@ function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onSu
       terminalListRef.current.scrollTop = terminalListRef.current.scrollHeight;
     }
   }, [tab, running, logs.length]);
+
+  useEffect(() => {
+    if (running && liveStreamPreRef.current) {
+      liveStreamPreRef.current.scrollTop = liveStreamPreRef.current.scrollHeight;
+    }
+  }, [running, liveStream?.preview, liveStream?.chars]);
   const checks = useMemo(() => validationRows(execution.validationResult), [execution.validationResult]);
   const failedChecks = checks.filter((check) => String(check.status).toLowerCase() === 'failed').length;
   const passedChecks = checks.filter((check) => ['passed', 'success'].includes(String(check.status).toLowerCase())).length;
@@ -1132,23 +1169,46 @@ function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onSu
             </article>
           ))}
 
-          {(running || latestLogMessage) && (
+          {(running || latestLogMessage || liveStream) && (
             <article className={s.sessionActivityCard} aria-live="polite">
               <div className={s.sessionMessageHead}>
                 <span className={s.sessionActivityTitle}>
                   <Loader2 size={15} className={running ? s.spinner : ''} />
                   Ephemeral Thought
-                  {execution.startedAt && (
+                  {(execution.startedAt || execution.createdAt) && (
                     <span className={s.sessionActivityDuration}>
-                      {formatDuration(execution.startedAt, endOf(execution))}
+                      {formatDuration(execution.startedAt || execution.createdAt, endOf(execution), nowMs)}
                     </span>
                   )}
                 </span>
-                {latestLog?.timestamp && (
-                  <time dateTime={isoDateTime(latestLog.timestamp)}>{formatMessageTime(latestLog.timestamp)}</time>
+                {(liveStream?.updatedAt || latestLog?.timestamp) && (
+                  <time dateTime={isoDateTime(liveStream?.updatedAt || latestLog?.timestamp)}>
+                    {formatMessageTime(liveStream?.updatedAt || latestLog?.timestamp)}
+                  </time>
                 )}
               </div>
-              <p>{latestLogMessage || 'The agent is preparing the first progress update.'}</p>
+              <p>{(running && liveStream?.message) || latestLogMessage || 'The agent is preparing the first progress update.'}</p>
+              {running && liveStream && (liveStream.path || liveStream.chars > 0) && (
+                <div className={s.liveStreamMeta}>
+                  {liveStream.path && (
+                    <span className={s.liveStreamFile}>
+                      <FileCode2 size={12} />
+                      {liveStream.path}
+                    </span>
+                  )}
+                  {liveStream.chars > 0 && (
+                    <span className={s.liveStreamChars}>
+                      {liveStream.chars.toLocaleString()} chars streamed
+                    </span>
+                  )}
+                </div>
+              )}
+              {running && liveStream?.preview && (
+                <pre ref={liveStreamPreRef} className={s.liveStreamPreview}>
+                  <code>{liveStream.preview}</code>
+                  <span className={s.streamCursor} aria-hidden="true" />
+                </pre>
+              )}
             </article>
           )}
 
@@ -1162,7 +1222,7 @@ function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onSu
           )}
 
           {(execution.summary || files.length > 0 || running) && (
-            <AgentResponseCard execution={execution} files={files} running={running} />
+            <AgentResponseCard execution={execution} files={files} running={running} nowMs={nowMs} />
           )}
 
           {planSteps.length > 0 && (
@@ -1606,6 +1666,29 @@ function AiAgentOverviewSkeleton() {
   );
 }
 
+function mergeSessionRecord(existing, incoming, { isLite = false } = {}) {
+  if (!existing) return incoming;
+  if (!incoming) return existing;
+  const existingLogs = Array.isArray(existing.terminalLog) ? existing.terminalLog : [];
+  const incomingLogs = Array.isArray(incoming.terminalLog) ? incoming.terminalLog : [];
+  const mergedLogs = incomingLogs.length >= existingLogs.length
+    ? incomingLogs
+    : existingLogs;
+
+  const preserveFullFiles = isLite
+    && Array.isArray(existing.proposedChanges)
+    && existing.proposedChanges.some((item) => item && (item.diff || item.content || item.originalContent))
+    && Array.isArray(incoming.proposedChanges)
+    && !incoming.proposedChanges.some((item) => item && (item.diff || item.content || item.originalContent));
+
+  return {
+    ...existing,
+    ...incoming,
+    ...(preserveFullFiles ? { proposedChanges: existing.proposedChanges } : {}),
+    terminalLog: mergedLogs,
+  };
+}
+
 function AiAgentsPage() {
   const router = useRouter();
   const user = useAuthStore((state) => state.user);
@@ -1620,8 +1703,12 @@ function AiAgentsPage() {
   const [tab, setTab] = useState('terminal');
   const activeTab = ['terminal', 'diff', 'validation'].includes(tab) ? tab : 'terminal';
 
-  const [sessions, setSessions] = useState([]);
-  const [loadingSessions, setLoadingSessions] = useState(true);
+  const cachedSessions = readAgentSessionsSnapshot(userId);
+  const [sessions, setSessions] = useState(() => (Array.isArray(cachedSessions) ? cachedSessions : []));
+  const [loadingSessions, setLoadingSessions] = useState(() => !Array.isArray(cachedSessions));
+  const hasLoadedSessionsRef = useRef(Array.isArray(cachedSessions));
+  const [liveStreamById, setLiveStreamById] = useState({});
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [actionError, setActionError] = useState('');
@@ -1630,40 +1717,82 @@ function AiAgentsPage() {
     setHasHydrated(true);
   }, []);
 
+  const mergeLiteSessions = useCallback((incomingList) => {
+    writeAgentSessionsSnapshot(userId, incomingList);
+    setSessions((prev) => {
+      const prevById = new Map(prev.map((item) => [String(item._id), item]));
+      return incomingList.map((item) => mergeSessionRecord(prevById.get(String(item._id)), item, { isLite: true }));
+    });
+  }, [userId]);
+
+  const loadSessionDetail = useCallback(async (targetId, { forceRefresh = true } = {}) => {
+    if (!targetId) return null;
+    try {
+      const data = await agentApi.session(targetId, forceRefresh ? { forceRefresh: true } : undefined);
+      if (data?.execution) {
+        setSessions((prev) => {
+          const exists = prev.some((item) => String(item._id) === String(data.execution._id));
+          if (!exists) return [data.execution, ...prev];
+          return prev.map((item) => (
+            String(item._id) === String(data.execution._id)
+              ? mergeSessionRecord(item, data.execution, { isLite: false })
+              : item
+          ));
+        });
+        return data.execution;
+      }
+    } catch {
+      // keep existing session snapshot on transient error
+    }
+    return null;
+  }, []);
+
   useEffect(() => {
     let active = true;
     (async () => {
       try {
-        const data = await agentApi.sessions({ noCache: true, timeoutMs: 30000 });
+        const data = await agentApi.sessions({ lite: true, timeoutMs: 30000 });
         if (!active) return;
         if (data.success && Array.isArray(data.sessions)) {
-          setSessions(data.sessions);
-        } else {
+          hasLoadedSessionsRef.current = true;
+          mergeLiteSessions(data.sessions);
+        } else if (!hasLoadedSessionsRef.current) {
           setSessions([]);
         }
       } catch (err) {
         if (!active) return;
         console.warn('Failed to load agent sessions:', err.message);
-        setLoadError(err.message || 'Could not load agent sessions. Please try refreshing.');
-        setSessions([]);
+        if (!hasLoadedSessionsRef.current) {
+          setLoadError(err.message || 'Could not load agent sessions. Please try refreshing.');
+          setSessions([]);
+        }
       } finally {
         if (active) setLoadingSessions(false);
       }
     })();
     return () => { active = false; };
-  }, []);
+  }, [mergeLiteSessions]);
+
+  useEffect(() => {
+    if (!sessionId) return;
+    loadSessionDetail(sessionId, { forceRefresh: true });
+  }, [sessionId, loadSessionDetail]);
 
   const refreshSessions = useCallback(async () => {
     try {
-      const data = await agentApi.sessions({ noCache: true, timeoutMs: 30000 });
+      const data = await agentApi.sessions({ lite: true, forceRefresh: true, timeoutMs: 30000 });
       if (data.success && Array.isArray(data.sessions)) {
-        setSessions(data.sessions);
+        hasLoadedSessionsRef.current = true;
+        mergeLiteSessions(data.sessions);
         setLoadError('');
+      }
+      if (sessionId) {
+        loadSessionDetail(sessionId, { forceRefresh: true });
       }
     } catch {
       // keep previous data on error
     }
-  }, []);
+  }, [mergeLiteSessions, sessionId, loadSessionDetail]);
 
   const syncSessions = useCallback(async () => {
     setRefreshing(true);
@@ -1679,36 +1808,89 @@ function AiAgentsPage() {
   const [model, setModel] = useState(null);
   const [showModelPicker, setShowModelPicker] = useState(false);
 
-  // Live status arrives over the socket (below). Polling is only the fallback:
-  // fast while work is in progress, slower while a run waits for review.
+  // Live status arrives instantaneously via WebSocket. Smooth 1s timer ticks
+  // locally while any run is active; background poll stays only as a safety net.
   const hasWorkingSession = sessions.some((session) => IN_PROGRESS.includes(session.status));
   const hasWaitingSession = sessions.some((session) => REVIEWABLE.includes(session.status));
+
+  useEffect(() => {
+    if (!hasWorkingSession) return undefined;
+    setNowMs(Date.now());
+    const tickId = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(tickId);
+  }, [hasWorkingSession]);
+
   useEffect(() => {
     if (!hasWorkingSession && !hasWaitingSession) return undefined;
-    const interval = setInterval(() => refreshSessions(), hasWorkingSession ? 4000 : 15000);
+    const interval = setInterval(() => refreshSessions(), hasWorkingSession ? 15000 : 30000);
     return () => clearInterval(interval);
   }, [refreshSessions, hasWorkingSession, hasWaitingSession]);
+
+  useEffect(() => {
+    return subscribeRealtimeDomain(['agents'], () => {
+      refreshSessions();
+    }, { debounceMs: 250 });
+  }, [refreshSessions]);
 
   useAgentExecutionRealtime(
     useCallback((update) => {
       const id = String(update.executionId);
       setSessions((prev) => prev.map((item) => (
-        String(item._id) === id ? { ...item, status: update.status } : item
+        String(item._id) === id
+          ? {
+              ...item,
+              status: update.status,
+              ...(update.completedAt ? { completedAt: update.completedAt } : {}),
+              ...(update.summary ? { summary: update.summary } : {}),
+            }
+          : item
       )));
-      // Pull the full record too (summary, changed files, progress).
+      if (!IN_PROGRESS.includes(update.status)) {
+        setLiveStreamById((prev) => {
+          if (!prev[id]) return prev;
+          const next = { ...prev };
+          delete next[id];
+          return next;
+        });
+      }
+      if (String(sessionId) === id) {
+        loadSessionDetail(id, { forceRefresh: true });
+      }
       refreshSessions();
-    }, [refreshSessions]),
+    }, [refreshSessions, sessionId, loadSessionDetail]),
     useCallback((progress) => {
       const id = String(progress.executionId);
       const message = progress.message || progress.status;
       if (!message) return;
+      const meta = progress.metadata || null;
+      const ts = progress.timestamp || new Date().toISOString();
+
+      if (progress.phase === 'stream' || ['writing_file', 'planning', 'generation'].includes(progress.phase)) {
+        setLiveStreamById((prev) => {
+          const prior = prev[id] || {};
+          return {
+            ...prev,
+            [id]: {
+              message,
+              path: meta?.path !== undefined ? meta.path : prior.path,
+              preview: typeof meta?.preview === 'string' ? meta.preview : prior.preview,
+              chars: typeof meta?.chars === 'number' ? meta.chars : prior.chars,
+              kind: meta?.kind || progress.phase,
+              updatedAt: ts,
+            },
+          };
+        });
+      }
+
+      if (progress.ephemeral || progress.phase === 'stream') return;
+
       setSessions((prev) => prev.map((item) => {
         if (String(item._id) !== id) return item;
         const entry = {
-          timestamp: progress.timestamp || new Date().toISOString(),
+          timestamp: ts,
           type: progress.phase || 'progress',
           message,
-          metadata: progress.metadata || null,
+          metadata: meta,
         };
         const existing = Array.isArray(item.terminalLog) ? item.terminalLog : [];
         if (
@@ -1787,8 +1969,14 @@ function AiAgentsPage() {
     setActionError('');
     setNotice('');
     try {
-      await agentApi.approve(session._id, session.taskId);
-      setNotice('Session approved and merged.');
+      const res = await agentApi.approve(session._id, session.taskId);
+      setNotice(
+        res?.autoDeploy?.triggered && res?.autoDeploy?.subdomain
+          ? `Session approved and merged — auto-deploying ${res.autoDeploy.subdomain}.buildrshq.dev.`
+          : res?.autoDeploy?.triggered
+          ? 'Session approved and merged — auto-deploying project.'
+          : 'Session approved and merged.'
+      );
       await refreshSessions();
     } catch (err) {
       const requestId = err?.requestId || err?.data?.requestId;
@@ -1957,6 +2145,8 @@ function AiAgentsPage() {
         <div className={s.page}>
           <SessionDetail
             execution={session}
+            liveStream={liveStreamById[String(session._id)] || null}
+            nowMs={nowMs}
             tab={activeTab}
             onTab={(next) => {
               setTab(next);
@@ -2328,7 +2518,7 @@ function AiAgentsPage() {
                 </div>
                 {filtered.length ? (
                   filtered.map((item) => (
-                    <SessionRow key={item._id} execution={item} onOpen={openSession} />
+                    <SessionRow key={item._id} execution={item} nowMs={nowMs} onOpen={openSession} />
                   ))
                 ) : (
                   <div className={s.stateBlock}>No sessions match “{search}”.</div>
