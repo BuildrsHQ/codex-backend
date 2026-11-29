@@ -30,7 +30,10 @@ jobs:
       run: npm ci
 
     - name: Install frontend dependencies used by socket tests
-      run: npm ci --prefix buildrs-frontend
+      # The frontend lock carries platform-optional @emnapi entries that npm 10
+      # rejects with npm ci on the CI platform. This step is test-only; runtime
+      # images still use npm ci in their own build stages.
+      run: npm install --prefix buildrs-frontend --no-audit --no-fund
 
     # Gates on real findings. Previously `|| true` plus continue-on-error meant
     # this step could never fail, so a high-severity advisory or a leaked key
