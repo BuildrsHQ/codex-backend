@@ -4,17 +4,20 @@ import { useRouter } from 'next/router';
 import {
   AlertCircle,
   ArrowLeft,
+  ArrowUpRight,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   Copy,
   FileCode2,
   FileText,
+  GitBranch,
   GitMerge,
   Loader2,
   RefreshCw,
   Search,
   Settings2,
+  ShieldCheck,
   Sparkles,
   Terminal,
   Wrench,
@@ -22,6 +25,7 @@ import {
 } from 'lucide-react';
 import Sidebar from '../components/Sidebar';
 import AuthGuard from '../components/AuthGuard';
+import { AgentCoreGlyph, BlueprintRepoGlyph } from '../components/DashboardIcons';
 import useAuthStore from '../store/authStore';
 import { useCurrentCompany } from '../hooks/useCurrentCompany';
 import { agentApi, apiFetch } from '../lib/api';
@@ -1547,6 +1551,59 @@ function TweakSession({ execution, onBack, onSubmit, busy, error }) {
   );
 }
 
+function AiAgentOverviewSkeleton() {
+  return (
+    <div className="flex min-h-[calc(100vh-4rem)] flex-col gap-5 p-6 lg:p-7" role="status" aria-label="Loading AI Agent overview">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div className="space-y-2.5">
+          <div className="h-3 w-28 animate-pulse rounded bg-white/[0.07]" />
+          <div className="h-8 w-56 animate-pulse rounded bg-white/[0.09]" />
+          <div className="h-3.5 w-80 max-w-full animate-pulse rounded bg-white/[0.05]" />
+        </div>
+        <div className="flex flex-wrap gap-2.5">
+          <div className="h-9 w-20 animate-pulse rounded-lg bg-[#101d2c]" />
+          <div className="h-9 w-36 animate-pulse rounded-lg bg-[#101d2c]" />
+          <div className="h-9 w-40 animate-pulse rounded-lg bg-[#12dce5]/25" />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {[0, 1, 2, 3].map((item) => (
+          <div key={item} className="rounded-xl border border-white/[0.08] bg-[#101d2c]/85 px-4 py-3.5">
+            <div className="flex items-center justify-between">
+              <div className="h-3 w-24 animate-pulse rounded bg-white/[0.07]" />
+              <div className="h-4 w-16 animate-pulse rounded-full bg-white/[0.06]" />
+            </div>
+            <div className="mt-3 h-6 w-12 animate-pulse rounded bg-white/[0.09]" />
+            <div className="mt-2.5 h-2.5 w-28 animate-pulse rounded bg-white/[0.05]" />
+          </div>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <div className="rounded-xl border border-white/[0.08] bg-[#101d2c]/85 p-5 lg:col-span-7 space-y-4">
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 animate-pulse rounded-xl bg-[#12dce5]/15" />
+            <div className="space-y-2 flex-1">
+              <div className="h-4 w-48 animate-pulse rounded bg-white/[0.09]" />
+              <div className="h-3 w-72 max-w-full animate-pulse rounded bg-white/[0.05]" />
+            </div>
+          </div>
+          <div className="h-20 animate-pulse rounded-lg border border-white/[0.06] bg-[#0a0d15]" />
+          <div className="h-14 animate-pulse rounded-lg border border-white/[0.06] bg-[#0a0d15]" />
+        </div>
+        <div className="rounded-xl border border-white/[0.08] bg-[#101d2c]/85 p-5 lg:col-span-5 space-y-4">
+          <div className="h-4 w-36 animate-pulse rounded bg-white/[0.08]" />
+          <div className="h-28 animate-pulse rounded-lg border border-white/[0.06] bg-[#0a0d15]" />
+          <div className="h-9 animate-pulse rounded-lg border border-white/[0.06] bg-[#0a0d15]" />
+        </div>
+      </div>
+
+      <div className="h-48 animate-pulse rounded-xl border border-white/[0.08] bg-[#101d2c]/70" />
+    </div>
+  );
+}
+
 function AiAgentsPage() {
   const router = useRouter();
   const user = useAuthStore((state) => state.user);
@@ -1557,13 +1614,19 @@ function AiAgentsPage() {
   const view = router.query.view;
   const sessionId = router.query.session;
 
+  const [hasHydrated, setHasHydrated] = useState(false);
   const [tab, setTab] = useState('terminal');
   const activeTab = ['terminal', 'diff', 'validation'].includes(tab) ? tab : 'terminal';
 
   const [sessions, setSessions] = useState([]);
   const [loadingSessions, setLoadingSessions] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [actionError, setActionError] = useState('');
+
+  useEffect(() => {
+    setHasHydrated(true);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -1599,6 +1662,15 @@ function AiAgentsPage() {
       // keep previous data on error
     }
   }, []);
+
+  const syncSessions = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await refreshSessions();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refreshSessions]);
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [search, setSearch] = useState('');
@@ -1676,6 +1748,20 @@ function AiAgentsPage() {
     const awaiting = sessions.filter((item) => REVIEWABLE.includes(item.status)).length;
     const merged = sessions.filter((item) => ['approved', 'completed'].includes(item.status)).length;
     return { total: sessions.length, active, awaiting, merged };
+  }, [sessions]);
+
+  const totalFilesTouched = useMemo(
+    () => sessions.reduce((total, item) => total + (filesOf(item).length || item.diffSummary?.filesChanged || 0), 0),
+    [sessions]
+  );
+
+  const spotlightSession = useMemo(() => {
+    if (!sessions.length) return null;
+    return (
+      sessions.find((item) => IN_PROGRESS.includes(item.status)) ||
+      sessions.find((item) => REVIEWABLE.includes(item.status)) ||
+      sessions[0]
+    );
   }, [sessions]);
 
   const filtered = useMemo(() => {
@@ -1794,33 +1880,50 @@ function AiAgentsPage() {
   }, []);
 
   const currentModelLabel = model?.model || 'Provider default';
+  const isSessionView = Boolean(view === 'start' || sessionId);
+
+  if (!hasHydrated && !isSessionView) {
+    return (
+      <div className="min-h-screen bg-[#0f131c] p-6 lg:p-7 text-white">
+        <div className="mx-auto max-w-[1600px]">
+          <AiAgentOverviewSkeleton />
+        </div>
+      </div>
+    );
+  }
 
   const body = (() => {
     if (view === 'start') {
       return (
-        <StartSession
-          initialTitle={typeof router.query.title === 'string' ? router.query.title : ''}
-          model={model}
-          company={selectedCompany}
-          companies={companies}
-          onBack={() => router.push('/ai-agents')}
-          onStarted={async (id) => {
-            setActionError('');
-            await refreshSessions();
-            if (id) router.replace({ pathname: '/ai-agents', query: { session: id } });
-          }}
-          onOpenModelPicker={() => setShowModelPicker(true)}
-        />
+        <div className={s.page}>
+          <StartSession
+            initialTitle={typeof router.query.title === 'string' ? router.query.title : ''}
+            model={model}
+            company={selectedCompany}
+            companies={companies}
+            onBack={() => router.push('/ai-agents')}
+            onStarted={async (id) => {
+              setActionError('');
+              await refreshSessions();
+              if (id) router.replace({ pathname: '/ai-agents', query: { session: id } });
+            }}
+            onOpenModelPicker={() => setShowModelPicker(true)}
+          />
+        </div>
       );
     }
 
     if (sessionId) {
       if (!session && loadingSessions) {
-        return <div className={s.stateBlock}><Loader2 size={22} className={s.spinner} /> Loading session…</div>;
+        return (
+          <div className={s.page}>
+            <div className={s.stateBlock}><Loader2 size={22} className={s.spinner} /> Loading session…</div>
+          </div>
+        );
       }
       if (!session) {
         return (
-          <>
+          <div className={s.page}>
             <button type="button" className={s.backLink} onClick={() => router.push('/ai-agents')}>
               <ArrowLeft size={18} /> Back to sessions
             </button>
@@ -1832,231 +1935,455 @@ function AiAgentsPage() {
               </div>
             </div>
             {loadError && <p className={s.alert}>{loadError}</p>}
-          </>
+          </div>
         );
       }
       if (view === 'tweak') {
         return (
-          <TweakSession
-            execution={session}
-            onBack={() => router.push({ pathname: '/ai-agents', query: { session: session._id } })}
-            onSubmit={submitTweak}
-            busy={busy}
-            error={actionError}
-          />
+          <div className={s.page}>
+            <TweakSession
+              execution={session}
+              onBack={() => router.push({ pathname: '/ai-agents', query: { session: session._id } })}
+              onSubmit={submitTweak}
+              busy={busy}
+              error={actionError}
+            />
+          </div>
         );
       }
       return (
-        <SessionDetail
-          execution={session}
-          tab={activeTab}
-          onTab={(next) => {
-            setTab(next);
-            router.replace({ pathname: '/ai-agents', query: { session: session._id, tab: next } }, undefined, { shallow: true });
-          }}
-          onBack={() => router.push('/ai-agents')}
-          onTweak={() => router.push({ pathname: '/ai-agents', query: { session: session._id, view: 'tweak' } })}
-          onRefresh={() => refreshSessions()}
-          onRetry={retrySession}
-          onSubmitTweak={submitTweak}
-          onNewSession={() => router.push('/ai-agents?view=start')}
-          onOpenModelPicker={() => setShowModelPicker(true)}
-          selectedModel={model}
-          busy={busy}
-          notice={notice}
-          error={actionError}
-          onApprove={approve}
-          onReject={reject}
-          onCancel={cancelRun}
-        />
+        <div className={s.page}>
+          <SessionDetail
+            execution={session}
+            tab={activeTab}
+            onTab={(next) => {
+              setTab(next);
+              router.replace({ pathname: '/ai-agents', query: { session: session._id, tab: next } }, undefined, { shallow: true });
+            }}
+            onBack={() => router.push('/ai-agents')}
+            onTweak={() => router.push({ pathname: '/ai-agents', query: { session: session._id, view: 'tweak' } })}
+            onRefresh={() => refreshSessions()}
+            onRetry={retrySession}
+            onSubmitTweak={submitTweak}
+            onNewSession={() => router.push('/ai-agents?view=start')}
+            onOpenModelPicker={() => setShowModelPicker(true)}
+            selectedModel={model}
+            busy={busy}
+            notice={notice}
+            error={actionError}
+            onApprove={approve}
+            onReject={reject}
+            onCancel={cancelRun}
+          />
+        </div>
       );
     }
 
     if (loadingSessions && !sessions.length) {
-      return <div className={s.stateBlock}><Loader2 size={22} className={s.spinner} /> Loading sessions…</div>;
+      return <AiAgentOverviewSkeleton />;
     }
 
+    const spotlightMeta = spotlightSession ? statusMeta(spotlightSession.status) : null;
+    const spotlightProgress = spotlightSession ? progressOf(spotlightSession) : null;
+    const spotlightRunning = spotlightSession ? IN_PROGRESS.includes(spotlightSession.status) : false;
+    const spotlightReview = spotlightSession ? REVIEWABLE.includes(spotlightSession.status) : false;
+
+    const statusLine = stats.active > 0
+      ? { dot: 'bg-[#12dce5] animate-pulse', text: `${stats.active} active agent run${stats.active === 1 ? '' : 's'} executing on isolated branches.` }
+      : stats.awaiting > 0
+        ? { dot: 'bg-[#e5b84a]', text: `${stats.awaiting} completed run${stats.awaiting === 1 ? '' : 's'} awaiting your review and merge approval.` }
+        : { dot: 'bg-[#56e5a9]', text: 'Agent runtime ready. Tasks run on isolated branches and never auto-merge.' };
+
+    const kpis = [
+      {
+        label: 'Total Sessions',
+        status: sessions.length ? 'Live sync' : 'Ready',
+        dot: 'bg-[#12dce5]',
+        statusClass: 'border-[#12dce5]/25 bg-[#12dce5]/10 text-[#a4edf0]',
+        value: stats.total,
+        hint: 'Across this workspace',
+      },
+      {
+        label: 'Active Now',
+        status: stats.active > 0 ? 'Executing' : 'Idle',
+        dot: stats.active > 0 ? 'bg-[#e5b84a] animate-pulse' : 'bg-[#909cad]',
+        statusClass: stats.active > 0
+          ? 'border-[#e5b84a]/25 bg-[#e5b84a]/10 text-[#e5b84a]'
+          : 'border-white/[0.1] bg-white/[0.04] text-[#9aaeba]',
+        value: stats.active,
+        hint: 'Isolated branch workers',
+      },
+      {
+        label: 'Awaiting Review',
+        status: stats.awaiting > 0 ? 'Action needed' : 'Clear',
+        dot: stats.awaiting > 0 ? 'bg-[#12dce5]' : 'bg-[#56e5a9]',
+        statusClass: stats.awaiting > 0
+          ? 'border-[#12dce5]/25 bg-[#12dce5]/10 text-[#a4edf0]'
+          : 'border-[#56e5a9]/25 bg-[#56e5a9]/10 text-[#56e5a9]',
+        value: stats.awaiting,
+        hint: 'Ready for diff & merge',
+      },
+      {
+        label: 'Merged Sessions',
+        status: 'Delivered',
+        dot: 'bg-[#56e5a9]',
+        statusClass: 'border-[#56e5a9]/25 bg-[#56e5a9]/10 text-[#56e5a9]',
+        value: stats.merged,
+        hint: 'Approved into base branch',
+      },
+    ];
+
     return (
-      <>
-        <div className={s.headRow}>
+      <div className="flex min-h-[calc(100vh-4rem)] flex-col gap-5 p-6 lg:p-7">
+        {/* Header */}
+        <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
-            <p className={s.breadcrumb}>Build / AI Agent</p>
-            <h1 className={s.title}>AI Agent Overview</h1>
-            <p className={s.subtitle}>Monitor your agent, track work, and manage sessions.</p>
+            <p className="mb-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#12dce5]">
+              Build / AI Agent
+            </p>
+            <h1 className="text-[28px] sm:text-[32px] font-bold tracking-[-0.025em] leading-[1.15] text-white">
+              AI Agent Overview
+            </h1>
+            <p className="mt-1.5 flex items-center gap-2 text-[13px] text-[#9aaeba]">
+              <span className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${statusLine.dot}`} aria-hidden="true" />
+              <span>{statusLine.text}</span>
+            </p>
           </div>
-          <div className={s.headActions}>
-            <button type="button" className={s.button} onClick={() => setShowModelPicker(true)}>
-              Change AI Model
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={syncSessions}
+              disabled={refreshing}
+              title="Refresh agent sessions"
+              className="ov-btn-outline inline-flex items-center gap-2"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin text-[#12dce5]' : ''}`} />
+              <span>{refreshing ? 'Syncing' : 'Sync'}</span>
             </button>
-            <button type="button" className={s.buttonPrimary} onClick={() => router.push('/ai-agents?view=start')}>
-              <Sparkles size={16} /> Start new session
+            <button
+              type="button"
+              className="ov-btn-outline"
+              onClick={() => setShowModelPicker(true)}
+            >
+              <Settings2 className="h-3.5 w-3.5 text-[#a4edf0]" />
+              <span>Change AI Model</span>
+            </button>
+            <button
+              type="button"
+              className="ov-btn-primary"
+              onClick={() => router.push('/ai-agents?view=start')}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>Start new session</span>
             </button>
           </div>
-        </div>
+        </header>
 
-        {loadError && <p className={s.alert}>{loadError}</p>}
-        {actionError && !sessionId && <p className={s.alert}>{actionError}</p>}
+        {loadError && (
+          <div role="alert" className="rounded-xl border border-[#ec1414]/25 bg-[#101d2c]/90 px-4 py-3 text-[13px] text-[#ec8f8f]">
+            {loadError}
+          </div>
+        )}
+        {actionError && !sessionId && (
+          <div role="alert" className="rounded-xl border border-[#ec1414]/25 bg-[#101d2c]/90 px-4 py-3 text-[13px] text-[#ec8f8f]">
+            {actionError}
+          </div>
+        )}
 
-        {sessions.length > 0 && (
-          <>
-            <div className={s.statsGrid}>
-              <div className={s.statCard}>
-                <p className={s.statLabel}>Total sessions</p>
-                <p className={s.statValue}>{stats.total}</p>
-                <p className={s.statHint}>Across this workspace</p>
+        {/* Overview KPI Strip */}
+        <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="AI Agent metrics">
+          {kpis.map((stat) => (
+            <article
+              key={stat.label}
+              className="rounded-xl border border-white/[0.08] bg-[#101d2c]/90 px-4 py-3.5 shadow-[0_14px_34px_rgba(0,0,0,0.16)]"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-[12px] font-medium text-[#9aaeba]">{stat.label}</h2>
+                <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium ${stat.statusClass}`}>
+                  <span className={`h-1.5 w-1.5 rounded-full ${stat.dot}`} aria-hidden="true" />
+                  {stat.status}
+                </span>
               </div>
-              <div className={s.statCard}>
-                <p className={s.statLabel}>Active now</p>
-                <p className={s.statValue} style={{ color: '#e5b84a' }}>{stats.active}</p>
-                <p className={s.statHint}>Currently running</p>
-              </div>
-              <div className={s.statCard}>
-                <p className={s.statLabel}>Awaiting review</p>
-                <p className={s.statValue} style={{ color: '#12dce5' }}>{stats.awaiting}</p>
-                <p className={s.statHint}>Ready for your feedback</p>
-              </div>
-              <div className={s.statCard}>
-                <p className={s.statLabel}>Merged sessions</p>
-                <p className={s.statValue} style={{ color: '#30d158' }}>{stats.merged}</p>
-                <p className={s.statHint}>Successfully completed</p>
-              </div>
-            </div>
+              <p className="mt-2 font-mono text-[22px] font-bold leading-none tabular-nums text-white">
+                {stat.value}
+              </p>
+              <p className="mt-2 text-[11px] text-[#909cad]">{stat.hint}</p>
+            </article>
+          ))}
+        </section>
 
-            <div className={s.twoCol}>
-              <div className={s.panel}>
-                <div className={s.panelHead}>
-                  <h2 className={s.panelTitle}>Agent details</h2>
-                  <span className={`${s.statusPill} ${s.statusMerged}`}>Active</span>
-                </div>
-                <div className={s.panelBody}>
-                  <p className={s.agentName}>Your development teammate</p>
-                  <p className={s.muted}>Implements tasks, runs tests, and prepares changes for review.</p>
-                  <div className={s.metaRow}>
-                    <div>
-                      <p className={s.metaLabel}>Repository</p>
-                      <p className={s.metaValue}>{selectedCompany?.name || 'Personal workspace'}</p>
-                    </div>
-                    <div>
-                      <p className={s.metaLabel}>Workspace context</p>
-                      <p className={s.metaValue}>
-                        {sessions.length} session{sessions.length === 1 ? '' : 's'} ·{' '}
-                        {sessions.reduce((total, item) => total + (filesOf(item).length || 0), 0)} files changed
-                      </p>
-                    </div>
+        {/* Agent Command Deck */}
+        <section className="grid grid-cols-1 gap-4 lg:grid-cols-12" aria-label="Agent configuration and status">
+          {/* Left: Runtime & Execution Pipeline */}
+          <article className="flex flex-col justify-between rounded-xl border border-white/[0.08] bg-[#101d2c]/90 p-5 shadow-[0_14px_34px_rgba(0,0,0,0.16)] lg:col-span-7">
+            <div>
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#12dce5]/25 bg-[#12dce5]/[0.08]">
+                    <AgentCoreGlyph className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <h2 className="text-[15px] font-semibold tracking-tight text-white">
+                      Autonomous Engineering Agent
+                    </h2>
+                    <p className="mt-0.5 text-[12px] text-[#9aaeba]">
+                      Plans edits, writes code in isolation, runs validation checks, and opens diffs for approval.
+                    </p>
                   </div>
                 </div>
+                <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                  stats.active > 0
+                    ? 'border-[#12dce5]/30 bg-[#12dce5]/10 text-[#12dce5]'
+                    : 'border-[#56e5a9]/25 bg-[#56e5a9]/10 text-[#56e5a9]'
+                }`}>
+                  <span className={`h-1.5 w-1.5 rounded-full ${stats.active > 0 ? 'bg-[#12dce5] animate-pulse' : 'bg-[#56e5a9]'}`} aria-hidden="true" />
+                  {stats.active > 0 ? 'Executing' : 'Active'}
+                </span>
               </div>
 
-              <div className={s.panel}>
-                <div className={s.panelHead}>
-                  <p className={s.metaLabel} style={{ margin: 0 }}>Current AI model</p>
-                </div>
-                <div className={s.panelBody}>
-                  <p className={s.modelName}>{currentModelLabel}</p>
-                  <p className={s.modelNote}>Used for new agent sessions.</p>
-                  <div className={s.modelFooter}>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                      <Settings2 size={14} /> Code implementation &amp; validation
+              {spotlightSession ? (
+                <div className="mt-4 rounded-lg border border-white/[0.07] bg-[#0a0d15] p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#12dce5]">
+                      {spotlightRunning ? 'Live execution' : spotlightReview ? 'Ready for your review' : 'Latest session'}
+                    </span>
+                    <span className="font-mono text-[11px] text-[#748194]">
+                      {spotlightMeta?.label}
+                    </span>
+                  </div>
+                  <div className="mt-2 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                    <div className="min-w-0">
+                      <p className="truncate text-[13px] font-semibold text-white">
+                        {spotlightSession.taskTitle || 'Untitled session'}
+                      </p>
+                      <p className="mt-0.5 inline-flex max-w-full items-center gap-1.5 truncate font-mono text-[11px] text-[#909cad]">
+                        <GitBranch className="h-3 w-3 shrink-0 text-[#12dce5]" />
+                        <span className="truncate">{spotlightSession.branch || 'Branch pending'}</span>
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => openSession(spotlightSession._id)}
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#101d2c] px-3 py-1.5 text-[12px] font-medium text-[#a4edf0] transition hover:border-[#12dce5]/40 hover:text-white"
+                    >
+                      <span>{spotlightReview ? 'Review diff' : 'Inspect session'}</span>
+                      <ArrowUpRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <div className="mt-3 flex items-center gap-3">
+                    <div className="h-1 flex-1 overflow-hidden rounded-full bg-white/[0.06]">
+                      {spotlightProgress === null ? (
+                        <div className="h-full w-2/5 animate-pulse rounded-full bg-[#12dce5]" />
+                      ) : (
+                        <div
+                          className={`h-full rounded-full transition-all duration-300 ${
+                            spotlightRunning ? 'bg-[#e5b84a]' : spotlightMeta?.tone === 'merged' ? 'bg-[#56e5a9]' : 'bg-[#12dce5]'
+                          }`}
+                          style={{ width: `${spotlightProgress}%` }}
+                        />
+                      )}
+                    </div>
+                    <span className="font-mono text-[11px] tabular-nums text-[#9aaeba]">
+                      {spotlightProgress === null ? 'Running' : `${spotlightProgress}%`}
                     </span>
                   </div>
                 </div>
-              </div>
-            </div>
-
-            <div className={s.sectionHead}>
-              <div>
-                <h2 className={s.sectionTitle}>AI Agent Sessions</h2>
-                <p className={s.sectionCount}>{sessions.length} session{sessions.length === 1 ? '' : 's'}</p>
-              </div>
-              <label className={s.searchBox}>
-                <Search size={15} />
-                <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search session" aria-label="Search sessions" />
-              </label>
-            </div>
-
-            <div className={s.sessionTable}>
-              <div className={s.sessionTableHead}>
-                <span>Session / Branch</span>
-                <span>Status</span>
-                <span>Progress</span>
-                <span>Duration</span>
-                <span />
-              </div>
-              {filtered.length ? (
-                filtered.map((item) => (
-                  <SessionRow key={item._id} execution={item} onOpen={openSession} />
-                ))
               ) : (
-                <div className={s.stateBlock}>No sessions match “{search}”.</div>
+                <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  {[
+                    { step: '01', title: 'Plan & Scope', detail: 'Reads repo & linked specs' },
+                    { step: '02', title: 'Isolated Branch', detail: 'Edits code safely off main' },
+                    { step: '03', title: 'Diff & Spec Gate', detail: 'Validates before merge' },
+                  ].map((stage) => (
+                    <div
+                      key={stage.step}
+                      className="rounded-lg border border-white/[0.06] bg-[#0a0d15] px-3 py-2.5"
+                    >
+                      <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#12dce5]">
+                        Step {stage.step}
+                      </span>
+                      <p className="mt-1 text-[12px] font-semibold text-white">{stage.title}</p>
+                      <p className="mt-0.5 text-[11px] text-[#909cad]">{stage.detail}</p>
+                    </div>
+                  ))}
+                </div>
               )}
             </div>
-          </>
-        )}
 
-        {!sessions.length && (
-          <>
-            <div className={s.panel} style={{ marginTop: 26 }}>
-              <div className={s.panelBody} style={{ display: 'flex', justifyContent: 'space-between', gap: 20, flexWrap: 'wrap', alignItems: 'center' }}>
+            <div className="mt-4 grid grid-cols-1 divide-y divide-white/[0.06] overflow-hidden rounded-lg border border-white/[0.07] bg-[#0a0d15] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+              <div className="px-3.5 py-2.5">
+                <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-[#748194]">Workspace</p>
+                <p className="mt-1 flex items-center gap-1.5 truncate text-[12px] font-medium text-white">
+                  <BlueprintRepoGlyph className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">{selectedCompany?.name || 'Personal workspace'}</span>
+                </p>
+              </div>
+              <div className="px-3.5 py-2.5">
+                <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-[#748194]">Files Changed</p>
+                <p className="mt-1 flex items-center gap-1.5 font-mono text-[12px] font-medium tabular-nums text-white">
+                  <FileCode2 className="h-3.5 w-3.5 shrink-0 text-[#54a4f2]" />
+                  <span>{totalFilesTouched} total</span>
+                </p>
+              </div>
+              <div className="px-3.5 py-2.5">
+                <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-[#748194]">Merge Policy</p>
+                <p className="mt-1 flex items-center gap-1.5 text-[12px] font-medium text-[#56e5a9]">
+                  <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                  <span>Manual approval</span>
+                </p>
+              </div>
+            </div>
+          </article>
+
+          {/* Right: AI Model & Connected Workflow */}
+          <article className="flex flex-col justify-between rounded-xl border border-white/[0.08] bg-[#101d2c]/90 p-5 shadow-[0_14px_34px_rgba(0,0,0,0.16)] lg:col-span-5">
+            <div>
+              <div className="flex items-center justify-between gap-2">
                 <div>
-                  <p className={s.metaLabel}>Current AI model</p>
-                  <p className={s.modelName} style={{ margin: '2px 0 0' }}>{currentModelLabel}</p>
+                  <h2 className="text-[15px] font-semibold tracking-tight text-white">Current AI Model</h2>
+                  <p className="mt-0.5 text-[12px] text-[#9aaeba]">Active engine for new sessions.</p>
                 </div>
-                <div>
-                  <p className={s.metaLabel}>Connected repository</p>
-                  <p className={s.metaValue} style={{ margin: 0 }}>{selectedCompany?.name || 'Personal workspace'}</p>
+                <button
+                  type="button"
+                  onClick={() => setShowModelPicker(true)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-white/[0.1] bg-[#0a0d15] px-2.5 py-1 text-[11px] font-medium text-[#a4edf0] transition hover:border-[#12dce5]/40 hover:text-white"
+                >
+                  <Settings2 className="h-3 w-3" />
+                  <span>Switch</span>
+                </button>
+              </div>
+
+              <div className="mt-4 rounded-lg border border-white/[0.07] bg-[#0a0d15] p-4">
+                <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#12dce5]">
+                  {model?.provider ? `${model.provider} provider` : 'Default engine'}
+                </span>
+                <p className="mt-1.5 truncate text-[19px] font-semibold tracking-tight text-white">
+                  {currentModelLabel}
+                </p>
+                <p className="mt-1 text-[12px] leading-relaxed text-[#909cad]">
+                  Used for planning, code generation, and validation on isolated session branches.
+                </p>
+                <div className="mt-3.5 flex flex-wrap gap-1.5">
+                  {['Code generation', 'Multi-file diffs', 'Spec checks'].map((tag) => (
+                    <span
+                      key={tag}
+                      className="rounded-md border border-white/[0.08] bg-[#101d2c] px-2 py-0.5 font-mono text-[10.5px] text-[#a4edf0]"
+                    >
+                      {tag}
+                    </span>
+                  ))}
                 </div>
-                <span className={`${s.statusPill} ${s.statusMerged}`}>Ready for your first task</span>
               </div>
             </div>
 
-            <div className={s.sectionHead}>
-              <div>
-                <h2 className={s.sectionTitle}>AI Agent Sessions</h2>
-                <p className={s.sectionCount}>Your work will appear here once you start a session.</p>
-              </div>
-            </div>
-
-            <div className={s.emptyCard}>
-              <div className={s.emptyIcon}><Terminal size={26} /></div>
-              <h2 className={s.emptyTitle}>Your first task starts here</h2>
-              <p className={s.emptyText}>
-                Describe what you want to build or fix. Your agent will plan the work, make changes,
-                and run checks—all in a session you can follow.
+            <div className="mt-4 border-t border-white/[0.06] pt-3.5">
+              <p className="mb-2 text-[10px] font-medium uppercase tracking-[0.12em] text-[#748194]">
+                Connected tools
               </p>
-              <button type="button" className={s.buttonPrimary} onClick={() => router.push('/ai-agents?view=start')}>
-                Start first session
-              </button>
-              <p className={s.examplesLabel}>Not sure where to start? Try a task like:</p>
-              <div className={s.examples}>
+              <div className="grid grid-cols-3 gap-2">
                 {[
-                  { title: 'Fix a bug', text: 'Describe an issue to investigate' },
-                  { title: 'Build a feature', text: 'Turn a clear request into changes' },
-                  { title: 'Refactor a module', text: 'Improve existing structure' },
-                ].map((example) => (
+                  { label: 'Specs', href: '/specs' },
+                  { label: 'Tasks', href: '/tasks' },
+                  { label: 'Editor', href: '/editor' },
+                ].map((link) => (
                   <button
-                    key={example.title}
+                    key={link.href}
                     type="button"
-                    className={s.exampleCard}
-                    onClick={() => router.push({ pathname: '/ai-agents', query: { view: 'start', title: example.title } })}
+                    onClick={() => router.push(link.href)}
+                    className="inline-flex items-center justify-between rounded-lg border border-white/[0.08] bg-[#0a0d15] px-2.5 py-2 text-[12px] font-medium text-[#c7d2dd] transition hover:border-[#12dce5]/35 hover:text-white"
                   >
-                    <p className={s.exampleTitle}>{example.title}</p>
-                    <p className={s.exampleText}>{example.text}</p>
+                    <span>{link.label}</span>
+                    <ArrowUpRight className="h-3 w-3 text-[#748194]" />
                   </button>
                 ))}
               </div>
             </div>
-          </>
-        )}
-      </>
+          </article>
+        </section>
+
+        {/* AI Agent Sessions — existing session designs preserved */}
+        <section aria-label="AI Agent Sessions">
+          {sessions.length > 0 ? (
+            <>
+              <div className={s.sectionHead}>
+                <div>
+                  <h2 className={s.sectionTitle}>AI Agent Sessions</h2>
+                  <p className={s.sectionCount}>{sessions.length} session{sessions.length === 1 ? '' : 's'}</p>
+                </div>
+                <label className={s.searchBox}>
+                  <Search size={15} />
+                  <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search session" aria-label="Search sessions" />
+                </label>
+              </div>
+
+              <div className={s.sessionTable}>
+                <div className={s.sessionTableHead}>
+                  <span>Session / Branch</span>
+                  <span>Status</span>
+                  <span>Progress</span>
+                  <span>Duration</span>
+                  <span />
+                </div>
+                {filtered.length ? (
+                  filtered.map((item) => (
+                    <SessionRow key={item._id} execution={item} onOpen={openSession} />
+                  ))
+                ) : (
+                  <div className={s.stateBlock}>No sessions match “{search}”.</div>
+                )}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className={s.sectionHead}>
+                <div>
+                  <h2 className={s.sectionTitle}>AI Agent Sessions</h2>
+                  <p className={s.sectionCount}>Your work will appear here once you start a session.</p>
+                </div>
+              </div>
+
+              <div className={s.emptyCard}>
+                <div className={s.emptyIcon}><Terminal size={26} /></div>
+                <h2 className={s.emptyTitle}>Your first task starts here</h2>
+                <p className={s.emptyText}>
+                  Describe what you want to build or fix. Your agent will plan the work, make changes,
+                  and run checks—all in a session you can follow.
+                </p>
+                <button type="button" className={s.buttonPrimary} onClick={() => router.push('/ai-agents?view=start')}>
+                  Start first session
+                </button>
+                <p className={s.examplesLabel}>Not sure where to start? Try a task like:</p>
+                <div className={s.examples}>
+                  {[
+                    { title: 'Fix a bug', text: 'Describe an issue to investigate' },
+                    { title: 'Build a feature', text: 'Turn a clear request into changes' },
+                    { title: 'Refactor a module', text: 'Improve existing structure' },
+                  ].map((example) => (
+                    <button
+                      key={example.title}
+                      type="button"
+                      className={s.exampleCard}
+                      onClick={() => router.push({ pathname: '/ai-agents', query: { view: 'start', title: example.title } })}
+                    >
+                      <p className={s.exampleTitle}>{example.title}</p>
+                      <p className={s.exampleText}>{example.text}</p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+        </section>
+      </div>
     );
   })();
 
   return (
     <AuthGuard>
       <Head><title>AI Agent - BuildrsHQ</title><link rel="icon" href="/buildrs.png" /></Head>
-      <div className="workspace-container">
-        <Sidebar user={user} subscription={subscription} />
-        <main className={`workspace-main ${s.page}`}>{body}</main>
+      <div className="workspace-container min-h-screen bg-[#0f131c] text-white">
+        <Sidebar user={user} subscription={subscription} headerBranch="main" />
+        <main className="workspace-main min-w-0 bg-[#0f131c]">{body}</main>
       </div>
       {showModelPicker && (
         <ModelPicker current={model} onClose={() => setShowModelPicker(false)} onSave={saveModel} />
