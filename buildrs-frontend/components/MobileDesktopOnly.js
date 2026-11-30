@@ -64,10 +64,12 @@ export default function MobileDesktopOnly({ children }) {
         .mdo-btn { width: 100%; height: 46px; border-radius: 10px; border: none; background: #12dce5; color: #0a0d15; font-size: 14px; font-weight: 600; cursor: pointer; }
         .mdo-btn.secondary { background: transparent; color: #a9b7c4; border: 1px solid rgba(255,255,255,0.12); margin-top: 10px; }
         .mdo-foot { margin-top: 28px; font-size: 12px; color: #748194; }
+        .mdo-brand { display: flex; justify-content: center; margin-bottom: 28px; }
+        .mdo-brand img { width: 24px; height: 24px; border-radius: 8px; object-fit: contain; }
       `}</style>
       <div className="mdo">
         <div className="mdo-card">
-          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 28 }}>
+          <div className="mdo-brand">
             <BrandLogo />
           </div>
           <div className="mdo-icon" aria-hidden="true">
