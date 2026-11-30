@@ -18,7 +18,8 @@ export default function VerifyEmail() {
   const [digits, setDigits] = useState(EMPTY_CODE);
   const [email, setEmail] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [shake, setShake] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [cooldown, setCooldown] = useState(0);
   const inputsRef = useRef([]);
 
@@ -43,21 +44,16 @@ export default function VerifyEmail() {
     return () => clearTimeout(timer);
   }, [cooldown]);
 
-  const reset = () => {
+  const clearCode = () => {
     setDigits(EMPTY_CODE);
     setTimeout(() => inputsRef.current[0]?.focus(), 0);
-  };
-
-  const failWith = (message) => {
-    toast.error(message);
-    setShake(true);
-    setTimeout(() => setShake(false), 450);
-    reset();
   };
 
   const verify = async (code) => {
     if (submitting) return;
     setSubmitting(true);
+    setError('');
+    setNotice('');
     try {
       const result = await authApi.verifyOTP(sessionStorage.getItem('userEmail') || email, code);
       if (result.success) {
@@ -65,13 +61,14 @@ export default function VerifyEmail() {
           localStorage.setItem('authToken', result.token);
           setAuth(result.token, result.user || null);
         }
-        toast.success('Email verified');
         router.replace('/onboarding');
       } else {
-        failWith(result.message || 'That code is not valid. Please try again.');
+        setError(result.message || 'That code is not valid. Check it and try again.');
+        clearCode();
       }
     } catch (err) {
-      failWith(err.data?.message || 'Network error. Please try again.');
+      setError(err.data?.message || 'Network error. Please try again.');
+      clearCode();
     } finally {
       setSubmitting(false);
     }
@@ -91,14 +88,12 @@ export default function VerifyEmail() {
       return;
     }
     if (value.length > 1) {
-      // Typing over a filled box or a paste that carries several digits.
       const next = [...digits];
       value.slice(0, CODE_LENGTH - idx).split('').forEach((ch, offset) => {
         next[idx + offset] = ch;
       });
       setDigits(next);
-      const last = Math.min(idx + value.length, CODE_LENGTH - 1);
-      inputsRef.current[last]?.focus();
+      inputsRef.current[Math.min(idx + value.length, CODE_LENGTH - 1)]?.focus();
       if (next.every(Boolean)) verify(next.join(''));
       return;
     }
@@ -108,9 +103,7 @@ export default function VerifyEmail() {
   };
 
   const onKeyDown = (idx, e) => {
-    if (e.key === 'Backspace' && !digits[idx] && idx > 0) {
-      inputsRef.current[idx - 1]?.focus();
-    }
+    if (e.key === 'Backspace' && !digits[idx] && idx > 0) inputsRef.current[idx - 1]?.focus();
     if (e.key === 'ArrowLeft' && idx > 0) inputsRef.current[idx - 1]?.focus();
     if (e.key === 'ArrowRight' && idx < CODE_LENGTH - 1) inputsRef.current[idx + 1]?.focus();
   };
@@ -122,7 +115,7 @@ export default function VerifyEmail() {
     const next = [...EMPTY_CODE];
     text.split('').forEach((ch, i) => { next[i] = ch; });
     setDigits(next);
-    inputsRef.current[Math.min(text.length, CODE_LENGTH) - 1]?.focus();
+    inputsRef.current[text.length - 1]?.focus();
     if (text.length === CODE_LENGTH) verify(text);
   };
 
@@ -130,7 +123,7 @@ export default function VerifyEmail() {
     e.preventDefault();
     const code = digits.join('');
     if (code.length !== CODE_LENGTH) {
-      toast.error('Enter the 6-digit code from your email');
+      setError('Enter the 6-digit code from your email.');
       return;
     }
     verify(code);
@@ -138,21 +131,22 @@ export default function VerifyEmail() {
 
   const resend = async () => {
     if (cooldown > 0) return;
+    setError('');
     try {
       const result = await authApi.resendOTP(sessionStorage.getItem('userEmail') || email);
       if (result.success) {
-        toast.success('A new code is on its way');
+        setNotice('A new code has been sent.');
         setCooldown(RESEND_COOLDOWN_S);
-        reset();
+        clearCode();
       } else {
-        toast.error(result.message || 'Could not send a new code');
+        setError(result.message || 'We could not send a new code. Please try again.');
       }
     } catch (err) {
-      toast.error(err.data?.message || 'Network error. Please try again.');
+      setError(err.data?.message || 'Network error. Please try again.');
     }
   };
 
-  const filled = digits.filter(Boolean).length;
+  const complete = digits.every(Boolean);
 
   return (
     <>
@@ -161,166 +155,114 @@ export default function VerifyEmail() {
         <link rel="icon" href="/buildrs.png" />
       </Head>
 
-      <div className="otp-page">
-        <style>{`
-          .otp-page {
-            min-height: 100vh;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 24px;
-            background:
-              radial-gradient(900px 500px at 50% -10%, rgba(18,220,229,0.10), transparent 60%),
-              #0a0e15;
-            color: #ffffff;
-          }
-          .otp-card {
-            width: 100%;
-            max-width: 440px;
-            background: #121821;
-            border: 1px solid rgba(255,255,255,0.08);
-            border-radius: 20px;
-            padding: 40px 36px 32px;
-            text-align: center;
-            box-shadow: 0 24px 60px rgba(0,0,0,0.35);
-            animation: otpFadeUp 0.45s ease-out;
-          }
-          .otp-brand { display: flex; justify-content: center; margin-bottom: 28px; }
-          .otp-badge {
-            width: 64px; height: 64px; margin: 0 auto 20px;
-            border-radius: 16px;
-            display: flex; align-items: center; justify-content: center;
-            background: rgba(18,220,229,0.10);
-            border: 1px solid rgba(18,220,229,0.30);
-            color: #12dce5;
-          }
-          .otp-title { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 0 0 8px; }
-          .otp-sub { font-size: 14px; line-height: 1.6; color: #a9b7c4; margin: 0; }
-          .otp-email {
-            display: inline-block; margin-top: 6px;
-            font-family: var(--figma-font-mono);
-            font-size: 14px; color: #12dce5;
-            word-break: break-all;
-          }
-          .otp-change {
-            display: block; margin: 10px auto 0;
-            background: none; border: none; color: #748194;
-            font-size: 12.5px; text-decoration: underline; text-underline-offset: 3px;
-            cursor: pointer;
-          }
-          .otp-row {
-            display: flex; justify-content: center; gap: 10px;
-            margin: 30px 0 26px;
-          }
-          .otp-row.shake { animation: otpShake 0.42s; }
-          .otp-box {
-            width: 48px; height: 58px;
-            text-align: center;
-            font-family: var(--figma-font-mono);
-            font-size: 24px; font-weight: 700;
-            color: #ffffff;
-            background: #0d1219;
-            border: 1px solid rgba(255,255,255,0.10);
-            border-radius: 12px;
-            outline: none;
-            caret-color: #12dce5;
-            transition: border-color 0.18s, box-shadow 0.18s, background 0.18s;
-          }
-          .otp-box:focus {
-            border-color: rgba(18,220,229,0.70);
-            box-shadow: 0 0 0 3px rgba(18,220,229,0.14);
-          }
-          .otp-box.filled { border-color: rgba(18,220,229,0.35); }
-          .otp-box:disabled { opacity: 0.6; }
-          .otp-submit {
-            width: 100%; height: 46px;
-            border: none; border-radius: 12px; cursor: pointer;
-            font-size: 15px; font-weight: 600; color: #0a0e15;
-            background: linear-gradient(135deg, #12dce5, #3b82f6);
-            transition: opacity 0.18s, transform 0.18s;
-          }
-          .otp-submit:disabled { opacity: 0.45; cursor: not-allowed; }
-          .otp-submit:not(:disabled):hover { transform: translateY(-1px); }
-          .otp-footer { margin-top: 22px; font-size: 13px; color: #748194; }
-          .otp-resend {
-            background: none; border: none; cursor: pointer;
-            color: #12dce5; font-size: 13px; font-weight: 600;
-            text-decoration: underline; text-underline-offset: 3px;
-          }
-          .otp-resend:disabled { color: #748194; cursor: default; text-decoration: none; }
-          .otp-hint { margin-top: 18px; font-size: 12px; color: #596476; }
-          @keyframes otpFadeUp {
-            from { opacity: 0; transform: translateY(10px); }
-            to { opacity: 1; transform: translateY(0); }
-          }
-          @keyframes otpShake {
-            0%, 100% { transform: translateX(0); }
-            20% { transform: translateX(-8px); }
-            40% { transform: translateX(8px); }
-            60% { transform: translateX(-5px); }
-            80% { transform: translateX(5px); }
-          }
-          @media (max-width: 420px) {
-            .otp-card { padding: 32px 20px 26px; }
-            .otp-box { width: 42px; height: 52px; font-size: 21px; }
-            .otp-row { gap: 7px; }
-          }
-        `}</style>
+      <div className="signup-page auth-page">
+        <div className="left-panel">
+          <div className="left-bg" />
+          <div className="left-overlay" />
+          <div className="orb orb-blue" style={{ width: '600px', height: '600px', top: '-200px', right: '-100px', opacity: 0.3 }} />
+          <div className="orb orb-cyan" style={{ width: '500px', height: '500px', bottom: '-100px', left: '-100px', opacity: 0.2 }} />
 
-        <div className="otp-card">
-          <Link href="/" className="otp-brand" style={{ textDecoration: 'none' }}>
+          <Link href="/" className="left-logo">
             <BrandLogo />
           </Link>
 
-          <div className="otp-badge" aria-hidden="true">
-            <svg width="30" height="30" fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24">
-              <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
-              <polyline points="22,6 12,13 2,6" />
-            </svg>
+          <div className="quote">
+            <div className="auth-eyebrow" style={{ marginBottom: 18 }}>
+              <span className="dot" />
+              Account security
+            </div>
+            <blockquote className="quote-text">
+              Verifying your email keeps your workspace, projects and billing details protected.
+            </blockquote>
           </div>
+        </div>
 
-          <h1 className="otp-title">Enter your code</h1>
-          <p className="otp-sub">We sent a 6-digit code to</p>
-          {email && <span className="otp-email">{email}</span>}
-          <button type="button" className="otp-change" onClick={() => router.push('/signup')}>
-            Wrong email? Change it
-          </button>
+        <div className="right-panel">
+          <div className="form-wrapper">
+            <Link href="/" className="mobile-logo">
+              <BrandLogo />
+            </Link>
 
-          <form onSubmit={onSubmit}>
-            <div className={`otp-row${shake ? ' shake' : ''}`}>
-              {digits.map((val, idx) => (
-                <input
-                  key={idx}
-                  ref={(el) => { inputsRef.current[idx] = el; }}
-                  id={`otp-${idx}`}
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete={idx === 0 ? 'one-time-code' : 'off'}
-                  aria-label={`Digit ${idx + 1} of 6`}
-                  maxLength={CODE_LENGTH}
-                  value={val}
-                  disabled={submitting}
-                  onChange={(e) => onChange(idx, e.target.value)}
-                  onKeyDown={(e) => onKeyDown(idx, e)}
-                  onPaste={onPaste}
-                  onFocus={(e) => e.target.select()}
-                  className={`otp-box${val ? ' filled' : ''}`}
-                />
-              ))}
+            <div className="form-header">
+              <div className="auth-eyebrow">
+                <span className="dot" />
+                Verification
+              </div>
+              <h1>Enter your code</h1>
+              <p>
+                We sent a 6-digit code to{' '}
+                <strong style={{ color: '#ffffff', fontWeight: 600 }}>{email || 'your email'}</strong>.
+                It expires shortly.
+              </p>
             </div>
 
-            <button type="submit" className="otp-submit" disabled={submitting || filled < CODE_LENGTH}>
-              {submitting ? 'Verifying…' : 'Verify and continue'}
-            </button>
-          </form>
+            {error && (
+              <div role="alert" className="mb-4 p-3 rounded" style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.5)', color: '#ec8f8f', fontSize: '14px' }}>
+                {error}
+              </div>
+            )}
+            {notice && !error && (
+              <div role="status" className="mb-4 p-3 rounded" style={{ background: 'rgba(18,220,229,0.08)', border: '1px solid rgba(18,220,229,0.35)', color: '#12dce5', fontSize: '14px' }}>
+                {notice}
+              </div>
+            )}
 
-          <p className="otp-footer">
-            Didn&apos;t get it?{' '}
-            <button type="button" className="otp-resend" onClick={resend} disabled={cooldown > 0}>
-              {cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend code'}
-            </button>
-          </p>
-          <p className="otp-hint">Check your spam folder if it doesn&apos;t arrive within a minute.</p>
+            <form onSubmit={onSubmit} noValidate>
+              <style>{`
+                .otp-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-bottom: 24px; }
+                .otp-box {
+                  width: 100%; height: 56px; text-align: center;
+                  font-family: var(--figma-font-mono); font-size: 22px; font-weight: 600;
+                  color: #ffffff; background: #121821;
+                  border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; outline: none;
+                  caret-color: #12dce5;
+                  transition: border-color 0.2s, box-shadow 0.2s;
+                }
+                .otp-box:hover { border-color: rgba(255,255,255,0.15); }
+                .otp-box:focus { border-color: #12dce5; box-shadow: 0 0 0 3px rgba(18,220,229,0.15); }
+                .otp-box:disabled { opacity: 0.55; }
+                @media (max-width: 380px) { .otp-row { gap: 6px; } .otp-box { height: 50px; font-size: 19px; } }
+              `}</style>
+
+              <div className="otp-row" role="group" aria-label="6-digit verification code">
+                {digits.map((val, idx) => (
+                  <input
+                    key={idx}
+                    ref={(el) => { inputsRef.current[idx] = el; }}
+                    id={`otp-${idx}`}
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete={idx === 0 ? 'one-time-code' : 'off'}
+                    aria-label={`Digit ${idx + 1} of 6`}
+                    maxLength={CODE_LENGTH}
+                    value={val}
+                    disabled={submitting}
+                    onChange={(e) => onChange(idx, e.target.value)}
+                    onKeyDown={(e) => onKeyDown(idx, e)}
+                    onPaste={onPaste}
+                    onFocus={(e) => e.target.select()}
+                    className="otp-box"
+                  />
+                ))}
+              </div>
+
+              <button type="submit" className="btn-gradient" disabled={submitting || !complete}>
+                {submitting ? 'Verifying…' : 'Verify email'}
+              </button>
+            </form>
+
+            <div className="verify-footer" style={{ textAlign: 'center', marginTop: 24 }}>
+              Didn&apos;t receive the code?{' '}
+              <button type="button" onClick={resend} disabled={cooldown > 0}
+                style={{ color: cooldown > 0 ? '#748194' : '#12dce5', textDecoration: cooldown > 0 ? 'none' : 'underline' }}>
+                {cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend code'}
+              </button>
+            </div>
+
+            <div style={{ textAlign: 'center', marginTop: 14, fontSize: 13 }}>
+              <Link href="/signup" style={{ color: '#748194' }}>Use a different email address</Link>
+            </div>
+          </div>
         </div>
       </div>
     </>
