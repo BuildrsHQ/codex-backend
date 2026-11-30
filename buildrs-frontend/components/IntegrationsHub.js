@@ -1,5 +1,5 @@
 import { useRouter } from 'next/router';
-import BrandIcon from './BrandIcon';
+import { IntegrationAppLogo } from './IntegrationLogos';
 
 export default function IntegrationsHub({ integrations }) {
   const router = useRouter();
@@ -14,8 +14,8 @@ export default function IntegrationsHub({ integrations }) {
         <p className="text-muted text-sm">No integrations connected yet</p>
         <button
           type="button"
-          onClick={() => router.push('/settings#integrations')}
-          className="text-sm text-blue-400 mt-2 inline-block bg-transparent border-none cursor-pointer"
+          onClick={() => router.push('/integrations')}
+          className="text-sm text-[#12dce5] hover:text-[#68f7ff] mt-2 inline-block bg-transparent border-none cursor-pointer"
         >
           Connect Integrations →
         </button>
@@ -28,14 +28,11 @@ export default function IntegrationsHub({ integrations }) {
       {integrations.map((integration) => (
         <div
           key={integration.platform}
-          className="integration-card p-4 rounded-lg cursor-pointer transition"
-          onClick={() => router.push('/settings#integrations')}
+          className="integration-card p-4 rounded-xl border border-white/[0.08] bg-[#101d2c]/80 hover:border-white/20 cursor-pointer transition"
+          onClick={() => router.push('/integrations')}
         >
-          <div
-            className="w-12 h-12 mb-3"
-            style={{ color: integration.connected ? '#12dce5' : '#9aaeba' }}
-          >
-            <BrandIcon platform={integration.platform} className="w-12 h-12" />
+          <div className="w-12 h-12 mb-3 flex items-center justify-center rounded-xl bg-white/[0.04] p-2 border border-white/[0.06]">
+            <IntegrationAppLogo provider={integration.platform} className="w-7 h-7" />
           </div>
           <div className="font-semibold text-sm mb-1 text-white">{integration.name}</div>
           <span className={`badge ${integration.connected ? 'badge-green' : 'badge-gray'} px-2 py-0.5 rounded text-[11px]`}>
