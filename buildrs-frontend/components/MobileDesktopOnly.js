@@ -25,7 +25,14 @@ export default function MobileDesktopOnly({ children }) {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    setIsPhone(PHONE_UA.test(window.navigator.userAgent || ''));
+    const ua = window.navigator.userAgent || '';
+    // Phones, tablets (including iPad, which reports a Mac user-agent in
+    // desktop mode) and phones in desktop mode: a touch screen whose short
+    // side is tablet-sized. Windows touch laptops are excluded.
+    const touchDevice = (window.navigator.maxTouchPoints || 0) > 0;
+    const shortSide = Math.min(window.screen.width, window.screen.height);
+    const tabletLike = touchDevice && shortSide <= 1024 && !/Windows NT/i.test(ua);
+    setIsPhone(PHONE_UA.test(ua) || tabletLike);
   }, []);
 
   const path = (router.pathname || '/').replace(/\/$/, '') || '/';
