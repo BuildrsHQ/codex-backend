@@ -158,9 +158,9 @@ export default function Sidebar({
 
         <div className="sidebar-user">
           <Link
-            href="/profile"
+            href="/settings"
             className="sidebar-user-card"
-            title="View profile & account settings"
+            title="Profile & account settings"
           >
             <div className="sidebar-avatar-wrap">
               <img

@@ -75,7 +75,6 @@ function handleServerCacheAndDomain(eventName, payload) {
       dispatchDomainSync('workspace', payload);
       dispatchDomainSync('teams', payload);
       dispatchDomainSync('audit', payload);
-      dispatchDomainSync('team-memory', payload);
       dispatchDomainSync('dashboard', payload);
       return;
     }
@@ -252,7 +251,6 @@ function matchesDomain(targetDomains, incomingDomain) {
       || (key === 'dashboard' && (normalized.startsWith('/api/dashboard') || normalized.includes('dash') || normalized.startsWith('/api/projects') || normalized.startsWith('/api/deployments') || normalized.startsWith('/api/v1/agent')))
       || (key === 'teams' && (normalized.startsWith('/api/company') || normalized.includes('team') || normalized.includes('member') || normalized.includes('invitation')))
       || (key === 'workspace' && (normalized.startsWith('/api/company') || normalized.includes('workspace')))
-      || (key === 'team-memory' && (normalized.startsWith('/api/ai-context') || normalized.includes('memory')))
       || (key === 'debug-rooms' && (normalized.startsWith('/api/debug-rooms') || normalized.startsWith('/api/v1/rooms') || normalized.includes('room')))
       || (key === 'integrations' && (normalized.startsWith('/api/integrations') || normalized.startsWith('/api/figma') || normalized.startsWith('/api/github') || normalized.includes('integration')))
       || (key === 'billing' && (normalized.startsWith('/api/v1/billing') || normalized.startsWith('/api/subscription') || normalized.startsWith('/api/paystack-billing') || normalized.includes('billing') || normalized.includes('subscription')))
