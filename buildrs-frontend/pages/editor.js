@@ -16,7 +16,7 @@ import { runProjectTests, startProjectPreview, stopProjectPreview } from '../lib
 import { lspApi, docUri, lspKindToMonaco, lspRangeToMonaco } from '../lib/lspClient';
 import {
   Save, ArrowLeft, ChevronDown, ChevronRight, FileCode, Terminal, Bot, Layers, Rocket,
-  Users, GitBranch, Eye, Bug, X, FolderOpen, Search, Folder, Trash2,
+  Users, GitBranch, Eye, X, FolderOpen, Search, Folder, Trash2,
   FolderPlus, AlertCircle, CheckCircle, XCircle, RefreshCw, Puzzle, HelpCircle,
   FilePlus, Play, Loader2, GitPullRequestArrow, Copy, GitCommit, Plus, Minus, Sparkles, ArrowUp,
 } from 'lucide-react';
@@ -3860,7 +3860,7 @@ export default function Editor() {
   }
 
   function handleDeploy() {
-    showSidebar('debug');
+    showSidebar('extensions');
     setShowSubdomainInput(true);
 
     const deployName =
@@ -4581,9 +4581,6 @@ export default function Editor() {
                   <GitBranch className="w-5 h-5" />
                   {modifiedCount > 0 && <span className="ed-actbadge">{modifiedCount}</span>}
                 </button>
-                <button type="button" className={`ed-actbtn ${activeSidebar === 'debug' ? 'is-active' : ''}`} onClick={() => showSidebar('debug')} title="Debug">
-                  <Bug className="w-5 h-5" />
-                </button>
                 <div className="ed-actbar-grow" />
                 <button type="button" className="ed-actbtn" onClick={() => setAboutOpen(true)} title="Help & shortcuts">
                   <HelpCircle className="w-5 h-5" />
@@ -4962,126 +4959,7 @@ export default function Editor() {
                     </>
                   )}
 
-                  {activeSidebar === 'debug' && (
-                    <>
-                      <div className="ed-sidebar-head">
-                        <span className="ed-sidebar-title">Debug</span>
-                        <div className="ed-sidebar-actions">
-                          <button type="button" className="ed-sidebar-btn" onClick={() => loadDeployments({ forceRefresh: true })} title="Refresh deployments"><RefreshCw className="w-3.5 h-3.5" /></button>
-                        </div>
-                      </div>
-                      <div className="ed-sidebar-body">
-                        <div className="ed-stat">
-                          <span className="ed-badge-dot" style={{ background: blockCount ? '#e5b84a' : '#28c840' }} />
-                          {blockCount ? `${blockCount} language(s) locked on your tier` : 'All languages unlocked'}
-                        </div>
-                        <button
-                          type="button"
-                          className="btn-workspace btn-primary"
-                          onClick={handleRun}
-                          style={{ background: running ? '#b45309' : '#16a34a', color: '#fff' }}
-                        >
-                          {running ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
-                          {running ? 'Stop Run' : 'Run File (⌘R)'}
-                        </button>
-                        <button type="button" className="btn-workspace btn-primary" onClick={handleProjectPreview}>
-                          <Eye className="w-4 h-4" /> Preview Project
-                        </button>
-                        {deployScopeId && (
-                          <button
-                            type="button"
-                            className="btn-workspace btn-secondary"
-                            onClick={() => setAutoDeploy(!autoDeployOn)}
-                            aria-pressed={autoDeployOn}
-                            title={autoDeployOn ? 'Auto-deploy is ON: saving republishes this workspace' : 'Auto-deploy is OFF: save without republishing'}
-                          >
-                            Auto-Deploy {autoDeployOn ? 'ON' : 'OFF'}
-                          </button>
-                        )}
-                        {sandboxUrl && (
-                          <button type="button" className="btn-workspace btn-secondary" onClick={() => openPreviewInNewTab(sandboxUrl)}>
-                            <Eye className="w-4 h-4" /> Open Preview in New Tab
-                          </button>
-                        )}
-                        {sandboxUrl && (
-                          <iframe
-                            src={sandboxUrl}
-                            title="Live preview"
-                            style={{ width: '100%', minHeight: 180, border: '1px solid rgba(255,255,255,0.09)', borderRadius: 6, background: '#fff' }}
-                          />
-                        )}
-                        <div className="ed-sidebar-title" style={{ padding: '0.1rem 0.55rem' }}>Tools</div>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
-                          <button type="button" className="btn-workspace btn-secondary" onClick={() => showSidebar('live')}>
-                            <Users className="w-3.5 h-3.5" /> Live Share{collaborators.length > 0 ? ` (${collaborators.length})` : ''}
-                          </button>
-                          <button type="button" className="btn-workspace btn-secondary" onClick={() => showSidebar('ai')}>
-                            <Bot className="w-3.5 h-3.5" /> AI Assistant{aiLoading ? ' ·' : ''}
-                          </button>
-                          <button type="button" className="btn-workspace btn-secondary" onClick={() => showSidebar('extensions')}>
-                            <Puzzle className="w-3.5 h-3.5" /> Extensions
-                          </button>
-                        </div>
-                        {showSubdomainInput && (
-                          <form onSubmit={confirmDeploy} className="ed-stat" style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
-                            <label className="ws-label" style={{ color: '#9aaeba' }}>Choose a subdomain</label>
-                            {(() => {
-                              const secretFiles = gatherDeploymentFiles().filter((f) =>
-                                isPrivateFile(f));
-                              return secretFiles.length > 0 ? (
-                                <p className="text-xs" style={{ color: '#e5b84a' }}>
-                                  Includes {secretFiles.length} secret file{secretFiles.length === 1 ? '' : 's'}
-                                  {secretFiles[0]?.name ? ` (${secretFiles.slice(0, 3).map((f) => f.name).join(', ')})` : ''} — values ship with this deploy.
-                                </p>
-                              ) : null;
-                            })()}
-                            <DeployAdvancedSettings value={deployAdvanced} onChange={setDeployAdvanced} />
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                              <input
-                                type="text"
-                                value={deploySubdomain}
-                                onChange={(e) => setDeploySubdomain(e.target.value.replace(/[^a-z0-9-]/g, '-').toLowerCase())}
-                                placeholder="my-app"
-                                className="ws-input"
-                                style={{ minWidth: 0, flex: 1, fontFamily: 'var(--figma-font-mono)', background: '#0a0d15', borderColor: 'var(--figma-border-strong)' }}
-                                required
-                                minLength={2}
-                              />
-                              <span className="text-xs whitespace-nowrap" style={{ color: '#748194' }}>.buildrshq.dev</span>
-                              <button type="submit" disabled={deploying || deploySubdomain.length < 2} className="btn-workspace btn-primary">
-                                {deploying ? 'Deploying...' : 'Deploy'}
-                              </button>
-                              <button type="button" onClick={() => setShowSubdomainInput(false)} className="btn-workspace btn-secondary">
-                                Cancel
-                              </button>
-                            </div>
-                          </form>
-                        )}
-                        <div className="ed-sidebar-title" style={{ padding: '0.1rem 0.55rem' }}>Deployments</div>
-                        {deployments.length === 0 ? (
-                          <p className="text-xs" style={{ color: '#748194', padding: '0.2rem 0.55rem' }}>Nothing deployed yet</p>
-                        ) : (
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                            {deployments.slice(0, 4).map((d, i) => (
-                              <div
-                                key={i}
-                                className="ed-scm-file"
-                                style={{ cursor: 'pointer' }}
-                                title="View build & runtime logs"
-                                onClick={() => setLogDeployId(d._id)}
-                              >
-                                <span className="ed-badge-dot" style={{ background: deployDotColor(d) }} />
-                                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.subdomain ? `${d.subdomain}.buildrshq.dev` : d._id || 'Deployment'}</span>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                        <button type="button" className="btn-workspace btn-secondary" onClick={handleDeploy}>
-                          <Rocket className="w-4 h-4" /> Deploy Project
-                        </button>
-                      </div>
-                    </>
-                  )}
+
 
                   {activeSidebar === 'live' && (
                     <>
