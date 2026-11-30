@@ -450,15 +450,19 @@ async function runExternalTeardown(userIds, { dryRun = false } = {}) {
   if (dryRun) return { warnings, planned: { deployments: deployments.length } };
 
   // Live containers come first: a stopped-but-unremoved app keeps serving.
-  for (const deployment of deployments) {
-    if (!deployment.subdomain) continue;
-    try {
-      await depService.teardownDeployment(deployment.subdomain);
-    } catch (err) {
-      throw new AccountPurgeError(
-        `Could not stop the running deployment ${deployment.subdomain}.buildrshq.dev (${err.message}). Nothing was deleted; try again shortly.`,
-        502
-      );
+  // Teardowns run in parallel with a short per-deployment timeout so one
+  // unresponsive VPS cannot block account deletion for the full 15-minute
+  // SSH timeout. Individual failures become warnings, not hard aborts.
+  const TEARDOWN_TIMEOUT_MS = 30000;
+  const teardownResults = await Promise.allSettled(
+    deployments
+      .filter((d) => d.subdomain)
+      .map((d) => depService.teardownDeployment(d.subdomain, TEARDOWN_TIMEOUT_MS))
+  );
+  for (const result of teardownResults) {
+    if (result.status === 'rejected') {
+      const reason = result.reason && result.reason.message ? `: ${result.reason.message}` : '';
+      warnings.push(`Could not stop deployment${reason}. It may still be running; you can delete it manually at the deployment host.`);
     }
   }
 

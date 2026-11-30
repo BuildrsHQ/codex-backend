@@ -2171,21 +2171,21 @@ function assertSafeRelPath(relPath) {
 // stopDeployment this throws when the server cannot be reached: callers that
 // delete the database record (account deletion) must not do so while a live
 // container is still serving traffic.
-async function teardownDeployment(subdomain) {
+async function teardownDeployment(subdomain, timeoutMs = DEPLOY_TIMEOUT_MS) {
   const sanitized = sanitizeSubdomain(subdomain);
   if (!sanitized) return;
-  const names = (await sshExec(`docker ps -a --format '{{.Names}}'`)).split('\n').map(n => n.trim());
+  const names = (await sshExec(`docker ps -a --format '{{.Names}}'`, null, null, timeoutMs)).split('\n').map(n => n.trim());
   const re = new RegExp(`^deploy-${escapeRegExp(sanitized)}(?:\\.(?:r\\d+|next-\\d+(?:\\.r\\d+)?|old-\\d+|hook-\\d+))?$`);
   const matches = names.filter(n => re.test(n));
-  if (matches.length) await sshExec(`docker rm -f ${matches.map(shq).join(' ')} >/dev/null 2>&1 || true`);
+  if (matches.length) await sshExec(`docker rm -f ${matches.map(shq).join(' ')} >/dev/null 2>&1 || true`, null, null, timeoutMs);
   for (const repo of new Set([`deploy-${sanitized}`, imageRepo(sanitized)])) {
-    const ids = (await sshExec(`docker images -q ${shq(repo)} 2>/dev/null || true`).catch(() => '')).trim();
-    if (ids) await sshExec(`docker rmi -f ${ids.split(/\s+/).map(shq).join(' ')} >/dev/null 2>&1 || true`).catch(() => {});
+    const ids = (await sshExec(`docker images -q ${shq(repo)} 2>/dev/null || true`).catch(() => '', null, null, timeoutMs)).trim();
+    if (ids) await sshExec(`docker rmi -f ${ids.split(/\s+/).map(shq).join(' ')} >/dev/null 2>&1 || true`).catch(() => {}, null, null, timeoutMs);
   }
   const base = await findWritableBase();
-  await sshExec(`rm -rf ${shq(`${base}/${sanitized}`)}`);
+  await sshExec(`rm -rf ${shq(`${base}/${sanitized}`)}`, null, null, timeoutMs);
   const homeDir = await getHomeDir();
-  await sshExec(`rm -rf ${shq(`${homeDir}/${DEPLOY_SUBDIR}/${sanitized}`)}`);
+  await sshExec(`rm -rf ${shq(`${homeDir}/${DEPLOY_SUBDIR}/${sanitized}`)}`, null, null, timeoutMs);
 }
 
 async function stopDeployment(subdomain) {
