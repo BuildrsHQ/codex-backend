@@ -6,7 +6,7 @@ const mongoose = require('mongoose');
  */
 const withdrawalSchema = new mongoose.Schema({
     reference: { type: String, required: true, unique: true }, // WD-1001
-    provider: { type: String, enum: ['stripe', 'paystack', 'flutterwave'], required: true },
+    provider: { type: String, enum: ['paystack', 'flutterwave'], required: true },
     amountMinor: { type: Number, required: true, min: 1 },
     currency: { type: String, required: true, uppercase: true },
     destinationLabel: { type: String, default: '' },

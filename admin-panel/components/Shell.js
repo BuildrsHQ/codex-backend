@@ -9,6 +9,8 @@ import useSession from '../store/session';
 import { adminApi, onSessionExpired } from '../lib/api';
 import { roleLabel, money } from '../lib/format';
 import { Avatar, GradientAvatar, Modal, Spinner, cx } from './ui';
+import { useAdminRealtime, useAdminNotifications } from '../lib/realtime';
+import { toast } from '../store/toast';
 
 const NAV = [
   { href: '/', label: 'Overview', icon: LayoutGrid },
@@ -26,17 +28,12 @@ function isActive(pathname, href) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-export function BrandMark() {
+export function BrandMark({ className = '' }) {
   return (
-    <span className="flex items-center gap-3">
-      <span
-        className="block h-[58px] w-[88px] shrink-0 rounded-md"
-        style={{ backgroundImage: 'url(/buildrs.png)', backgroundSize: '190%', backgroundPosition: 'center', backgroundRepeat: 'no-repeat' }}
-        aria-hidden="true"
-      />
-      <span className="text-[20px] font-semibold tracking-tight text-white">
-        Buildrs<span className="text-figma-accent">HQ</span>
-      </span>
+    <span className={`flex items-center gap-2.5 ${className}`.trim()}>
+      <img src="/buildrs.png" alt="BuildrsHQ" className="h-7 w-7 rounded object-cover shadow-sm" />
+      <span className="text-[17px] font-semibold tracking-tight text-white">Buildrs</span>
+      <span className="font-mono text-[10px] uppercase tracking-widest text-[#748194]">· hq</span>
     </span>
   );
 }
@@ -254,6 +251,17 @@ export default function Shell({ title, children }) {
     return () => { clearInterval(t); window.removeEventListener('admin:notifications-changed', onChange); };
   }, [status, refreshUnread]);
   useEffect(() => { setDrawer(false); }, [router.asPath]);
+
+  useAdminNotifications((notification) => {
+    refreshUnread();
+    if (notification && notification.title) {
+      toast.info(notification.title);
+    }
+  });
+
+  useAdminRealtime('notifications', () => {
+    refreshUnread();
+  });
 
   if (status !== 'ready' || !admin) {
     return (

@@ -26,16 +26,18 @@ const { redeployDeployment } = require('./agentAutoDeploy');
 const { detectRuntime } = require('./deploymentService');
 const { normalizeEnv, toObject } = require('./deployEnv');
 const { isProviderOutageError } = require('./aiResilience');
+const { isSlotError } = require('./deployQueue');
 const { notifyDeploymentEvent } = require('./notificationTriggers');
+const realtimeBus = require('./realtimeBus');
 
 function readInt(name, fallback) {
   const value = Number.parseInt(process.env[name], 10);
   return Number.isFinite(value) && value >= 0 ? value : fallback;
 }
 
-// Opt-in. Self-heal edits code and redeploys without a human watching, so it
-// must be enabled deliberately rather than by default.
-const ENABLED = process.env.DEPLOY_SELF_HEAL_ENABLED === 'true';
+// Enabled by default unless explicitly disabled with DEPLOY_SELF_HEAL_ENABLED=false.
+// Individual workspaces can still opt out via Company.settings.selfHeal === false.
+const ENABLED = process.env.DEPLOY_SELF_HEAL_ENABLED !== 'false';
 const POLL_INTERVAL_MS = readInt('DEPLOY_SELF_HEAL_POLL_MS', 60 * 1000);
 const MAX_ATTEMPTS = Math.max(1, readInt('DEPLOY_SELF_HEAL_MAX_ATTEMPTS', 3));
 const LOOKBACK_MS = readInt('DEPLOY_SELF_HEAL_LOOKBACK_MS', 24 * 60 * 60 * 1000);
@@ -56,7 +58,7 @@ const AGENT_TIMEOUT_MS = readInt('DEPLOY_SELF_HEAL_AGENT_TIMEOUT_MS', 10 * 60 * 
 // the limit on the first attempt.
 const MAX_GOAL_CHARS = readInt('DEPLOY_SELF_HEAL_MAX_GOAL_CHARS', 8000);
 const COMPACT_GOAL_CHARS = readInt('DEPLOY_SELF_HEAL_COMPACT_GOAL_CHARS', 4000);
-const AGENT_MAX_TOKENS = readInt('DEPLOY_SELF_HEAL_AGENT_MAX_TOKENS', 512);
+const AGENT_MAX_TOKENS = readInt('DEPLOY_SELF_HEAL_AGENT_MAX_TOKENS', 4096);
 // Groq (and several other providers) reset their per-minute token window on
 // a whole-minute boundary. A token-limit retry should not fire until that
 // window has had a chance to clear, otherwise it is rejected again.
@@ -113,6 +115,36 @@ function deploymentNotificationTarget(deployment, workspaceId) {
   };
 }
 
+function emitSelfHealRealtime(deployment, selfHealPatch, extra = {}) {
+  if (!deployment?._id || !deployment?.userId) return;
+  const mergedHeal = {
+    ...(deployment.selfHeal || {}),
+    ...(selfHealPatch || {}),
+  };
+  realtimeBus.emitDeploymentUpdate?.(deployment.userId, {
+    deploymentId: deployment._id,
+    deployment: {
+      _id: deployment._id,
+      ...(extra.status ? { status: extra.status } : {}),
+      selfHeal: mergedHeal,
+    },
+  });
+}
+
+function summarizeRootCause(deployment = {}, maxChars = 220) {
+  const digest = buildErrorDigest(deployment, 700);
+  if (!digest || digest === '(no build or runtime log was captured)') return '';
+  const bestLine = digest
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .find((line) => errorLineScore(line) >= 3)
+    || digest.split('\n').map((l) => l.trim()).find(Boolean)
+    || '';
+  if (!bestLine) return '';
+  return bestLine.length > maxChars ? `${bestLine.slice(0, maxChars - 1)}…` : bestLine;
+}
+
 async function resolveRepairWorkspaces(deployment, projectId, files = []) {
   const candidates = [];
 
@@ -167,6 +199,14 @@ async function markGaveUp(deployment, summary, lastError, workspaceId, { notify 
       },
     }
   );
+  emitSelfHealRealtime(deployment, {
+    status: 'gave_up',
+    completedAt,
+    nextAttemptAt: null,
+    summary,
+    progress: summary,
+    lastError: lastError || null,
+  });
   if (notify) {
     notifyDeploymentEvent({
       type: 'deployment_heal_failed',
@@ -179,12 +219,13 @@ async function markGaveUp(deployment, summary, lastError, workspaceId, { notify 
 }
 
 async function markSucceeded(deployment, summary, workspaceId) {
+  const completedAt = new Date();
   await Deployment.updateOne(
     { _id: deployment._id, 'selfHeal.status': 'running' },
     {
       $set: {
         'selfHeal.status': 'succeeded',
-        'selfHeal.completedAt': new Date(),
+        'selfHeal.completedAt': completedAt,
         'selfHeal.nextAttemptAt': null,
         'selfHeal.summary': summary,
         'selfHeal.progress': summary,
@@ -193,6 +234,15 @@ async function markSucceeded(deployment, summary, workspaceId) {
       },
     }
   );
+  emitSelfHealRealtime(deployment, {
+    status: 'succeeded',
+    completedAt,
+    nextAttemptAt: null,
+    summary,
+    progress: summary,
+    lastError: null,
+    requiredEnv: [],
+  }, { status: deployment.status });
   notifyDeploymentEvent({
     type: 'deployment_healed',
     deployment: deploymentNotificationTarget(deployment, workspaceId),
@@ -213,6 +263,7 @@ async function markRetry(deployment, error, workspaceId) {
   if (isProviderOutageError(message) && outageRetries < MAX_MODEL_OUTAGE_RETRIES) {
     const nextAttemptAt = new Date(Date.now() + MODEL_OUTAGE_BACKOFF_MS);
     const summary = `AI provider temporarily unavailable (${outageRetries + 1}/${MAX_MODEL_OUTAGE_RETRIES})`;
+    const progressText = `${summary}: ${message}. Retrying the repair automatically.`;
     await Deployment.updateOne(
       { _id: deployment._id, 'selfHeal.status': 'running' },
       {
@@ -221,12 +272,21 @@ async function markRetry(deployment, error, workspaceId) {
           'selfHeal.nextAttemptAt': nextAttemptAt,
           'selfHeal.lastError': message,
           'selfHeal.summary': summary,
-          'selfHeal.progress': `${summary}: ${message}. Retrying the repair automatically.`,
+          'selfHeal.progress': progressText,
         },
         // Give the repair attempt back: the model never evaluated the fix.
         $inc: { 'selfHeal.outageRetries': 1, 'selfHeal.attempts': -1 },
       }
     );
+    emitSelfHealRealtime(deployment, {
+      status: 'pending',
+      attempts: Math.max(0, attempts - 1),
+      outageRetries: outageRetries + 1,
+      nextAttemptAt,
+      lastError: message,
+      summary,
+      progress: progressText,
+    });
     notifyDeploymentEvent({
       type: 'deployment_healing',
       deployment: deploymentNotificationTarget(deployment, workspaceId),
@@ -256,6 +316,7 @@ async function markRetry(deployment, error, workspaceId) {
   const delay = isTokenLimitError(message) ? TOKEN_LIMIT_BACKOFF_MS : backoffFor(attempts);
   const nextAttemptAt = new Date(Date.now() + delay);
   const summary = `Attempt ${attempts}/${MAX_ATTEMPTS} failed: ${message}`;
+  const progressText = `${summary}. Retrying automatically.`;
   await Deployment.updateOne(
     { _id: deployment._id, 'selfHeal.status': 'running' },
     {
@@ -264,10 +325,18 @@ async function markRetry(deployment, error, workspaceId) {
         'selfHeal.nextAttemptAt': nextAttemptAt,
         'selfHeal.lastError': message,
         'selfHeal.summary': summary,
-        'selfHeal.progress': `${summary}. Retrying automatically.`,
+        'selfHeal.progress': progressText,
       },
     }
   );
+  emitSelfHealRealtime(deployment, {
+    status: 'pending',
+    attempts,
+    nextAttemptAt,
+    lastError: message,
+    summary,
+    progress: progressText,
+  });
   notifyDeploymentEvent({
     type: 'deployment_healing',
     deployment: deploymentNotificationTarget(deployment, workspaceId),
@@ -864,7 +933,7 @@ async function detectSensitiveInfraFiles({ projectId, workspaceId, since, CodeFi
   }
 }
 
-async function runHealingAgent(deployment, { projectId, workspaceId, files = [], compact = false }) {
+async function runHealingAgent(deployment, { projectId, workspaceId, files = [], compact = false, attempts = 1 }) {
   // Feed the prompt the most relevant file bodies too, so the repair does not
   // depend on the model choosing to read them first. Bounded: a few files,
   // 2KB each. Compact runs skip previews and rely on read_file.
@@ -875,7 +944,6 @@ async function runHealingAgent(deployment, { projectId, workspaceId, files = [],
     try {
       previewFiles = await CodeFile.find({
         _id: { $in: previewCandidates.map((file) => file._id) },
-        company: workspaceId,
         project: String(projectId),
       })
         .select('name path content')
@@ -901,49 +969,103 @@ async function runHealingAgent(deployment, { projectId, workspaceId, files = [],
     },
   });
 
+  if (execution?._id) {
+    Deployment.updateOne(
+      { _id: deployment._id },
+      { $set: { 'selfHeal.agentExecutionId': execution._id } }
+    ).catch(() => {});
+    emitSelfHealRealtime(deployment, {
+      status: 'running',
+      agentExecutionId: execution._id,
+      progress: 'Diagnosing failure logs and inspecting project files...',
+    });
+  }
+
   // Background runs have no browser attached. Persist a short, human-readable
   // trace on the deployment (surfaced by the deployment API) and in the agent
   // execution log so the user can follow what the agent is doing.
-  const appendLog = (message) => {
+  const appendLog = (message, { ephemeral = false, phase = 'progress', metadata = null } = {}) => {
     const text = String(message || '').trim().slice(0, 1000);
     if (!text) return;
     const timestamp = new Date();
-    AgentExecution.updateOne(
-      { _id: execution._id },
-      {
-        $push: {
-          logs: { $each: [{ timestamp, message: text }], $slice: -200 },
-          terminalLog: { $each: [{ timestamp, type: 'progress', message: text }], $slice: -200 },
-        },
-      }
-    ).catch(() => {});
+    if (!ephemeral) {
+      AgentExecution.updateOne(
+        { _id: execution._id },
+        {
+          $push: {
+            logs: { $each: [{ timestamp, message: text }], $slice: -200 },
+            terminalLog: { $each: [{ timestamp, type: phase || 'progress', message: text }], $slice: -200 },
+          },
+        }
+      ).catch(() => {});
+    }
     Deployment.updateOne(
       { _id: deployment._id },
       { $set: { 'selfHeal.progress': text } }
     ).catch(() => {});
+    emitSelfHealRealtime(deployment, {
+      status: 'running',
+      agentExecutionId: execution?._id || deployment.selfHeal?.agentExecutionId || null,
+      progress: text,
+    });
+    if (execution?._id) {
+      realtimeBus.emitAgentProgress?.(deployment.userId, {
+        executionId: String(execution._id),
+        status: 'running',
+        phase,
+        ephemeral,
+        message: text,
+        ...(metadata ? { metadata } : {}),
+        timestamp: timestamp.toISOString(),
+      });
+    }
   };
 
   const progressLine = (payload) => {
     if (!payload || typeof payload !== 'object') return null;
     switch (payload.type) {
+      case 'stream':
+        return {
+          text: payload.message || 'Analyzing code and generating fix...',
+          ephemeral: true,
+          phase: 'stream',
+          metadata: payload.metadata || null,
+        };
+      case 'planning':
+      case 'writing':
+      case 'writing_file':
+        return {
+          text: payload.message || 'Preparing fix...',
+          ephemeral: false,
+          phase: payload.phase || payload.type,
+          metadata: payload.metadata || null,
+        };
       case 'thinking':
-        return `Step ${payload.iteration}: reviewing the failure and planning the fix.`;
+        return { text: `Step ${payload.iteration}: reviewing the failure and planning the fix.`, ephemeral: false, phase: 'planning' };
       case 'iteration': {
         const tool = payload.action?.tool;
-        return `Step ${payload.iteration}: ${payload.message || (tool ? `running ${tool}` : 'working')}.`;
+        return { text: `Step ${payload.iteration}: ${payload.message || (tool ? `running ${tool}` : 'working')}.`, ephemeral: false, phase: 'tool_start' };
       }
       case 'result': {
         const tool = payload.action?.tool || 'step';
-        return payload.result?.success
-          ? `Step ${payload.iteration}: ${tool} succeeded.`
-          : `Step ${payload.iteration}: ${tool} failed — ${payload.result?.message || 'unknown error'}.`;
+        return {
+          text: payload.result?.success
+            ? `Step ${payload.iteration}: ${tool} succeeded.`
+            : `Step ${payload.iteration}: ${tool} failed — ${payload.result?.message || 'unknown error'}.`,
+          ephemeral: false,
+          phase: 'tool_result',
+        };
       }
       case 'error':
-        return `Agent error: ${payload.message || 'unknown error'}.`;
+        return { text: `Agent error: ${payload.message || 'unknown error'}.`, ephemeral: false, phase: 'error' };
       case 'done':
-        return payload.success
-          ? `Agent finished after ${payload.iterations || 0} step(s).`
-          : `Agent stopped after ${payload.iterations || 0} step(s)${payload.stopReason ? `: ${payload.stopReason}` : '.'}`;
+        return {
+          text: payload.success
+            ? `Agent finished after ${payload.iterations || 0} step(s).`
+            : `Agent stopped after ${payload.iterations || 0} step(s)${payload.stopReason ? `: ${payload.stopReason}` : '.'}`,
+          ephemeral: false,
+          phase: 'complete',
+        };
       default:
         return null;
     }
@@ -974,8 +1096,8 @@ async function runHealingAgent(deployment, { projectId, workspaceId, files = [],
     skipAutoValidation: true,
     maxRuntimeMs: AGENT_TIMEOUT_MS,
     onProgress: (payload) => {
-      const line = progressLine(payload);
-      if (line) appendLog(line);
+      const entry = progressLine(payload);
+      if (entry?.text) appendLog(entry.text, entry);
     },
   };
 
@@ -1134,11 +1256,22 @@ async function runHealingAgent(deployment, { projectId, workspaceId, files = [],
     }
   ).catch(() => {});
 
+  const changedFiles = Array.isArray(fixResult?.iterations)
+    ? [...new Set(
+      fixResult.iterations
+        .filter((i) => i?.result?.success && i?.action?.tool && CHANGING_TOOLS.has(i.action.tool))
+        .map((i) => i.action?.parameters?.name || i.action?.parameters?.path || i.action?.parameters?.fileId)
+        .filter(Boolean)
+        .map(String)
+    )]
+    : [];
+
   return {
     // A run that edited files but stopped before declaring the goal achieved
     // may still have fixed the build; let the redeploy decide.
     success: result?.success !== false || changed || requiredEnv.length > 0,
     changed,
+    changedFiles,
     agentEnv,
     requiredEnv,
     summary,
@@ -1191,13 +1324,22 @@ async function processDeployment(deploymentId) {
     );
   }
 
-  const files = await CodeFile.find({
+  let files = await CodeFile.find({
     project: String(projectId),
     company: deployment.workspaceId || null
   })
     .select('name path language company')
     .limit(1000)
     .lean();
+
+  if (!files.length) {
+    // Files created before workspace scoping or under a personal scope may have
+    // a different `company` field; project ownership is already bound on the deployment.
+    files = await CodeFile.find({ project: String(projectId) })
+      .select('name path language company')
+      .limit(1000)
+      .lean();
+  }
 
   // Workspace is optional. Prefer the CodeFiles' own company (the scope the
   // agent's file tools use), then the deployment/project workspace, then the
@@ -1248,16 +1390,26 @@ async function processDeployment(deploymentId) {
   // so the request fits under an 8k TPM cap on the first attempt. A previous
   // attempt's oversized prompt is still detected here and kept compact.
   const compact = isTokenLimitError(deployment.selfHeal?.lastError) || true;
+  const rootCause = summarizeRootCause(deployment, 160);
+  emitSelfHealRealtime(deployment, {
+    status: 'running',
+    attempts,
+    progress: rootCause
+      ? `Attempt ${attempts}/${MAX_ATTEMPTS}: analyzing "${rootCause}"`
+      : `Attempt ${attempts}/${MAX_ATTEMPTS}: analyzing deployment failure...`,
+  });
   notifyDeploymentEvent({
     type: 'deployment_healing',
     deployment: deploymentNotificationTarget(deployment, workspaceId),
     userId: deployment.userId,
-    detail: `Attempt ${attempts}/${MAX_ATTEMPTS} to repair ${deployment.subdomain}.buildrshq.dev.`,
+    detail: rootCause
+      ? `Attempt ${attempts}/${MAX_ATTEMPTS} to fix ${deployment.subdomain}.buildrshq.dev: ${rootCause}`
+      : `Attempt ${attempts}/${MAX_ATTEMPTS} to repair ${deployment.subdomain}.buildrshq.dev.`,
   });
 
   try {
     if (deployment.fault === 'user') {
-      const agentResult = await runHealingAgent(deployment, { projectId, workspaceId, files, compact });
+      const agentResult = await runHealingAgent(deployment, { projectId, workspaceId, files, compact, attempts });
       // The agent may have declared secrets only the user can supply. Stop and
       // ask, instead of letting it hardcode anything.
       if (agentResult.requiredEnv?.length) {
@@ -1337,9 +1489,12 @@ async function processDeployment(deploymentId) {
         fallbackFault: 'user',
         fallbackStage: deployment.failureStage || 'build',
       });
+      const fixedLabel = Array.isArray(agentResult.changedFiles) && agentResult.changedFiles.length
+        ? `Fixed ${agentResult.changedFiles.slice(0, 4).join(', ')}${agentResult.changedFiles.length > 4 ? ` (+${agentResult.changedFiles.length - 4} more)` : ''} and redeployed ${deployment.subdomain}.buildrshq.dev.`
+        : `AI auto-heal repaired ${deployment.subdomain}.buildrshq.dev and redeployed successfully.`;
       return await markSucceeded(
         deployment,
-        `Deployment self-heal repaired ${deployment.subdomain}.buildrshq.dev.`,
+        fixedLabel,
         workspaceId
       );
     }
@@ -1363,6 +1518,33 @@ async function processDeployment(deploymentId) {
     );
   } catch (error) {
     logError(`attempt ${attempts} for ${deployment.subdomain} failed`, error);
+    // A manual redeploy (or another worker) already holds this deployment's
+    // redeploy lock. That is contention, not a failed repair, so requeue
+    // without spending one of the limited repair attempts.
+    if (isSlotError(error) && error.code === 'SLOT_BUSY') {
+      const nextAttemptAt = new Date(Date.now() + 2 * 60 * 1000);
+      const progress = 'Another deploy is already running for this app. Retrying the repair automatically when it finishes.';
+      await Deployment.updateOne(
+        { _id: deployment._id, 'selfHeal.status': 'running' },
+        {
+          $set: {
+            'selfHeal.status': 'pending',
+            'selfHeal.nextAttemptAt': nextAttemptAt,
+            'selfHeal.lastError': progress,
+            'selfHeal.progress': progress,
+          },
+          $inc: { 'selfHeal.attempts': -1 },
+        }
+      ).catch(() => {});
+      emitSelfHealRealtime(deployment, {
+        status: 'pending',
+        attempts: Math.max(0, attempts - 1),
+        nextAttemptAt,
+        lastError: progress,
+        progress,
+      });
+      return;
+    }
     return await markRetry(deployment, error, workspaceId);
   }
 }
@@ -1396,6 +1578,16 @@ async function schedule(deploymentId, { delayMs = 0 } = {}) {
       }
     );
     const modified = result?.modifiedCount ?? result?.n ?? 0;
+    if (modified > 0 && typeof Deployment.findById === 'function') {
+      const doc = await Deployment.findById(deploymentId).select('userId subdomain status selfHeal').lean().catch(() => null);
+      if (doc) {
+        emitSelfHealRealtime(doc, {
+          status: 'pending',
+          attempts: 0,
+          progress: 'Auto-heal queued — diagnosing failure...',
+        });
+      }
+    }
     if (modified > 0 && delayMs <= 0) {
       // Do not wait for the next poll. The atomic claim in processDeployment
       // makes this safe to run alongside a scheduled tick.
@@ -1559,6 +1751,7 @@ module.exports = {
   processDeployment,
   buildHealingGoal,
   buildErrorDigest,
+  summarizeRootCause,
   buildRepairHints,
   detectManifests,
   dependencyManifestFor,

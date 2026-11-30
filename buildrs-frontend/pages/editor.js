@@ -16,7 +16,7 @@ import { runProjectTests, startProjectPreview, stopProjectPreview } from '../lib
 import { lspApi, docUri, lspKindToMonaco, lspRangeToMonaco } from '../lib/lspClient';
 import {
   Save, ArrowLeft, ChevronDown, ChevronRight, FileCode, Terminal, Bot, Layers, Rocket,
-  Users, GitBranch, Eye, Bug, X, FolderOpen, Search, Folder, Trash2,
+  Users, GitBranch, Eye, X, FolderOpen, Search, Folder, Trash2,
   FolderPlus, AlertCircle, CheckCircle, XCircle, RefreshCw, Puzzle, HelpCircle,
   FilePlus, Play, Loader2, GitPullRequestArrow, Copy, GitCommit, Plus, Minus, Sparkles, ArrowUp,
 } from 'lucide-react';
@@ -507,6 +507,11 @@ export default function Editor() {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
   const subscription = useAuthStore((s) => s.subscription);
+  const userId = user?._id || user?.id || null;
+  const userIdRef = useRef(userId);
+  userIdRef.current = userId;
+  const prevUserIdRef = useRef(userId);
+  const sessionBootedForUserRef = useRef(null);
 
   const [files, setFiles] = useState([]);
   // Files/folders the user created while a GitHub repo is selected — kept out
@@ -524,6 +529,9 @@ export default function Editor() {
   const parkedRef = useRef({});             // saved-but-closed GitHub drafts (still deploy/push-able)
   const persistTimerRef = useRef(null);
   const pendingRestoreRef = useRef(null);
+  // Set once we auto-open the first project on initial load so we don't keep
+  // re-selecting (or fight an explicit "Workspace" switch) on every render.
+  const autoOpenedProjectRef = useRef(false);
   const autoRedeployRef = useRef(new Set());
   const pollTimersRef = useRef({});
   const pollWhenDoneRef = useRef({});
@@ -838,16 +846,26 @@ export default function Editor() {
     setSelectedProject(project);
     setSelectedRepo(repo);
     try {
-      editorDrafts.saveSession({
-        contents: {},
-        parked: {},
-        openFiles: [],
-        selectedKey: null,
-        repo,
-        projectId: project?._id || project?.id || null,
-      });
+      if (userIdRef.current) {
+        editorDrafts.saveSession({
+          contents: {},
+          parked: {},
+          openFiles: [],
+          selectedKey: null,
+          repo,
+          projectId: project?._id || project?.id || null,
+        }, userIdRef.current);
+      }
     } catch (_) { /* ignore */ }
   }, [resetEditorScopeState, selectedProject, selectedRepo]);
+
+  useEffect(() => {
+    if (prevUserIdRef.current && prevUserIdRef.current !== userId) {
+      resetEditorScopeState();
+      sessionBootedForUserRef.current = null;
+    }
+    prevUserIdRef.current = userId;
+  }, [userId, resetEditorScopeState]);
 
   useEffect(() => {
     if (!workspaceId) return;
@@ -1097,7 +1115,11 @@ export default function Editor() {
     if (persistTimerRef.current) clearTimeout(persistTimerRef.current);
     persistTimerRef.current = setTimeout(() => {
       persistTimerRef.current = null;
-      try { editorDrafts.saveSession(buildSessionRef.current()); } catch (_) { /* ignore */ }
+      try {
+        if (userIdRef.current) {
+          editorDrafts.saveSession(buildSessionRef.current(), userIdRef.current);
+        }
+      } catch (_) { /* ignore */ }
     }, 400);
   }
 
@@ -1149,9 +1171,13 @@ export default function Editor() {
   }), []);
 
   // Restore the previous editor session (tabs, buffers, drafts, repo/project)
-  // from localStorage before any data fetch resolves.
+  // from localStorage scoped to the authenticated user.
   useEffect(() => {
-    const boot = editorDrafts.loadSession();
+    if (!userId) return;
+    if (sessionBootedForUserRef.current === userId) return;
+    sessionBootedForUserRef.current = userId;
+
+    const boot = editorDrafts.loadSession(userId);
     if (!boot) return;
     Object.entries(boot.contents || {}).forEach(([k, e]) => {
       if (!e || typeof e.c !== 'string') return;
@@ -1170,8 +1196,7 @@ export default function Editor() {
     } else {
       pendingRestoreRef.current = { selectedKey: boot.selectedKey || null, projectId: boot.projectId || null };
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [userId]);
 
   // Persist on unmount and when the tab is hidden so navigating away never
   // loses work (beforeunload catches hard refresh/close too).
@@ -1179,7 +1204,9 @@ export default function Editor() {
     const flush = () => {
       try {
         if (persistTimerRef.current) { clearTimeout(persistTimerRef.current); persistTimerRef.current = null; }
-        editorDrafts.saveSession(buildSessionRef.current());
+        if (userIdRef.current) {
+          editorDrafts.saveSession(buildSessionRef.current(), userIdRef.current);
+        }
       } catch (_) { /* ignore */ }
     };
     const onVisibility = () => { if (document.visibilityState === 'hidden') flush(); };
@@ -1238,8 +1265,8 @@ export default function Editor() {
   // A direct /editor?projectId=... link selects that project once the list
   // resolves. Without this, deep links silently opened the previous session or
   // an empty workspace.
-  const directProjectId = router.isReady && typeof router.query.projectId === 'string'
-    ? router.query.projectId
+  const directProjectId = router.isReady
+    ? (typeof router.query.projectId === 'string' ? router.query.projectId : (typeof router.query.project === 'string' ? router.query.project : null))
     : null;
   useEffect(() => {
     if (!directProjectId || !projects.length) return;
@@ -1279,6 +1306,22 @@ export default function Editor() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projects, openFiles, selectedFile, loading, selectedProject]);
+
+  // Auto-open the first available project on initial load when projects exist,
+  // so the user doesn't land on an empty editor and have to open one manually.
+  // A ?projectId= deep link and saved-session restore take precedence.
+  useEffect(() => {
+    if (autoOpenedProjectRef.current) return;
+    if (!projects.length || projectsLoading) return;
+    if (selectedProject || selectedRepo) return;
+    if (directProjectId) return;
+    const pend = pendingRestoreRef.current;
+    if (pend && (pend.projectId || pend.selectedKey)) return; // let session restore finish first
+    autoOpenedProjectRef.current = true;
+    setSelectedProject(projects[0]);
+    setSelectedRepo(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projects, projectsLoading, selectedProject, selectedRepo, directProjectId]);
 
   useEffect(() => {
     setRepoPending([]); // pending repo entries don't follow you across scopes
@@ -3817,7 +3860,7 @@ export default function Editor() {
   }
 
   function handleDeploy() {
-    showSidebar('debug');
+    showSidebar('extensions');
     setShowSubdomainInput(true);
 
     const deployName =
@@ -4538,9 +4581,6 @@ export default function Editor() {
                   <GitBranch className="w-5 h-5" />
                   {modifiedCount > 0 && <span className="ed-actbadge">{modifiedCount}</span>}
                 </button>
-                <button type="button" className={`ed-actbtn ${activeSidebar === 'debug' ? 'is-active' : ''}`} onClick={() => showSidebar('debug')} title="Debug">
-                  <Bug className="w-5 h-5" />
-                </button>
                 <div className="ed-actbar-grow" />
                 <button type="button" className="ed-actbtn" onClick={() => setAboutOpen(true)} title="Help & shortcuts">
                   <HelpCircle className="w-5 h-5" />
@@ -4616,6 +4656,11 @@ export default function Editor() {
                               <div className="ed-empty">
                                 <Loader2 className="w-5 h-5 animate-spin" />
                                 <span className="text-xs">Loading files...</span>
+                              </div>
+                            ) : projectsLoading ? (
+                              <div className="ed-empty">
+                                <Loader2 className="w-5 h-5 animate-spin" />
+                                <span className="text-xs">Loading projects...</span>
                               </div>
                             ) : files.length === 0 && !inlineCreate ? (
                               <div className="ed-empty">
@@ -4914,126 +4959,7 @@ export default function Editor() {
                     </>
                   )}
 
-                  {activeSidebar === 'debug' && (
-                    <>
-                      <div className="ed-sidebar-head">
-                        <span className="ed-sidebar-title">Debug</span>
-                        <div className="ed-sidebar-actions">
-                          <button type="button" className="ed-sidebar-btn" onClick={() => loadDeployments({ forceRefresh: true })} title="Refresh deployments"><RefreshCw className="w-3.5 h-3.5" /></button>
-                        </div>
-                      </div>
-                      <div className="ed-sidebar-body">
-                        <div className="ed-stat">
-                          <span className="ed-badge-dot" style={{ background: blockCount ? '#e5b84a' : '#28c840' }} />
-                          {blockCount ? `${blockCount} language(s) locked on your tier` : 'All languages unlocked'}
-                        </div>
-                        <button
-                          type="button"
-                          className="btn-workspace btn-primary"
-                          onClick={handleRun}
-                          style={{ background: running ? '#b45309' : '#16a34a', color: '#fff' }}
-                        >
-                          {running ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
-                          {running ? 'Stop Run' : 'Run File (⌘R)'}
-                        </button>
-                        <button type="button" className="btn-workspace btn-primary" onClick={handleProjectPreview}>
-                          <Eye className="w-4 h-4" /> Preview Project
-                        </button>
-                        {deployScopeId && (
-                          <button
-                            type="button"
-                            className="btn-workspace btn-secondary"
-                            onClick={() => setAutoDeploy(!autoDeployOn)}
-                            aria-pressed={autoDeployOn}
-                            title={autoDeployOn ? 'Auto-deploy is ON: saving republishes this workspace' : 'Auto-deploy is OFF: save without republishing'}
-                          >
-                            Auto-Deploy {autoDeployOn ? 'ON' : 'OFF'}
-                          </button>
-                        )}
-                        {sandboxUrl && (
-                          <button type="button" className="btn-workspace btn-secondary" onClick={() => openPreviewInNewTab(sandboxUrl)}>
-                            <Eye className="w-4 h-4" /> Open Preview in New Tab
-                          </button>
-                        )}
-                        {sandboxUrl && (
-                          <iframe
-                            src={sandboxUrl}
-                            title="Live preview"
-                            style={{ width: '100%', minHeight: 180, border: '1px solid rgba(255,255,255,0.09)', borderRadius: 6, background: '#fff' }}
-                          />
-                        )}
-                        <div className="ed-sidebar-title" style={{ padding: '0.1rem 0.55rem' }}>Tools</div>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
-                          <button type="button" className="btn-workspace btn-secondary" onClick={() => showSidebar('live')}>
-                            <Users className="w-3.5 h-3.5" /> Live Share{collaborators.length > 0 ? ` (${collaborators.length})` : ''}
-                          </button>
-                          <button type="button" className="btn-workspace btn-secondary" onClick={() => showSidebar('ai')}>
-                            <Bot className="w-3.5 h-3.5" /> AI Assistant{aiLoading ? ' ·' : ''}
-                          </button>
-                          <button type="button" className="btn-workspace btn-secondary" onClick={() => showSidebar('extensions')}>
-                            <Puzzle className="w-3.5 h-3.5" /> Extensions
-                          </button>
-                        </div>
-                        {showSubdomainInput && (
-                          <form onSubmit={confirmDeploy} className="ed-stat" style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
-                            <label className="ws-label" style={{ color: '#9aaeba' }}>Choose a subdomain</label>
-                            {(() => {
-                              const secretFiles = gatherDeploymentFiles().filter((f) =>
-                                isPrivateFile(f));
-                              return secretFiles.length > 0 ? (
-                                <p className="text-xs" style={{ color: '#e5b84a' }}>
-                                  Includes {secretFiles.length} secret file{secretFiles.length === 1 ? '' : 's'}
-                                  {secretFiles[0]?.name ? ` (${secretFiles.slice(0, 3).map((f) => f.name).join(', ')})` : ''} — values ship with this deploy.
-                                </p>
-                              ) : null;
-                            })()}
-                            <DeployAdvancedSettings value={deployAdvanced} onChange={setDeployAdvanced} />
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                              <input
-                                type="text"
-                                value={deploySubdomain}
-                                onChange={(e) => setDeploySubdomain(e.target.value.replace(/[^a-z0-9-]/g, '-').toLowerCase())}
-                                placeholder="my-app"
-                                className="ws-input"
-                                style={{ minWidth: 0, flex: 1, fontFamily: 'var(--figma-font-mono)', background: '#0a0d15', borderColor: 'var(--figma-border-strong)' }}
-                                required
-                                minLength={2}
-                              />
-                              <span className="text-xs whitespace-nowrap" style={{ color: '#748194' }}>.buildrshq.dev</span>
-                              <button type="submit" disabled={deploying || deploySubdomain.length < 2} className="btn-workspace btn-primary">
-                                {deploying ? 'Deploying...' : 'Deploy'}
-                              </button>
-                              <button type="button" onClick={() => setShowSubdomainInput(false)} className="btn-workspace btn-secondary">
-                                Cancel
-                              </button>
-                            </div>
-                          </form>
-                        )}
-                        <div className="ed-sidebar-title" style={{ padding: '0.1rem 0.55rem' }}>Deployments</div>
-                        {deployments.length === 0 ? (
-                          <p className="text-xs" style={{ color: '#748194', padding: '0.2rem 0.55rem' }}>Nothing deployed yet</p>
-                        ) : (
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                            {deployments.slice(0, 4).map((d, i) => (
-                              <div
-                                key={i}
-                                className="ed-scm-file"
-                                style={{ cursor: 'pointer' }}
-                                title="View build & runtime logs"
-                                onClick={() => setLogDeployId(d._id)}
-                              >
-                                <span className="ed-badge-dot" style={{ background: deployDotColor(d) }} />
-                                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.subdomain ? `${d.subdomain}.buildrshq.dev` : d._id || 'Deployment'}</span>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                        <button type="button" className="btn-workspace btn-secondary" onClick={handleDeploy}>
-                          <Rocket className="w-4 h-4" /> Deploy Project
-                        </button>
-                      </div>
-                    </>
-                  )}
+
 
                   {activeSidebar === 'live' && (
                     <>

@@ -1,11 +1,12 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/router';
 import dynamic from 'next/dynamic';
 import Head from 'next/head';
 import Sidebar from '../../../components/Sidebar';
 import AuthGuard from '../../../components/AuthGuard';
 import useAuthStore from '../../../store/authStore';
-import { apiFetch } from '../../../lib/api';
+import { apiFetch, peekApiCache } from '../../../lib/api';
+import { subscribeRealtimeDomain } from '../../../lib/realtimeClient';
 import PageHeader from '../../../components/PageHeader';
 import { AgentCoreGlyph, SpecContractGlyph, ValidationGateGlyph } from '../../../components/DashboardIcons';
 import { GitBranch, AlertTriangle, CheckCircle } from 'lucide-react';
@@ -17,8 +18,10 @@ export default function SpecWorkspace() {
   const router = useRouter();
   const { id: specId } = router.query;
   const user = useAuthStore((s) => s.user);
-  const [spec, setSpec] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const cachedSpec = specId ? peekApiCache(`/api/v1/specs/${specId}`)?.spec : null;
+  const [spec, setSpec] = useState(cachedSpec);
+  const [loading, setLoading] = useState(() => !cachedSpec);
+  const hasLoadedRef = useRef(Boolean(cachedSpec));
   const [error, setError] = useState(null);
   const [showDrawer, setShowDrawer] = useState(false);
   const [executionId, setExecutionId] = useState(null);
@@ -26,24 +29,36 @@ export default function SpecWorkspace() {
   const [driftReport, setDriftReport] = useState(null);
   const [verificationResult, setVerificationResult] = useState(null);
 
-  useEffect(() => {
-    if (specId) loadSpec();
-  }, [specId]);
-
-  const loadSpec = async () => {
+  const loadSpec = useCallback(async ({ forceRefresh = false } = {}) => {
+    if (!specId) return;
+    const peeked = !forceRefresh ? peekApiCache(`/api/v1/specs/${specId}`)?.spec : null;
+    if (peeked) {
+      setSpec(peeked);
+      hasLoadedRef.current = true;
+    }
+    if (!hasLoadedRef.current) setLoading(true);
     try {
-      const result = await apiFetch(`/api/v1/specs/${specId}`);
+      const result = await apiFetch(`/api/v1/specs/${specId}`, forceRefresh ? { forceRefresh: true } : undefined);
       if (result.success) {
+        hasLoadedRef.current = true;
         setSpec(result.spec);
-      } else {
+      } else if (!hasLoadedRef.current) {
         setError(result.message);
       }
     } catch (err) {
-      setError(err.message);
+      if (!hasLoadedRef.current) setError(err.message);
     } finally {
       setLoading(false);
     }
-  };
+  }, [specId]);
+
+  useEffect(() => {
+    if (!specId) return undefined;
+    loadSpec();
+    return subscribeRealtimeDomain(['specs', 'projects'], () => {
+      loadSpec({ forceRefresh: true });
+    });
+  }, [specId, loadSpec]);
 
   const handleDelegate = (result) => {
     setExecutionId(result.execution?._id);

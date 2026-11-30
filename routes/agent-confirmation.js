@@ -7,6 +7,7 @@ const express = require('express');
 const router = express.Router();
 const { authenticateToken } = require('../middleware/auth');
 const { assertWorkspaceAccess } = require('../utils/workspaceAuth');
+const { sendInternalError } = require('../utils/httpErrors');
 
 /**
  * @swagger

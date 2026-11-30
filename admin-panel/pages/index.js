@@ -12,6 +12,7 @@ import useSession from '../store/session';
 import { compact, moneyWhole, number, pct, relative, time, MONTH_LABELS } from '../lib/format';
 import { downloadCsv } from '../lib/csv';
 import { toast } from '../store/toast';
+import { useAdminRealtime } from '../lib/realtime';
 
 const DAY = 86400000;
 const iso = (d) => d.toISOString().slice(0, 10);
@@ -56,6 +57,10 @@ export default function Overview() {
   const [preset, setPreset] = useState('mtd');
   const range = useMemo(() => presetRange(preset), [preset]);
   const { data, error, loading, reload } = useAsync(() => adminApi.overview(range), [range.from, range.to]);
+
+  useAdminRealtime(['overview', 'users', 'finance', 'billing', 'disputes', 'notifications'], () => {
+    reload();
+  });
   const firstName = (admin?.fullName || '').split(' ')[0] || 'there';
 
   const growthLabels = useMemo(() => (data?.growth.days || []).map((d) => {

@@ -11,6 +11,7 @@ import { adminApi } from '../../lib/api';
 import useAsync, { useDebounced } from '../../lib/useAsync';
 import { MONTH_LABELS, compact, date, dateTime, interval, money, moneyWhole, number, pct } from '../../lib/format';
 import { PLAN_OPTIONS } from '../../lib/plans';
+import { useAdminRealtime } from '../../lib/realtime';
 
 const PLAN_COLORS = ['#12dce5', '#239aa1', '#3a5876', '#59687a', '#2a7f86'];
 const MONTH_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -44,6 +45,13 @@ export default function BillingPage() {
   const perf = useAsync(() => adminApi.performance(months), [months]);
   const byPlan = useAsync(() => adminApi.byPlan(), []);
   const subs = useAsync(() => adminApi.subscribers({ q: term, plan, status, duration, page, limit: 7 }), [term, plan, status, duration, page]);
+
+  useAdminRealtime('billing', () => {
+    summary.reload();
+    perf.reload();
+    byPlan.reload();
+    subs.reload();
+  });
 
   const s = summary.data;
   const p = perf.data;

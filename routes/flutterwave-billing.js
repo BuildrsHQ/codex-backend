@@ -1,4 +1,5 @@
 const express = require('express');
+const { TRIAL_DAYS } = require('../config/trial');
 const { sendInternalError } = require('../utils/httpErrors');
 const router = express.Router();
 const flw = require('../config/flutterwave');
@@ -7,72 +8,126 @@ const Subscription = require('../models/Subscription');
 const User = require('../models/User');
 const FlutterwaveScheduler = require('../utils/flutterwaveScheduler');
 const { requireVerifiedWebhook } = require('../utils/webhookSecurity');
-const { PAID_TIERS, planAmount } = require('../utils/billingPricing');
+const {
+    PAID_TIERS,
+    DEFAULT_TIER,
+    SUPPORTED_PROVIDER_CURRENCIES,
+    isSupportedInterval,
+    isSupportedMode,
+    normalizeBillingInterval,
+    normalizeCheckoutMode,
+    resolveCheckoutPricing,
+    trialVerificationChargeMinor,
+} = require('../utils/billingPricing');
+const {
+    checkTrialEligibility,
+    activateCheckoutSubscription,
+} = require('../utils/subscriptionActivation');
+const { notifyPaymentEvent } = require('../utils/notificationTriggers');
 
-// Billing plans and prices are server-side only. The client may choose WHICH
-// plan to buy, but never how much it costs.
 function resolveCheckoutPlan(body = {}) {
-    const tier = body.plan || 'pro';
+    const tier = body.plan || DEFAULT_TIER;
     if (!PAID_TIERS.has(tier)) return null;
-    return { tier, amount: planAmount(tier), currency: 'USD' };
+    if (!isSupportedInterval(body.interval) || !isSupportedMode(body.mode)) return null;
+    return resolveCheckoutPricing({
+        tier,
+        interval: body.interval || 'monthly',
+        currency: body.currency || 'USD',
+        provider: 'flutterwave',
+    });
 }
 
 function transactionBelongsToUser(data, userId) {
     const metaUserId = data.meta && data.meta.userId;
     if (metaUserId && String(metaUserId) === String(userId)) return true;
-    // Legacy checkouts put the id at the end of `txref_<timestamp>_<userId>`.
     return Boolean(data.tx_ref) && String(data.tx_ref).endsWith(`_${userId}`);
 }
 
-/**
- * Activate a 14-day card-backed trial for a paid Flutterwave charge and
- * schedule the first tokenized charge. Shared by /verify (client redirect) and
- * /webhook (server-to-server), which previously could drift apart.
- */
-async function activateTrialSubscription({ userId, user, cardToken, customerId, amount, currency, plan }) {
-    const cardAddedAt = new Date();
-    const tier = PAID_TIERS.has(plan) ? plan : 'pro';
-    const priceAmount = planAmount(tier);
+function validateFlutterwaveCharge(data) {
+    const meta = data.meta || {};
+    const plan = meta.plan;
+    if (!PAID_TIERS.has(plan)) return { ok: false, reason: 'no checkout plan' };
 
-    let subscription = await Subscription.findOne({ userId });
-
-    if (!subscription) {
-        subscription = new Subscription({
-            userId,
-            tier,
-            status: 'trial',
-            isTrialWithCard: true,
-            cardAddedAt,
-            trialEndsAt: new Date(Date.now() + (14 * 24 * 60 * 60 * 1000)), // 14 days
-            customerId,
-            paymentId: cardToken,
-            paymentProvider: 'flutterwave',
-            email: user.email,
-            pricing: {
-                amount: priceAmount,
-                currency: currency || 'USD',
-                interval: 'monthly'
-            }
-        });
-    } else {
-        subscription.isTrialWithCard = true;
-        subscription.cardAddedAt = cardAddedAt;
-        subscription.customerId = customerId;
-        subscription.paymentId = cardToken;
-        subscription.status = 'trial';
-        subscription.tier = tier;
-        subscription.email = user.email;
-        subscription.paymentProvider = 'flutterwave';
-        subscription.trialEndsAt = new Date(Date.now() + (14 * 24 * 60 * 60 * 1000));
+    const currency = String(data.currency || '').toUpperCase();
+    if (!SUPPORTED_PROVIDER_CURRENCIES.flutterwave.has(currency)) {
+        return { ok: false, reason: 'currency mismatch' };
+    }
+    if (meta.expectedCurrency && String(meta.expectedCurrency).toUpperCase() !== currency) {
+        return { ok: false, reason: 'currency mismatch' };
     }
 
-    // Enable paid features during the trial
-    subscription.upgradeTo(tier);
-    await subscription.save();
+    const interval = normalizeBillingInterval(meta.interval || 'monthly');
+    const mode = meta.mode === 'immediate' ? 'immediate' : 'trial';
+    const pricing = resolveCheckoutPricing({
+        tier: plan,
+        interval,
+        currency,
+        provider: 'flutterwave',
+    });
+    if (!pricing) return { ok: false, reason: 'invalid pricing' };
 
-    // Schedule first charge when the 14-day trial ends
-    await FlutterwaveScheduler.scheduleFirstCharge(userId, subscription._id, cardAddedAt, tier);
+    const paidMajor = Number(data.amount);
+    if (mode === 'immediate') {
+        if (paidMajor !== pricing.amount) {
+            return { ok: false, reason: 'amount mismatch' };
+        }
+        return { ok: true, mode, plan, interval, currency: pricing.currency, paidMinor: pricing.amountMinor };
+    }
 
+    // Trial accepts either the nominal card-verification fee (when isVerification is set)
+    // or the legacy full-plan authorization charge used by existing clients/tests.
+    const verificationMajor = trialVerificationChargeMinor(currency) / 100;
+    const isExpectedTrialAmount = meta.isVerification
+        ? paidMajor === verificationMajor || paidMajor === pricing.amount
+        : paidMajor === pricing.amount;
+    if (!isExpectedTrialAmount) {
+        return { ok: false, reason: 'amount mismatch' };
+    }
+    return {
+        ok: true,
+        mode: 'trial',
+        plan,
+        interval,
+        currency: pricing.currency,
+        paidMinor: Math.round(paidMajor * 100),
+    };
+}
+
+/**
+ * Activate a card-backed free trial OR immediate paid subscription for a verified Flutterwave charge.
+ * Shared by /verify and /webhook.
+ */
+async function activateFromFlutterwaveCharge({
+    userId,
+    user,
+    cardToken,
+    customerId,
+    plan,
+    interval,
+    currency,
+    mode,
+    paidMinor,
+    reference,
+    transactionId,
+    paymentMethod,
+}) {
+    const { subscription } = await activateCheckoutSubscription({
+        userId,
+        user,
+        provider: 'flutterwave',
+        plan,
+        interval,
+        currency,
+        mode,
+        paidMinor,
+        paymentId: cardToken,
+        customerId,
+        reference,
+        transactionId,
+        eventId: transactionId ? `flutterwave:${transactionId}` : (reference ? `flutterwave:${reference}` : undefined),
+        paymentMethod: paymentMethod || 'card',
+        scheduler: FlutterwaveScheduler,
+    });
     return subscription;
 }
 
@@ -97,7 +152,6 @@ async function activateTrialSubscription({ userId, user, cardToken, customerId, 
  */
 router.post('/initialize', authenticateToken, async (req, res) => {
     try {
-        // Check if Flutterwave is configured (direct REST needs only the secret key)
         if (!process.env.FLUTTERWAVE_SECRET_KEY) {
             return res.status(503).json({
                 success: false,
@@ -113,34 +167,59 @@ router.post('/initialize', authenticateToken, async (req, res) => {
             return res.status(404).json({ success: false, message: 'User not found' });
         }
 
-        const checkout = resolveCheckoutPlan(req.body || {});
+        const body = req.body || {};
+        const checkout = resolveCheckoutPlan(body);
         if (!checkout) {
             return res.status(400).json({
                 success: false,
-                message: 'Unknown or unsupported plan'
+                message: 'Unknown or unsupported plan, interval, or mode'
             });
         }
-        const { tier: plan, amount: price, currency } = checkout;
 
-        // Create payment payload
+        const hasExplicitMode = Boolean(body.mode);
+        const mode = hasExplicitMode ? normalizeCheckoutMode(body.mode, 'immediate') : 'trial';
+
+        if (hasExplicitMode && mode === 'trial') {
+            const eligibility = await checkTrialEligibility(userId);
+            if (!eligibility.eligible) {
+                return res.status(400).json({
+                    success: false,
+                    message: eligibility.reason,
+                    code: 'TRIAL_INELIGIBLE',
+                });
+            }
+        }
+
+        const chargeAmount = hasExplicitMode && mode === 'trial'
+            ? checkout.verificationMajor
+            : checkout.amount;
+
         const payload = {
             tx_ref: `txref_${Date.now()}_${userId}`,
-            amount: price,
-            currency,
-            redirect_url: `${process.env.FRONTEND_URL || 'http://localhost:5500'}/payment-success`,
+            amount: chargeAmount,
+            currency: checkout.currency,
+            redirect_url: `${process.env.FRONTEND_URL || 'http://localhost:5500'}/payment-success?provider=flutterwave`,
             customer: {
                 email: user.email,
                 name: user.fullName,
             },
             customizations: {
                 title: 'BuildrsHQ Subscription',
-                description: '14-day trial with card',
+                description: mode === 'immediate'
+                    ? `${checkout.tier} (${checkout.interval}) subscription`
+                    : `${TRIAL_DAYS}-day free trial with card`,
                 logo: 'https://your-logo-url.com/logo.png',
             },
-            payment_options: 'card,banktransfer,ussd',
+            payment_options: mode === 'immediate'
+                ? 'card,banktransfer,ussd'
+                : 'card,banktransfer,ussd',
             meta: {
                 userId: String(userId),
-                plan: plan || 'pro',
+                plan: checkout.tier,
+                interval: checkout.interval,
+                expectedCurrency: checkout.currency,
+                ...(hasExplicitMode ? { mode } : {}),
+                ...(hasExplicitMode && mode === 'trial' ? { isVerification: true } : {}),
             },
         };
 
@@ -148,18 +227,20 @@ router.post('/initialize', authenticateToken, async (req, res) => {
 
         if (response.status === 'success') {
             const link = response.data.link;
-            // `data.link` matches the checkout page contract; `paymentLink` is
-            // kept for existing clients/tests.
             res.json({
                 success: true,
                 data: { link },
                 paymentLink: link,
-                reference: payload.tx_ref
+                reference: payload.tx_ref,
+                amount: chargeAmount,
+                currency: checkout.currency,
+                mode,
+                plan: checkout.tier,
+                interval: checkout.interval,
             });
         } else {
             throw new Error(response.message || 'Payment initialization failed');
         }
-
     } catch (error) {
         console.error('Initialize payment error:', error);
         return sendInternalError(req, res, error, { message: 'Error initializing payment' });
@@ -199,7 +280,6 @@ router.post('/initialize', authenticateToken, async (req, res) => {
  */
 router.post('/verify', authenticateToken, async (req, res) => {
     try {
-        // Check if Flutterwave is configured (direct REST needs only the secret key)
         if (!process.env.FLUTTERWAVE_SECRET_KEY) {
             return res.status(503).json({
                 success: false,
@@ -208,30 +288,17 @@ router.post('/verify', authenticateToken, async (req, res) => {
             });
         }
 
-        const { transaction_id } = req.body;
+        const { transaction_id } = req.body || {};
         const userId = req.user.userId;
 
         if (!transaction_id) {
             return res.status(400).json({ success: false, message: 'Transaction ID required' });
         }
 
-        // Verify transaction with Flutterwave
         const response = await flw.Transaction.verify({ id: transaction_id });
         const data = response.data || {};
-        const plan = data.meta && data.meta.plan;
 
-        if (!PAID_TIERS.has(plan)) {
-            return res.status(400).json({
-                success: false,
-                message: 'Payment verification failed'
-            });
-        }
-
-        const expectedAmount = planAmount(plan);
-        const currency = String(data.currency || '').toUpperCase();
-        const amountMatches = Number(data.amount) === expectedAmount;
-
-        if (data.status !== 'successful' || !amountMatches || currency !== 'USD') {
+        if (data.status !== 'successful') {
             return res.status(400).json({
                 success: false,
                 message: 'Payment verification failed'
@@ -245,15 +312,21 @@ router.post('/verify', authenticateToken, async (req, res) => {
             });
         }
 
+        const check = validateFlutterwaveCharge(data);
+        if (!check.ok) {
+            return res.status(400).json({
+                success: false,
+                message: 'Payment verification failed'
+            });
+        }
+
         const user = await User.findById(userId);
         if (!user) {
             return res.status(404).json({ success: false, message: 'User not found' });
         }
 
-        // Card token is required for the trial: it is the only way to charge
-        // the saved card after the trial ends.
         const cardToken = data.card && data.card.token;
-        if (!cardToken) {
+        if (check.mode === 'trial' && !cardToken) {
             return res.status(400).json({
                 success: false,
                 message: 'Payment did not return a reusable card token'
@@ -261,29 +334,36 @@ router.post('/verify', authenticateToken, async (req, res) => {
         }
         const customerId = data.customer && data.customer.id;
 
-        // Idempotent replay: the same card token already has an active trial.
         const existing = await Subscription.findOne({ userId });
-        if (existing && existing.paymentId === cardToken &&
-            ['trial', 'active'].includes(existing.status)) {
+        if (existing && cardToken && existing.paymentId === cardToken &&
+            ((check.mode === 'trial' && ['trial', 'active'].includes(existing.status)) ||
+             (check.mode === 'immediate' && existing.status === 'active' && existing.tier === check.plan && (existing.pricing?.interval || 'monthly') === check.interval))) {
             return res.json({
                 success: true,
                 message: 'Payment already verified',
                 subscription: {
                     status: existing.status,
                     tier: existing.tier,
-                    trialEndsAt: existing.trialEndsAt
+                    trialEndsAt: existing.trialEndsAt,
+                    endDate: existing.endDate,
+                    nextBillingDate: existing.nextBillingDate,
                 }
             });
         }
 
-        const subscription = await activateTrialSubscription({
+        const subscription = await activateFromFlutterwaveCharge({
             userId,
             user,
-            cardToken,
+            cardToken: cardToken || null,
             customerId,
-            amount: expectedAmount,
-            currency,
-            plan,
+            plan: check.plan,
+            interval: check.interval,
+            currency: check.currency,
+            mode: check.mode,
+            paidMinor: check.paidMinor,
+            reference: data.tx_ref,
+            transactionId: data.id || transaction_id,
+            paymentMethod: data.payment_type || 'card',
         });
 
         res.json({
@@ -292,10 +372,12 @@ router.post('/verify', authenticateToken, async (req, res) => {
             subscription: {
                 status: subscription.status,
                 tier: subscription.tier,
-                trialEndsAt: subscription.trialEndsAt
+                trialEndsAt: subscription.trialEndsAt,
+                endDate: subscription.endDate,
+                nextBillingDate: subscription.nextBillingDate,
+                pricing: subscription.pricing,
             }
         });
-
     } catch (error) {
         console.error('Verify payment error:', error);
         return sendInternalError(req, res, error, { message: 'Error verifying payment' });
@@ -315,20 +397,14 @@ router.post('/verify', authenticateToken, async (req, res) => {
  *       400:
  *         description: Invalid signature
  */
-// Server-to-server webhook: this is the only activation path that fires
-// without the user returning to the app. Raw bytes are captured by the
-// express.json verify hook (see utils/webhookSecurity WEBHOOK_PATH_MARKERS).
 router.post('/webhook', requireVerifiedWebhook('flutterwave', async (req, res) => {
     const event = req.body || {};
     const data = event.data || {};
 
-    // Only completed, successful charges activate a subscription.
     if (data.status !== 'successful') {
         return res.json({ success: true, ignored: true, reason: `status:${data.status || 'unknown'}` });
     }
 
-    // Resolve the user from meta (preferred) or the tx_ref format
-    // `txref_<timestamp>_<userId>`.
     let userId = data.meta && data.meta.userId;
     if (!userId && data.tx_ref) {
         const parts = String(data.tx_ref).split('_');
@@ -343,38 +419,44 @@ router.post('/webhook', requireVerifiedWebhook('flutterwave', async (req, res) =
         return res.json({ success: true, ignored: true, reason: 'user not found' });
     }
 
-    // Only a checkout that we priced can start a trial. Tokenized recurring
-    // charges also emit charge.completed, but carry no plan metadata; they must
-    // not reset the subscription back to `trial`.
-    const plan = data.meta && data.meta.plan;
-    if (!PAID_TIERS.has(plan)) {
-        return res.json({ success: true, ignored: true, reason: 'no checkout plan' });
-    }
-    if (Number(data.amount) !== planAmount(plan) ||
-        String(data.currency || '').toUpperCase() !== 'USD') {
-        return res.json({ success: true, ignored: true, reason: 'amount or currency mismatch' });
+    const check = validateFlutterwaveCharge(data);
+    if (!check.ok) {
+        return res.json({ success: true, ignored: true, reason: check.reason });
     }
 
     const cardToken = data.card && data.card.token;
     const customerId = (data.customer && data.customer.id) || user.flutterwaveCustomerId;
 
-    // Idempotency: Flutterwave retries webhooks. If this exact charge was
-    // already applied, acknowledge without duplicating the schedule.
     const existing = await Subscription.findOne({ userId });
     if (existing && cardToken && existing.paymentId === cardToken &&
-        ['active', 'trial'].includes(existing.status)) {
+        ((check.mode === 'trial' && ['active', 'trial'].includes(existing.status)) ||
+         (check.mode === 'immediate' && existing.status === 'active' && existing.tier === check.plan && (existing.pricing?.interval || 'monthly') === check.interval))) {
         return res.json({ success: true, message: 'Already processed' });
     }
 
-    await activateTrialSubscription({
+    await activateFromFlutterwaveCharge({
         userId,
         user,
-        cardToken,
+        cardToken: cardToken || null,
         customerId,
-        amount: data.amount,
-        currency: data.currency,
-        plan: data.meta && data.meta.plan,
+        plan: check.plan,
+        interval: check.interval,
+        currency: check.currency,
+        mode: check.mode,
+        paidMinor: check.paidMinor,
+        reference: data.tx_ref,
+        transactionId: data.id,
+        paymentMethod: data.payment_type || 'card',
     });
+
+    if (check.mode === 'immediate') {
+        notifyPaymentEvent({
+            type: 'payment_succeeded',
+            userId,
+            detail: `Payment received (ref ${data.tx_ref}). Your ${check.plan} subscription is active.`,
+            data: { reference: data.tx_ref, provider: 'flutterwave' },
+        });
+    }
 
     res.json({ success: true, message: 'Webhook processed' });
 }));
@@ -431,22 +513,22 @@ router.get('/status', authenticateToken, async (req, res) => {
                 nextBillingDate: subscription.nextBillingDate,
                 billingCycle: subscription.billingCycle,
                 amount: subscription.pricing.amount,
-                currency: subscription.pricing.currency
+                currency: subscription.pricing.currency,
+                interval: subscription.pricing.interval,
             },
             pendingCharges: pendingCharges.map(c => ({
                 type: c.chargeType,
                 scheduledFor: c.scheduledFor,
-                amount: c.amount / 100, // Convert cents to dollars
-                currency: 'USD'
+                amount: c.amount / 100,
+                currency: c.currency || subscription.pricing?.currency || 'USD',
             })),
             recentCharges: completedCharges.map(c => ({
                 type: c.chargeType,
                 completedAt: c.completedAt,
-                amount: c.amount / 100, // Convert cents to dollars
-                currency: 'USD'
+                amount: c.amount / 100,
+                currency: c.currency || subscription.pricing?.currency || 'USD',
             }))
         });
-
     } catch (error) {
         console.error('Get billing status error:', error);
         return sendInternalError(req, res, error, { message: 'Error fetching billing status' });
@@ -479,15 +561,11 @@ router.post('/cancel', authenticateToken, async (req, res) => {
             return res.status(404).json({ success: false, message: 'No subscription found' });
         }
 
-        // Cancel all pending charges
         await FlutterwaveScheduler.cancelUserCharges(userId);
 
-        // Downgrade to developer (free) tier (NO REFUND)
         subscription.upgradeTo('developer');
         subscription.status = 'cancelled';
         subscription.cancelledAt = new Date();
-
-        // Clear payment info
         subscription.isTrialWithCard = false;
         subscription.firstChargeCompleted = false;
         subscription.billingCycle = 0;
@@ -504,7 +582,6 @@ router.post('/cancel', authenticateToken, async (req, res) => {
                 cancelledAt: subscription.cancelledAt
             }
         });
-
     } catch (error) {
         console.error('Cancel subscription error:', error);
         return sendInternalError(req, res, error, { message: 'Error canceling subscription' });

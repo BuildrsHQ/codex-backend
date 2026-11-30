@@ -261,22 +261,23 @@ function notifyDeploymentEvent({ type, deployment, userId, detail }) {
         deployment_started: 'Deployment started',
         deployment_succeeded: 'Deployment succeeded',
         deployment_failed: 'Deployment failed',
-        deployment_healing: 'Deployment self-healing',
-        deployment_healed: 'Deployment healed',
-        deployment_heal_failed: 'Deployment self-heal failed',
+        deployment_healing: 'AI Auto-Heal in progress',
+        deployment_healed: 'Deployment healed & live',
+        deployment_heal_failed: 'Auto-heal needs attention',
         deployment_env_required: 'Environment variables required',
         deployment_down: 'Deployment is down',
         deployment_recovered: 'Deployment recovered',
     };
+    const depId = str(deployment?._id) || (typeof deployment === 'string' ? deployment : null);
     const failed = type === 'deployment_failed' || type === 'deployment_heal_failed' || type === 'deployment_env_required' || type === 'deployment_down';
     fire(
         NotificationService.notifyUser(idOf(userId), {
             type,
             title: titles[type] || 'Deployment update',
-            message: detail || preview(detail || deployment?.environment, 120),
+            message: preview(detail || deployment?.environment || 'Deployment status updated', 220),
             company: deployment?.company,
-            data: { deploymentId: str(deployment?._id) || str(deployment) },
-            link: '/ci-cd',
+            data: { deploymentId: depId },
+            link: depId ? `/deploy?deployment=${depId}` : '/deploy',
             priority: failed ? 'high' : 'normal',
         }),
         'notifyDeploymentEvent'

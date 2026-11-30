@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { clearApiCache } from '../lib/api';
+import { purgeUserDataFromClientStorage } from '../lib/storageCleanup';
 
 function readStoredJson(key, fallback = null) {
   if (typeof window === 'undefined') return fallback;
@@ -35,6 +36,12 @@ const useAuthStore = create(
           return;
         }
         const current = get();
+        const curId = current.user?._id || current.user?.id;
+        const newId = user?._id || user?.id;
+        if (curId && newId && String(curId) !== String(newId)) {
+          clearApiCache();
+          purgeUserDataFromClientStorage();
+        }
         const subscription = user && Object.prototype.hasOwnProperty.call(user, 'subscription')
           ? user.subscription
           : token === current.token ? current.subscription : null;
@@ -66,19 +73,9 @@ const useAuthStore = create(
       clearAuth: () => {
         if (typeof window !== 'undefined') {
           clearApiCache();
-          localStorage.removeItem('authToken');
-          localStorage.removeItem('user');
-          localStorage.removeItem('subscription');
-          // Support-agent sessions live beside the user session — a shared
-          // device logout must end both.
-          localStorage.removeItem('supportAgent');
-          localStorage.removeItem('supportAgentToken');
+          purgeUserDataFromClientStorage();
         }
         set({ token: null, user: null, subscription: null, error: null });
-        // The zustand persist key MUST go too: persist() rehydrates
-        // token/user from 'auth-storage' on the next load, so without this
-        // logout → reload (or a shared device) resurrects the session.
-        // Removed after set() so even the persist re-write is gone.
         if (typeof window !== 'undefined') {
           localStorage.removeItem('auth-storage');
         }

@@ -1,4 +1,5 @@
 const express = require('express');
+const { TRIAL_DAYS } = require('../config/trial');
 const router = express.Router();
 const passport = require('passport');
 const jwt = require('jsonwebtoken');
@@ -29,6 +30,7 @@ const { enqueueEmailJob } = require('../utils/emailJobWorker');
 const { getSettings: getPlatformSettings } = require('../utils/platformSettings');
 const { validatePassword } = require('../utils/passwordPolicy');
 const { notifyAdmins } = require('../utils/adminNotifications');
+const { broadcastAdminSync } = require('../utils/adminRealtime');
 
 // Keep uploads in memory so the storage helper can choose R2 or the local
 // uploads directory (tests/development) without changing the route.
@@ -191,7 +193,7 @@ router.post('/signup', signupLimiter, async (req, res) => {
             authProvider: 'local'
         });
 
-        // Create default subscription (14-day free trial on the pro tier)
+        // Create default subscription (free trial on the pro tier, see config/trial.js)
         const subscription = createTrialSubscription(user._id);
         await subscription.save();
         user.subscription = subscription._id;
@@ -217,6 +219,7 @@ router.post('/signup', signupLimiter, async (req, res) => {
             link: `/users/${user._id}`,
             dedupeKey: `user-signup:${user._id}`,
         }).catch(() => {});
+        broadcastAdminSync('users', { id: user._id });
 
         res.status(201).json({
             success: true,
@@ -226,7 +229,7 @@ router.post('/signup', signupLimiter, async (req, res) => {
             trial: {
                 tier: subscription.tier,
                 trialEndsAt: subscription.trialEndsAt,
-                daysLeft: 14
+                daysLeft: TRIAL_DAYS
             }
         });
 
@@ -398,7 +401,7 @@ router.post('/signin', signinLimiter, async (req, res) => {
             }
         }
 
-        return completeSignin(req, res, user, 'password');
+        return await completeSignin(req, res, user, 'password');
 
     } catch (error) {
         console.error('Signin error:', error);
@@ -411,7 +414,7 @@ router.post('/signin/verify-2fa', twoFactorLimiter, async (req, res) => {
     try {
         const twoFactor = require('../utils/twoFactor');
         const user = await twoFactor.verifyChallenge(req.body?.challengeToken, req.body?.code, 'user');
-        return completeSignin(req, res, user, '2fa');
+        return await completeSignin(req, res, user, '2fa');
     } catch (error) {
         if (error.statusCode) {
             return res.status(error.statusCode).json({ success: false, message: error.message, code: error.code });
@@ -934,7 +937,7 @@ router.post('/logout-all', authenticateToken, async (req, res) => {
  */
 // Delete account: removes the user and every record linked to them, by id or
 // email (utils/accountPurge.js). Deployments are stopped, git storage removed,
-// the GitHub grant revoked and Stripe subscriptions cancelled first; if one of
+// the GitHub grant revoked and billing subscriptions cancelled first; if one of
 // those fails nothing is deleted and the request can be retried.
 router.delete('/delete-account', authenticateToken, async (req, res) => {
     try {

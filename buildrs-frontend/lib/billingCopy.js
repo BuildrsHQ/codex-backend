@@ -126,7 +126,7 @@ function formatDateTime(value) {
 export { formatDate, formatDateTime };
 
 /** Fraction of the trial window already used, for the progress bar. */
-export function trialProgress(state, trialLengthDays = 14) {
+export function trialProgress(state, trialLengthDays = 7) {
   if (!state || !state.isTrialing) return 0;
   const used = trialLengthDays - state.trialDaysLeft;
   const ratio = trialLengthDays > 0 ? used / trialLengthDays : 1;

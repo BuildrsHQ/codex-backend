@@ -75,6 +75,15 @@ const nextConfig = {
       },
     ];
   },
+  async redirects() {
+    return [
+      {
+        source: '/ai-pair',
+        destination: '/ai-agents',
+        permanent: true,
+      },
+    ];
+  },
   images: {
     remotePatterns: [
       {

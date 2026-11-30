@@ -12,6 +12,7 @@ import useAsync from '../lib/useAsync';
 import useSession from '../store/session';
 import { MONTH_LABELS, money, moneyWhole, number, pct, time } from '../lib/format';
 import { toast } from '../store/toast';
+import { useAdminRealtime } from '../lib/realtime';
 
 const TABS = [
   { id: 'open', label: 'Open' },
@@ -93,6 +94,12 @@ function CaseDetail({ id, onChanged }) {
   const admin = useSession((s) => s.admin);
   const { data: c, error, reload, setData } = useAsync(() => adminApi.dispute(id), [id], { enabled: Boolean(id) });
   const [modal, setModal] = useState(null);
+
+  useAdminRealtime('disputes', (event) => {
+    if (!event?.payload?.id || String(event.payload.id) === String(id)) {
+      reload();
+    }
+  }, [id]);
   const [starting, setStarting] = useState(false);
   const isSuper = admin?.role === 'super_admin';
 
@@ -241,6 +248,10 @@ export default function DisputesPage() {
   const s = summary.data;
   const counts = list.data?.counts;
   const refreshAll = () => { summary.reload(); list.reload(); };
+
+  useAdminRealtime('disputes', () => {
+    refreshAll();
+  });
 
   return (
     <Shell title="Dispute">

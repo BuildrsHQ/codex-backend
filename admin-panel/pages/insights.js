@@ -6,6 +6,7 @@ import { adminApi } from '../lib/api';
 import useAsync from '../lib/useAsync';
 import { MONTH_LABELS, compact, money, number, pct } from '../lib/format';
 import { PLAN_OPTIONS } from '../lib/plans';
+import { useAdminRealtime } from '../lib/realtime';
 
 const PLAN_COLORS = ['#12dce5', '#a78bfa', '#3a6b8a', '#59687a', '#2a7f86', '#8a38f5'];
 const AGENT_COLORS = ['#12dce5', '#12dce5', '#239aa1', '#2a6f7a', '#2a5a6a'];
@@ -24,6 +25,10 @@ function cohortLabel(iso) {
 
 export default function InsightsPage() {
   const { data: d, error, reload } = useAsync(() => adminApi.insights(), []);
+
+  useAdminRealtime(['insights', 'users', 'finance'], () => {
+    reload();
+  });
 
   return (
     <Shell title="Insights">

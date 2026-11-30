@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect, useRef } from 'react';
 import {
   ArrowLeft,
   CalendarDays,
@@ -20,20 +20,125 @@ import {
 } from './DashboardIcons';
 
 const STATUS_OPTIONS = [
-  { value: 'backlog', label: 'To do' },
-  { value: 'in_progress', label: 'In progress' },
-  { value: 'in_review', label: 'Review' },
-  { value: 'blocked', label: 'Blocked' },
-  { value: 'done', label: 'Done' },
+  { value: 'backlog', label: 'To do', dot: '#9aaeba' },
+  { value: 'in_progress', label: 'In progress', dot: '#12dce5' },
+  { value: 'in_review', label: 'Review', dot: '#e5b84a' },
+  { value: 'blocked', label: 'Blocked', dot: '#f87171' },
+  { value: 'done', label: 'Done', dot: '#34d399' },
 ];
 
 const PRIORITY_OPTIONS = [
-  { value: 'low', label: 'Low' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'high', label: 'High' },
-  { value: 'critical', label: 'Critical' },
-  { value: 'urgent', label: 'Urgent' },
+  { value: 'low', label: 'Low', dot: '#34d399' },
+  { value: 'medium', label: 'Medium', dot: '#e5b84a' },
+  { value: 'high', label: 'High', dot: '#fb923c' },
+  { value: 'critical', label: 'Critical', dot: '#f87171' },
+  { value: 'urgent', label: 'Urgent', dot: '#ef4444' },
 ];
+
+const TASK_TYPE_OPTIONS = [
+  { value: 'local', label: 'Local BuildrsHQ' },
+  { value: 'github', label: 'GitHub issue' },
+  { value: 'gitlab', label: 'GitLab issue' },
+];
+
+function TaskDropdown({
+  value,
+  onChange,
+  options = [],
+  placeholder = 'Select...',
+  icon: Icon = null,
+  disabled = false,
+}) {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleClickOutside = (e) => {
+      if (containerRef.current && !containerRef.current.contains(e.target)) {
+        setOpen(false);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [open]);
+
+  const selectedOption = options.find((opt) => String(opt.value) === String(value));
+
+  return (
+    <div className="tsk-custom-dropdown" ref={containerRef}>
+      <button
+        type="button"
+        className={`tsk-custom-dropdown-btn ${open ? 'is-open' : ''} ${disabled ? 'is-disabled' : ''}`}
+        onClick={() => !disabled && setOpen((prev) => !prev)}
+        disabled={disabled}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+      >
+        <span className="tsk-custom-dropdown-value">
+          {Icon && <Icon className="w-3.5 h-3.5 shrink-0 text-[#9aaeba]" />}
+          {selectedOption?.dot && (
+            <span
+              className="w-2 h-2 rounded-full shrink-0"
+              style={{ backgroundColor: selectedOption.dot }}
+            />
+          )}
+          {selectedOption?.icon && (
+            <selectedOption.icon className="w-3.5 h-3.5 shrink-0 text-[#9aaeba]" />
+          )}
+          <span className="truncate">
+            {selectedOption ? selectedOption.label : placeholder}
+          </span>
+        </span>
+        <ChevronDown
+          className={`w-3.5 h-3.5 shrink-0 text-[#9aaeba] transition-transform duration-200 ${
+            open ? 'rotate-180 text-[#12dce5]' : ''
+          }`}
+        />
+      </button>
+
+      {open && (
+        <div className="tsk-custom-dropdown-menu" role="listbox">
+          {options.map((opt) => {
+            const isSelected = String(opt.value) === String(value);
+            const OptIcon = opt.icon;
+            return (
+              <div
+                key={String(opt.value)}
+                role="option"
+                aria-selected={isSelected}
+                className={`tsk-custom-dropdown-item ${isSelected ? 'is-selected' : ''}`}
+                onClick={() => {
+                  onChange(opt.value);
+                  setOpen(false);
+                }}
+              >
+                <span className="tsk-custom-dropdown-item-label">
+                  {opt.dot && (
+                    <span
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{ backgroundColor: opt.dot }}
+                    />
+                  )}
+                  {OptIcon && <OptIcon className="w-3.5 h-3.5 shrink-0 text-[#9aaeba]" />}
+                  <span className="truncate">{opt.label}</span>
+                </span>
+                {isSelected && <Check className="w-3.5 h-3.5 shrink-0 text-[#12dce5]" />}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function getId(value) {
   return String(value?._id || value?.id || value || '');
@@ -249,54 +354,69 @@ export default function CreateTaskWizard({
             </div>
 
             <div className="tsk-create-fields-grid">
-              <label className="tsk-create-field">
+              <div className="tsk-create-field">
                 <span>Status <b>*</b></span>
-                <span className="tsk-create-select-wrap">
-                  <select value={task.status} onChange={(event) => updateTask('status', event.target.value)}>
-                    {STATUS_OPTIONS.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}
-                  </select>
-                </span>
-              </label>
+                <TaskDropdown
+                  value={task.status}
+                  onChange={(val) => updateTask('status', val)}
+                  options={STATUS_OPTIONS}
+                />
+              </div>
 
-              <label className="tsk-create-field">
+              <div className="tsk-create-field">
                 <span>Priority <b>*</b></span>
-                <span className="tsk-create-select-wrap">
-                  <select value={task.priority} onChange={(event) => updateTask('priority', event.target.value)}>
-                    {PRIORITY_OPTIONS.map((priority) => <option key={priority.value} value={priority.value}>{priority.label}</option>)}
-                  </select>
-                </span>
-              </label>
+                <TaskDropdown
+                  value={task.priority}
+                  onChange={(val) => updateTask('priority', val)}
+                  options={PRIORITY_OPTIONS}
+                />
+              </div>
 
-              <label className="tsk-create-field">
+              <div className="tsk-create-field">
                 <span>Assignee</span>
-                <span className="tsk-create-select-wrap tsk-create-select-icon">
-                  <UserRound className="w-3.5 h-3.5" />
-                  <select value={task.assignToMe ? 'me' : ''} onChange={(event) => updateTask('assignToMe', event.target.value === 'me')}>
-                    <option value="me">{userName}</option>
-                    <option value="">Unassigned</option>
-                  </select>
-                </span>
-              </label>
+                <TaskDropdown
+                  value={task.assignToMe ? 'me' : ''}
+                  onChange={(val) => updateTask('assignToMe', val === 'me')}
+                  options={[
+                    { value: 'me', label: userName, icon: UserRound },
+                    { value: '', label: 'Unassigned' },
+                  ]}
+                  icon={UserRound}
+                />
+              </div>
 
               <label className="tsk-create-field">
                 <span>Due date</span>
-                <span className="tsk-create-select-wrap tsk-create-select-icon">
-                  <CalendarDays className="w-3.5 h-3.5" />
-                  <input type="date" value={task.dueDate} onChange={(event) => updateTask('dueDate', event.target.value)} />
-                </span>
+                <div className="tsk-custom-date-wrap">
+                  <CalendarDays className="w-3.5 h-3.5 shrink-0 text-[#9aaeba]" />
+                  <input
+                    type="date"
+                    value={task.dueDate}
+                    onChange={(event) => updateTask('dueDate', event.target.value)}
+                    className="tsk-custom-date-input"
+                  />
+                </div>
               </label>
 
-              <label className="tsk-create-field">
+              <div className="tsk-create-field">
                 <span>Project</span>
-                <span className="tsk-create-select-wrap tsk-create-select-icon">
-                  <BlueprintRepoGlyph className="w-3.5 h-3.5" />
-                  <select value={task.projectId} onChange={(event) => setTask((current) => ({ ...current, projectId: event.target.value, specIds: [] }))} disabled={projectsLoading}>
-                    <option value="">{projectsLoading ? 'Loading projects...' : 'No project'}</option>
-                    {projects.map((project) => <option key={getId(project)} value={getId(project)}>{project.name || 'Untitled project'}</option>)}
-                  </select>
-                </span>
+                <TaskDropdown
+                  value={task.projectId}
+                  onChange={(val) => setTask((current) => ({ ...current, projectId: val, specIds: [] }))}
+                  options={[
+                    { value: '', label: projectsLoading ? 'Loading projects...' : 'No project' },
+                    ...projects.map((project) => ({
+                      value: getId(project),
+                      label: project.name || 'Untitled project',
+                      icon: BlueprintRepoGlyph,
+                    })),
+                  ]}
+                  icon={BlueprintRepoGlyph}
+                  disabled={projectsLoading}
+                  placeholder={projectsLoading ? 'Loading projects...' : 'Select project'}
+                />
                 {projectsError && <small className="tsk-create-error-note">{projectsError}</small>}
-              </label>
+              </div>
 
               <div className="tsk-create-field">
                 <span>Labels</span>
@@ -345,16 +465,14 @@ export default function CreateTaskWizard({
 
             <details className="tsk-create-advanced">
               <summary>Advanced options <ChevronDown className="w-3.5 h-3.5" /></summary>
-              <label className="tsk-create-field">
+              <div className="tsk-create-field mt-3">
                 <span>Task type</span>
-                <span className="tsk-create-select-wrap">
-                  <select value={task.taskType} onChange={(event) => updateTask('taskType', event.target.value)}>
-                    <option value="local">Local BuildrsHQ</option>
-                    <option value="github">GitHub issue</option>
-                    <option value="gitlab">GitLab issue</option>
-                  </select>
-                </span>
-              </label>
+                <TaskDropdown
+                  value={task.taskType}
+                  onChange={(val) => updateTask('taskType', val)}
+                  options={TASK_TYPE_OPTIONS}
+                />
+              </div>
             </details>
 
             {error && <p role="alert" className="tsk-create-error">{error}</p>}

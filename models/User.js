@@ -151,10 +151,10 @@ const userSchema = new mongoose.Schema({
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Subscription'
     },
-    stripeCustomerId: {
+    paystackCustomerId: {
         type: String
     },
-    paystackCustomerId: {
+    flutterwaveCustomerId: {
         type: String
     },
     authProvider: {

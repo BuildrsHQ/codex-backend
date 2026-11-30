@@ -106,7 +106,7 @@ export default function WorkspaceGlobalHeader({
             {!user && (initials || 'US')}
           </span>
         ) : (
-          <Link href="/profile" className="ail-global-avatar" title="Open profile" aria-label={`Open profile for ${displayName}`}>
+          <Link href="/settings" className="ail-global-avatar" title="Profile & account settings" aria-label={`Open settings for ${displayName}`}>
             <img src={getAvatarUrl(user, displayName)} alt="" />
             {!user && (initials || 'US')}
           </Link>

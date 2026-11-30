@@ -16,7 +16,7 @@ describe('AI agent view session', () => {
     expect(page).toContain('aria-label="Session conversation"');
     expect(page).toContain('Run in Background');
     expect(page).toContain('Review Now');
-    expect(page).toContain('Ask agent to edit, debug, or test...');
+    expect(page).toContain('Ask agent or type @ to mention a subagent');
     expect(page).toContain('function AgentApproachCard(');
     expect(page).toContain('function AgentResponseCard(');
     expect(page).toContain('function InlineCodeDiff(');

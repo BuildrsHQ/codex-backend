@@ -15,6 +15,7 @@ const disputes = require('../utils/admin/disputeService');
 const { route, fail } = require('../utils/admin/http');
 const { requireRole } = require('../middleware/platformAdmin');
 const { recordAdminAction } = require('../utils/adminAudit');
+const { broadcastAdminSync } = require('../utils/adminRealtime');
 
 const router = express.Router();
 
@@ -22,29 +23,42 @@ router.get('/summary', route(() => disputes.getSummary(), 'Could not load disput
 router.get('/', route((req) => disputes.listCases(req.query), 'Could not load cases'));
 router.get('/:id', route((req) => disputes.getCase(req.params.id), 'Could not load this case'));
 
-router.post('/:id/review', route((req) => disputes.startReview(req.params.id, req.admin), 'Could not start the review'));
+router.post('/:id/review', route(async (req) => {
+    const result = await disputes.startReview(req.params.id, req.admin);
+    broadcastAdminSync('disputes', { id: req.params.id, action: 'review' });
+    broadcastAdminSync('overview', { action: 'dispute.review' });
+    return result;
+}, 'Could not start the review'));
 
 router.post('/:id/reply', route(async (req) => {
     const result = await disputes.reply(req.params.id, req.body || {}, req.admin);
     await recordAdminAction({ action: 'dispute.reply', target: req.params.id, details: { caseNumber: result.caseNumber }, req });
+    broadcastAdminSync('disputes', { id: req.params.id, action: 'reply' });
+    broadcastAdminSync('overview', { action: 'dispute.reply' });
     return result;
 }, 'Could not send the reply'));
 
 router.patch('/:id', route(async (req) => {
     const result = await disputes.updateDetails(req.params.id, req.body || {}, req.admin);
     await recordAdminAction({ action: 'dispute.update', target: req.params.id, details: { caseNumber: result.caseNumber, fields: Object.keys(req.body || {}) }, req });
+    broadcastAdminSync('disputes', { id: req.params.id, action: 'update' });
     return result;
 }, 'Could not update this case'));
 
 router.post('/:id/status', route(async (req) => {
     const result = await disputes.updateStatus(req.params.id, req.body || {}, req.admin);
     await recordAdminAction({ action: 'dispute.status', target: req.params.id, details: { caseNumber: result.caseNumber, status: result.status }, req });
+    broadcastAdminSync('disputes', { id: req.params.id, action: 'status', status: result.status });
+    broadcastAdminSync('overview', { action: 'dispute.status' });
     return result;
 }, 'Could not update the case status'));
 
 router.post('/:id/refund', requireRole('super_admin'), route(async (req) => {
     const result = await disputes.refundCase(req.params.id, req.body || {}, req.admin);
     await recordAdminAction({ action: 'dispute.refund', target: req.params.id, details: { caseNumber: result.caseNumber, amountMinor: req.body?.amountMinor ?? null }, req });
+    broadcastAdminSync('disputes', { id: req.params.id, action: 'refund' });
+    broadcastAdminSync('finance', { action: 'refund' });
+    broadcastAdminSync('overview', { action: 'dispute.refund' });
     return result;
 }, 'Could not process the refund'));
 

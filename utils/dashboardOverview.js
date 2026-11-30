@@ -36,24 +36,44 @@ function relativeTime(date) {
     return new Date(date).toLocaleDateString();
 }
 
-function progressForStatus(status) {
-    switch (status) {
-        case 'queued': return 8;
-        case 'running': return 60;
-        case 'awaiting_review':
-        case 'awaiting_approval': return 90;
-        case 'completed': return 100;
-        default: return 25;
-    }
+function progressForExecution(exec) {
+    const status = exec?.status;
+    if (status === 'completed' || status === 'approved') return 100;
+    if (status === 'awaiting_review' || status === 'awaiting_approval') return 95;
+    if (status === 'approving') return 98;
+    if (status === 'failed' || status === 'cancelled' || status === 'rejected') return 100;
+    if (status === 'queued' || status === 'idle') return 8;
+    const phases = (exec?.terminalLog || []).map((entry) => String(entry?.type || '').toLowerCase());
+    if (phases.some((p) => p.includes('verif'))) return 88;
+    if (phases.some((p) => p.includes('file_change') || p.includes('tool_result'))) return 75;
+    if (phases.some((p) => p.includes('writing') || p.includes('generation') || p.includes('tool_start'))) return 60;
+    if (phases.some((p) => p.includes('plan'))) return 38;
+    if (phases.some((p) => p.includes('context') || p.includes('research'))) return 22;
+    return status === 'running' ? 28 : 25;
+}
+
+function visibleLogsForExecution(exec, limit = 10) {
+    const source = Array.isArray(exec?.terminalLog) && exec.terminalLog.length > 0
+        ? exec.terminalLog
+        : (Array.isArray(exec?.logs) ? exec.logs : []);
+    return source
+        .filter((entry) => entry?.message && !String(entry?.type || '').toLowerCase().includes('thinking'))
+        .slice(-limit)
+        .map((entry) => entry.message);
 }
 
 function stepTextForExecution(exec) {
+    const visible = visibleLogsForExecution(exec, 1);
+    if (exec?.status === 'running' && visible.length) {
+        return visible[0];
+    }
     const map = {
         queued: 'Queued • waiting for an available runner',
         running: 'Implementing changes • running checks',
         awaiting_review: 'Ready for review • changes proposed',
         awaiting_approval: 'Awaiting your approval to apply changes',
         completed: 'Completed • changes applied',
+        approved: 'Completed • changes merged',
         failed: 'Failed • needs attention',
     };
     return map[exec.status] || exec.status;
@@ -61,7 +81,7 @@ function stepTextForExecution(exec) {
 
 async function getCompanyIds(userId) {
     const companies = await Company.find({
-        $or: [{ owner: userId }, { 'members.userId': userId }],
+        $or: [{ owner: userId }, { 'members.user': userId }, { 'members.userId': userId }],
     }).select('_id name').lean();
     return companies;
 }
@@ -121,10 +141,10 @@ async function computeOverview(userId) {
             id: `agent-${exec._id}`,
             type: 'ai_agent',
             title: exec.taskTitle,
-            subtitle: `${exec.branch || 'agent-branch'} • ${(exec.filesChanged?.length || 0)} files changed`,
+            subtitle: `${exec.branch || 'agent-branch'} • ${(exec.filesChanged?.length || exec.proposedChanges?.length || 0)} files changed`,
             badge: exec.status === 'awaiting_approval' ? 'AI AGENT • AWAITING APPROVAL' : 'AI AGENT • IN REVIEW',
             severity: 'info',
-            href: '/ai-pair',
+            href: `/ai-agents?session=${exec._id}&tab=diff`,
         });
     }
 
@@ -155,18 +175,19 @@ async function computeOverview(userId) {
     // ---- Active development : latest running agent ----
     let activeDevelopment = null;
     if (runningAgent) {
-        const logs = (runningAgent.logs || []).slice(-6).map((l) => l.message).filter(Boolean);
+        const logs = visibleLogsForExecution(runningAgent, 12);
         activeDevelopment = {
             id: runningAgent._id,
             taskCode: `AG-${shortId(runningAgent._id)}`,
             taskTitle: runningAgent.taskTitle,
             status: String(runningAgent.status || '').toUpperCase(),
-            progressPercent: progressForStatus(runningAgent.status),
+            progressPercent: progressForExecution(runningAgent),
             stepText: stepTextForExecution(runningAgent),
             branch: runningAgent.branch || '',
-            filesChanged: runningAgent.filesChanged?.length || runningAgent.diffSummary?.filesChanged || 0,
+            filesChanged: runningAgent.filesChanged?.length || runningAgent.proposedChanges?.length || runningAgent.diffSummary?.filesChanged || 0,
             checks: (runningAgent.validationResult?.checks?.length) || 0,
             terminalLog: logs.join('\n'),
+            updatedAt: runningAgent.updatedAt || runningAgent.startedAt || null,
         };
     }
 

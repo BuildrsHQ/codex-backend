@@ -104,13 +104,13 @@ async function approveExecution({
   const hasChanges = Boolean((execution.proposedChanges || []).length || (execution.filesChanged || []).length);
   const planOnly = !hasChanges;
   if (requireWorkspace && (!workspaceId || !branch)) {
+    await AgentExecution.updateOne({ _id: execution._id }, { $set: { status: previousStatus } });
     execution.status = previousStatus;
-    await execution.save();
     return conflict('Session is missing its workspace branch');
   }
   if (requireChanges && !hasChanges) {
+    await AgentExecution.updateOne({ _id: execution._id }, { $set: { status: previousStatus } });
     execution.status = previousStatus;
-    await execution.save();
     return conflict('This run produced no file changes to merge.');
   }
 
@@ -119,9 +119,9 @@ async function approveExecution({
     const verification = await verifySpecsForExecution(execution, taskId);
     specResults = verification.results;
     if (verification.blocking) {
-      execution.status = previousStatus;
       execution.validationResult = verificationSummary(specResults);
-      await execution.save();
+      await AgentExecution.updateOne({ _id: execution._id }, { $set: { status: previousStatus, validationResult: execution.validationResult } });
+      execution.status = previousStatus;
       return conflict('Blocking spec requirements failed; the branch was not merged', {
         execution,
         sddVerification: specResults,
@@ -164,9 +164,9 @@ async function approveExecution({
         : { success: false, error: branchList.error || `Base branch ${baseBranch} does not exist` };
     });
     if (!repositoryReady.success) {
-      execution.status = previousStatus;
       execution.logs.push({ timestamp: new Date(), message: `Merge failed: ${repositoryReady.error}` });
-      await execution.save();
+      await AgentExecution.updateOne({ _id: execution._id }, { $set: { status: previousStatus, logs: execution.logs } });
+      execution.status = previousStatus;
       return conflict(repositoryReady.error, { execution });
     }
 
@@ -179,9 +179,9 @@ async function approveExecution({
         String(execution._id)
       );
       if (!worktree.success) {
-        execution.status = previousStatus;
         execution.logs.push({ timestamp: new Date(), message: `Merge failed: ${worktree.error}` });
-        await execution.save();
+        await AgentExecution.updateOne({ _id: execution._id }, { $set: { status: previousStatus, logs: execution.logs } });
+        execution.status = previousStatus;
         return conflict(worktree.error || `Could not restore agent branch ${branch}`, { execution });
       }
       const staged = await agentChangeSet.stageChanges(workspaceId, execution.proposedChanges || [], {
@@ -197,10 +197,10 @@ async function approveExecution({
           String(execution._id),
           { branchName: branch, deleteBranch: true }
         );
-        execution.status = previousStatus;
         const cleanupFailure = cleanup.success ? '' : `; cleanup failed: ${cleanup.error}`;
         execution.logs.push({ timestamp: new Date(), message: `Merge failed: ${staged.error || staged.reason || 'Could not restore agent changes'}${cleanupFailure}` });
-        await execution.save();
+        await AgentExecution.updateOne({ _id: execution._id }, { $set: { status: previousStatus, logs: execution.logs } });
+        execution.status = previousStatus;
         return conflict(staged.error || staged.reason || 'Could not restore agent changes', { execution });
       }
     }
@@ -229,12 +229,12 @@ async function approveExecution({
           rollback = { restored: 0, error: rollbackError.message };
         }
       }
-      execution.status = previousStatus;
       execution.logs.push({
         timestamp: new Date(),
         message: `Merge failed: ${mergeResult.error}; rolled back ${rollback.restored || 0} applied file change(s)`,
       });
-      await execution.save();
+      await AgentExecution.updateOne({ _id: execution._id }, { $set: { status: previousStatus, logs: execution.logs } });
+      execution.status = previousStatus;
       return conflict(mergeResult.error, { execution, rollback });
     }
     const cleanup = await gitService.removeAgentWorktree(
@@ -266,13 +266,19 @@ async function approveExecution({
       : 'Agent changes approved and merged',
   });
   if (verifySpecs) execution.validationResult = verificationSummary(specResults);
-  await execution.save();
+  const approvalSet = {
+    status: execution.status, approvalRequired: false, approvedBy: userId,
+    approvedAt: execution.approvedAt, updatedAt: execution.updatedAt, logs: execution.logs,
+  };
+  if (execution.validationResult !== undefined) approvalSet.validationResult = execution.validationResult;
+  await AgentExecution.updateOne({ _id: execution._id }, { $set: approvalSet });
   approvalSaved = true;
 
   const targetTaskId = taskId || execution.taskId || metaValue(execution, 'taskId');
+  let syncedTask = null;
   if (targetTaskId) {
     try {
-      await LocalTask.findOneAndUpdate(
+      syncedTask = await LocalTask.findOneAndUpdate(
         { _id: targetTaskId, userId },
         { status: 'done', completedAt: new Date(), 'agentExecution.status': 'completed', updatedAt: new Date() }
       );
@@ -284,18 +290,25 @@ async function approveExecution({
     try { await containerWorker.teardownWorker(targetTaskId); } catch { /* best effort */ }
   }
 
-  if (hasChanges && execution.projectId) {
+  const resolvedProjectId = execution.projectId || metaValue(execution, 'projectId') || syncedTask?.projectId || null;
+  const shouldAutoDeploy = Boolean((hasChanges || appliedChanges?.applied) && resolvedProjectId);
+  const autoDeploy = { triggered: shouldAutoDeploy };
+  if (shouldAutoDeploy) {
+    const executionForDeploy = execution.projectId
+      ? execution
+      : { ...(typeof execution.toObject === 'function' ? execution.toObject() : execution), projectId: resolvedProjectId };
     setImmediate(() => {
-      require('./agentAutoDeploy').redeployApprovedProject({ execution, userId, workspaceId })
+      require('./agentAutoDeploy')
+        .redeployApprovedProject({ execution: executionForDeploy, userId, workspaceId })
         .catch((error) => console.error('[agent-approval] automatic redeployment failed:', error.message));
     });
   }
 
-  return { ok: true, execution, sddVerification: specResults };
+  return { ok: true, execution, sddVerification: specResults, autoDeploy };
   } catch (error) {
     if (!approvalSaved) {
+      await AgentExecution.updateOne({ _id: execution._id }, { $set: { status: previousStatus } }).catch(() => {});
       execution.status = previousStatus;
-      await execution.save();
     }
     throw error;
   }
@@ -330,7 +343,12 @@ async function rejectExecution({
   execution.proposedChanges = [];
   execution.filesChanged = [];
   execution.logs.push({ timestamp: new Date(), message: 'Agent work rejected and task rolled back' });
-  await execution.save();
+  await AgentExecution.updateOne({ _id: execution._id }, { $set: {
+    status: 'rejected', approvalRequired: false, rejectedBy: userId,
+    rejectedAt: execution.rejectedAt, rejectionReason: reason,
+    updatedAt: execution.updatedAt, proposedChanges: [], filesChanged: [],
+    logs: execution.logs,
+  }});
 
   const targetTaskId = taskId || execution.taskId || metaValue(execution, 'taskId');
   if (targetTaskId) {

@@ -12,6 +12,7 @@ const overview = require('../utils/admin/overviewService');
 const { route } = require('../utils/admin/http');
 const { requireRole } = require('../middleware/platformAdmin');
 const { recordAdminAction } = require('../utils/adminAudit');
+const { broadcastAdminSync } = require('../utils/adminRealtime');
 
 const router = express.Router();
 
@@ -37,12 +38,14 @@ router.get('/', route(() => settingsView(), 'Could not load settings'));
 router.put('/general', requireRole('super_admin'), route(async (req) => {
     await platformSettings.updateGeneral(req.body || {}, req.admin.id);
     await recordAdminAction({ action: 'settings.general', target: 'platform', details: req.body || {}, req });
+    broadcastAdminSync('settings', { section: 'general' });
     return settingsView();
 }, 'Could not save settings'));
 
 router.put('/security', requireRole('super_admin'), route(async (req) => {
     await platformSettings.updateSecurity(req.body || {}, req.admin.id);
     await recordAdminAction({ action: 'settings.security', target: 'platform', details: req.body || {}, req });
+    broadcastAdminSync('settings', { section: 'security' });
     return settingsView();
 }, 'Could not save security settings'));
 

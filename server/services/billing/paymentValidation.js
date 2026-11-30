@@ -5,7 +5,6 @@ const { PAID_TIERS, planAmount } = require('../../../utils/billingPricing');
 const ACTIVATION_EVENTS = new Set([
   'charge.success',
   'charge.completed',
-  'checkout.session.completed',
 ]);
 
 function paidPlan(value) {
@@ -31,11 +30,15 @@ function canonicalAmountsMinor(plan, currency, interval) {
   const pricedCurrency = priced.amount != null ? priced.currency : 'USD';
   if (amount == null || pricedCurrency !== cur) return null;
   const monthlyMinor = Math.round(amount * 100);
-  const yearlyMinor = Math.round(amount * (loadTable().annual_multiple || 10) * 100);
+  const annualMultiple = (loadTable().annual_multiple || 10);
+  const yearlyMinor = Math.round(amount * annualMultiple * 100);
+  const yearlyVariants = cur === 'USD'
+    ? Array.from(new Set([yearlyMinor, Math.round(amount * 12 * 0.8 * 100)]))
+    : [yearlyMinor];
   const normalized = normalizeInterval(interval);
   if (normalized === 'monthly') return { currency: cur, amountsMinor: [monthlyMinor] };
-  if (normalized === 'yearly') return { currency: cur, amountsMinor: [yearlyMinor] };
-  return { currency: cur, amountsMinor: [monthlyMinor, yearlyMinor] };
+  if (normalized === 'yearly') return { currency: cur, amountsMinor: yearlyVariants };
+  return { currency: cur, amountsMinor: [monthlyMinor, ...yearlyVariants] };
 }
 
 function validateActivationPayment({ type, status, plan, storedPlan, currency, amountMinor, interval }) {

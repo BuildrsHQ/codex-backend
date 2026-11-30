@@ -155,7 +155,7 @@ function validateBootConfig({ includeJwtSecret = true } = {}) {
         );
     }
     if (!process.env.FRONTEND_URL) {
-        const message = 'FRONTEND_URL is not set — Stripe/portal URLs will contain "undefined" ' +
+        const message = 'FRONTEND_URL is not set — checkout callback URLs will contain "undefined" ' +
             'and emailed links will be broken. Set it to the public frontend origin.';
         if (process.env.NODE_ENV === 'production') fatals.push(message);
         else warnings.push(message);

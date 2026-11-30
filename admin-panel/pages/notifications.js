@@ -7,6 +7,7 @@ import { adminApi } from '../lib/api';
 import useAsync from '../lib/useAsync';
 import { dateTime, number, relative } from '../lib/format';
 import { toast } from '../store/toast';
+import { useAdminRealtime } from '../lib/realtime';
 
 const TYPE_META = {
   dispute: { icon: Scale, label: 'Disputes' },
@@ -35,6 +36,10 @@ export default function NotificationsPage() {
   const [markingAll, setMarkingAll] = useState(false);
   const { data, error, loading, reload, setData } = useAsync(() => adminApi.notifications({ filter, type: type || undefined, page, limit: LIMIT }), [filter, type, page]);
   useEffect(() => { setPage(1); }, [filter, type]);
+
+  useAdminRealtime('notifications', () => {
+    reload();
+  });
 
   const open = async (n) => {
     if (!n.read) {

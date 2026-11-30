@@ -20,7 +20,7 @@ import {
   ReadinessGaugeSvg,
   SpecContractGlyph,
 } from './DashboardIcons';
-import { agentApi, apiFetch, projectApi } from '../lib/api';
+import { agentApi, apiFetch, peekApiCache, projectApi } from '../lib/api';
 import {
   agentRunMatchesProject,
   computeLatestTimestamp,
@@ -29,6 +29,7 @@ import {
 } from '../lib/projectMetrics';
 import { applyDeploymentPatch } from '../lib/useDeploymentRealtime';
 import useProjectRealtime from '../lib/useProjectRealtime';
+import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 
 const DONE_STATUSES = ['done', 'completed'];
 const IN_PROGRESS_STATUSES = ['in_progress', 'in-progress', 'running'];
@@ -229,14 +230,23 @@ function ProjectDetailsSkeleton() {
 
 export default function ProjectDetails({ projectId, onBack, onCreateTask }) {
   const router = useRouter();
-  const [project, setProject] = useState(null);
-  const [tasks, setTasks] = useState([]);
-  const [deployments, setDeployments] = useState([]);
-  const [agentRuns, setAgentRuns] = useState([]);
-  const [specs, setSpecs] = useState([]);
-  const [recentFiles, setRecentFiles] = useState([]);
-  const [fileCount, setFileCount] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const cachedProjectDetail = projectId ? peekApiCache(`/api/projects/${projectId}`) : null;
+  const cachedDeployments = peekApiCache('/api/deployments')?.deployments;
+  const cachedSpecs = projectId ? peekApiCache(`/api/v1/specs/project/${projectId}`)?.specs : null;
+  const hasCachedInitial = Boolean(cachedProjectDetail?.project);
+
+  const [project, setProject] = useState(() => cachedProjectDetail?.project || null);
+  const [tasks, setTasks] = useState(() => (Array.isArray(cachedProjectDetail?.tasks) ? cachedProjectDetail.tasks : []));
+  const [deployments, setDeployments] = useState(() => (
+    Array.isArray(cachedProjectDetail?.deployments)
+      ? cachedProjectDetail.deployments
+      : (Array.isArray(cachedDeployments) ? cachedDeployments : [])
+  ));
+  const [agentRuns, setAgentRuns] = useState(() => (Array.isArray(cachedProjectDetail?.agentRuns) ? cachedProjectDetail.agentRuns : []));
+  const [specs, setSpecs] = useState(() => (Array.isArray(cachedProjectDetail?.specs) ? cachedProjectDetail.specs : (Array.isArray(cachedSpecs) ? cachedSpecs : [])));
+  const [recentFiles, setRecentFiles] = useState(() => (Array.isArray(cachedProjectDetail?.recentFiles) ? cachedProjectDetail.recentFiles : []));
+  const [fileCount, setFileCount] = useState(() => Number(cachedProjectDetail?.fileCount || 0));
+  const [loading, setLoading] = useState(() => !hasCachedInitial);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [retryingProvisioning, setRetryingProvisioning] = useState(false);
@@ -244,11 +254,13 @@ export default function ProjectDetails({ projectId, onBack, onCreateTask }) {
   const [nowTick, setNowTick] = useState(() => Date.now());
   const refreshTimerRef = useRef(null);
   const projectRef = useRef(null);
+  const hasLoadedDetailRef = useRef(hasCachedInitial);
   projectRef.current = project;
 
   const loadProjectData = useCallback(async ({ silent = false } = {}) => {
     if (!projectId) return;
-    if (silent) {
+    const keepVisible = silent || hasLoadedDetailRef.current;
+    if (keepVisible) {
       setRefreshing(true);
     } else {
       setLoading(true);
@@ -257,11 +269,11 @@ export default function ProjectDetails({ projectId, onBack, onCreateTask }) {
 
     try {
       const [projectRes, deploymentsRes, sessionsRes, specsRes, filesRes] = await Promise.allSettled([
-        projectApi.get(projectId, { noCache: true }),
-        apiFetch('/api/deployments', { noCache: true }),
-        agentApi.sessions({ noCache: true }),
-        apiFetch(`/api/specs/project/${projectId}`, { noCache: true }),
-        projectApi.listProjectFiles(projectId, { noCache: true }),
+        projectApi.get(projectId, { forceRefresh: true }),
+        apiFetch('/api/deployments', { forceRefresh: true }),
+        agentApi.sessions({ lite: true, forceRefresh: true }),
+        apiFetch(`/api/v1/specs/project/${projectId}`, { forceRefresh: true }),
+        projectApi.listProjectFiles(projectId, { forceRefresh: true }),
       ]);
 
       if (projectRes.status !== 'fulfilled') {
@@ -341,6 +353,7 @@ export default function ProjectDetails({ projectId, onBack, onCreateTask }) {
         nextRecentFiles[0]?.updatedAt
       );
 
+      hasLoadedDetailRef.current = true;
       setProject({
         ...loadedProject,
         lastActivityAt: lastActivityAt || loadedProject.updatedAt,
@@ -354,11 +367,11 @@ export default function ProjectDetails({ projectId, onBack, onCreateTask }) {
       setError('');
       setNowTick(Date.now());
     } catch (loadError) {
-      if (!silent) {
+      if (!silent && !hasLoadedDetailRef.current) {
         setError(loadError.message || 'Could not load this project.');
       }
     } finally {
-      if (silent) {
+      if (keepVisible) {
         setRefreshing(false);
       } else {
         setLoading(false);
@@ -371,7 +384,7 @@ export default function ProjectDetails({ projectId, onBack, onCreateTask }) {
     refreshTimerRef.current = setTimeout(() => {
       refreshTimerRef.current = null;
       loadProjectData({ silent: true });
-    }, 350);
+    }, 150);
   }, [loadProjectData]);
 
   useEffect(() => {
@@ -389,10 +402,14 @@ export default function ProjectDetails({ projectId, onBack, onCreateTask }) {
 
   useEffect(() => {
     if (!projectId) return undefined;
-    const pollMs = hasFastActivity ? 3000 : 20000;
+    const pollMs = hasFastActivity ? 10000 : 30000;
     const interval = setInterval(() => {
       loadProjectData({ silent: true });
     }, pollMs);
+
+    const offDomain = subscribeRealtimeDomain(['projects', 'tasks', 'deployments', 'agents', 'specs', 'workspace'], () => {
+      scheduleSilentRefresh();
+    });
 
     const onVisible = () => {
       if (document.visibilityState === 'visible') {
@@ -402,15 +419,16 @@ export default function ProjectDetails({ projectId, onBack, onCreateTask }) {
     const onFocus = () => loadProjectData({ silent: true });
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', onFocus);
-    const clockTimer = setInterval(() => setNowTick(Date.now()), 30000);
+    const clockTimer = setInterval(() => setNowTick(Date.now()), hasFastActivity ? 5000 : 30000);
 
     return () => {
       clearInterval(interval);
+      offDomain();
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onFocus);
       clearInterval(clockTimer);
     };
-  }, [projectId, hasFastActivity, loadProjectData]);
+  }, [projectId, hasFastActivity, loadProjectData, scheduleSilentRefresh]);
 
   useEffect(() => {
     if (!project || !['pending', 'provisioning'].includes(project.provisioningStatus)) return undefined;
@@ -884,7 +902,7 @@ export default function ProjectDetails({ projectId, onBack, onCreateTask }) {
               <div className="mt-4 rounded-lg border border-white/[0.06] bg-[#0a0d15] p-3">
                 <div className="mb-2 flex items-center justify-between">
                   <p className="text-[11px] font-medium text-[#909cad]">Recent workspace files</p>
-                  <Link href="/editor" className="text-[11px] font-medium text-[#12dce5] hover:text-[#68f7ff]">
+                  <Link href={`/editor?projectId=${encodeURIComponent(projectId)}`} className="text-[11px] font-medium text-[#12dce5] hover:text-[#68f7ff]">
                     Open editor
                   </Link>
                 </div>
@@ -917,7 +935,7 @@ export default function ProjectDetails({ projectId, onBack, onCreateTask }) {
                     {liveDeployments} live{buildingDeployments > 0 ? ` · ${buildingDeployments} building` : ''}
                   </span>
                 )}
-                <Link href="/deploy" className="text-[11px] font-medium text-[#12dce5] hover:text-[#68f7ff]">
+                <Link href={`/deploy?projectId=${encodeURIComponent(projectId)}`} className="text-[11px] font-medium text-[#12dce5] hover:text-[#68f7ff]">
                   Manage
                 </Link>
               </div>
@@ -929,7 +947,7 @@ export default function ProjectDetails({ projectId, onBack, onCreateTask }) {
                   No deployments found for this project yet.
                 </p>
                 <Link
-                  href="/deploy"
+                  href={`/deploy?projectId=${encodeURIComponent(projectId)}&action=new`}
                   className="mt-2.5 inline-flex items-center gap-1.5 text-[12px] font-medium text-[#12dce5] hover:text-[#68f7ff]"
                 >
                   Deploy project <ExternalLink className="h-3 w-3" />
@@ -981,7 +999,7 @@ export default function ProjectDetails({ projectId, onBack, onCreateTask }) {
                   );
                 })}
                 {deployments.length > 4 && (
-                  <Link href="/deploy" className="block text-center text-[11px] font-medium text-[#9aaeba] hover:text-[#12dce5]">
+                  <Link href={`/deploy?projectId=${encodeURIComponent(projectId)}`} className="block text-center text-[11px] font-medium text-[#9aaeba] hover:text-[#12dce5]">
                     View all {deployments.length} deployments
                   </Link>
                 )}
@@ -1030,7 +1048,7 @@ export default function ProjectDetails({ projectId, onBack, onCreateTask }) {
                     {runningAgentsCount} running
                   </span>
                 )}
-                <Link href="/ai-agents" className="text-[11px] font-medium text-[#12dce5] hover:text-[#68f7ff]">
+                <Link href={`/ai-agents?projectId=${encodeURIComponent(projectId)}`} className="text-[11px] font-medium text-[#12dce5] hover:text-[#68f7ff]">
                   All runs
                 </Link>
               </div>

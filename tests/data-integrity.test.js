@@ -173,8 +173,11 @@ describe('support REST status allowlist (socket parity)', () => {
 });
 
 describe('webhook + checkout contracts', () => {
-  test('legacy Stripe webhook path preserves raw bytes', () => {
-    expect(isWebhookPath('/api/subscription/webhook/stripe')).toBe(true);
+  test('Paystack and Flutterwave webhook paths preserve raw bytes', () => {
+    expect(isWebhookPath('/api/v1/billing/webhook/paystack')).toBe(true);
+    expect(isWebhookPath('/api/v1/billing/webhook/flutterwave')).toBe(true);
+    expect(isWebhookPath('/api/paystack-billing/webhook')).toBe(true);
+    expect(isWebhookPath('/api/flutterwave-billing/webhook')).toBe(true);
   });
 
 });

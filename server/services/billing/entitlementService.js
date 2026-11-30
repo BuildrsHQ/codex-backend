@@ -156,15 +156,48 @@ async function provisionManualEnterprise({
  * Entitlement stays the webhook truth. The bridge must NEVER break the
  * canonical write — failures are logged and swallowed.
  */
-async function mirrorToSubscription(userId, { plan, status, provider, customerId } = {}) {
+async function mirrorToSubscription(
+    userId,
+    { plan, status, provider, customerId, interval, currency, amountMinor, currentPeriodEnd, cancelAtPeriodEnd } = {}
+) {
     try {
         const Subscription = require('../../../models/Subscription');
+        const { TIER_LIMITS } = require('../../../utils/tierLimits');
         const update = {};
-        if (plan && TIERS.includes(plan)) update.tier = plan;
+        if (plan && TIERS.includes(plan)) {
+            update.tier = plan;
+            const limits = TIER_LIMITS[plan];
+            if (limits) {
+                update['creditPool.monthlyLimit'] = limits.monthlyCredits;
+                update['cloudComputeHours.monthlyLimit'] = limits.cloudComputeHours;
+                update.maxConcurrentAgentJobs = limits.maxConcurrentAgentJobs;
+                update.taskTimeoutMinutes = limits.taskTimeoutMinutes;
+                update.maxDebugHostRooms = limits.maxDebugHostRooms;
+                update.maxDebugParticipants = limits.maxDebugParticipants;
+                update.maxActiveDeployments = limits.maxActiveDeployments;
+            }
+        }
         if (status) update.status = status;
         if (customerId) update.customerId = String(customerId);
+        if (cancelAtPeriodEnd !== undefined) {
+            update.cancelAtPeriodEnd = !!cancelAtPeriodEnd;
+            if (cancelAtPeriodEnd) {
+                update.cancelledAt = new Date();
+            } else {
+                update.cancelledAt = undefined;
+            }
+        }
         if (Object.keys(update).length === 0) return null;
         if (provider) update.paymentProvider = provider;
+        if (interval || currency || amountMinor != null) {
+            if (amountMinor != null) update['pricing.amount'] = Number(amountMinor) / 100;
+            if (currency) update['pricing.currency'] = String(currency).toUpperCase();
+            if (interval) update['pricing.interval'] = interval;
+        }
+        if (currentPeriodEnd) {
+            update.endDate = currentPeriodEnd;
+            update.nextBillingDate = currentPeriodEnd;
+        }
         return await Subscription.findOneAndUpdate({ userId }, update, { new: true });
     } catch (error) {
         console.error('Entitlement→Subscription bridge failed:', error.message);
@@ -283,7 +316,16 @@ async function applyWebhookEvent(normalized) {
     await mirrorToSubscription(userId, { plan: set.plan, provider, customerId });
     return { applied: false, entitlement, reason: `unmapped event type: ${type || 'unknown'}` };
   }
-  await mirrorToSubscription(userId, { plan: set.plan, status, provider, customerId });
+  await mirrorToSubscription(userId, {
+    plan: set.plan,
+    status,
+    provider,
+    customerId,
+    interval,
+    currency,
+    amountMinor: paidMinor,
+    currentPeriodEnd: entitlement.currentPeriodEnd,
+  });
   return { applied: true, entitlement };
 }
 
@@ -302,6 +344,7 @@ async function markCancelled(userId, { atPeriodEnd = true } = {}) {
   await mirrorToSubscription(userId, {
     status: atPeriodEnd ? undefined : 'cancelled',
     provider: entitlement.provider,
+    cancelAtPeriodEnd: !!atPeriodEnd,
   });
   return entitlement;
 }

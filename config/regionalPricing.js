@@ -20,7 +20,6 @@ const ADAPTER_ALIASES = {
   paystack: 'paystack',
   flutterwave: 'flutterwave',
   flutterwave_global: 'flutterwave',
-  stripe: 'stripe',
 };
 
 let cached = null;

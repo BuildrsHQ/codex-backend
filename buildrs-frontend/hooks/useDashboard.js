@@ -10,8 +10,9 @@ import {
   meetingApi,
   companyApi,
 } from '../lib/api';
+import { subscribeCollabEvent, subscribeRealtimeDomain } from '../lib/realtimeClient';
 
-const REFRESH_INTERVAL_MS = 30000;
+const REFRESH_INTERVAL_MS = 60000;
 const DASHBOARD_CACHE_KEY = 'buildrs-dashboard-cache-v1';
 
 function dashboardCacheKey(userId) {
@@ -188,25 +189,27 @@ export function useDashboard(userId) {
     setLoading(cached.overview == null);
   }, [currentUserId]);
 
-  const loadDashboardData = useCallback(() => {
-    if (!dashboardDataRequest.current || dashboardDataRequest.current.userId !== currentUserId) {
-      const request = { userId: currentUserId, promise: dashboardApi.getData({ noCache: true }) };
-      dashboardDataRequest.current = request;
-      request.promise.then(
-        () => {
-          if (dashboardDataRequest.current === request) dashboardDataRequest.current = null;
-        },
-        () => {
-          if (dashboardDataRequest.current === request) dashboardDataRequest.current = null;
-        }
-      );
+  const loadDashboardData = useCallback((options = {}) => {
+    const force = Boolean(options.forceRefresh || options.force);
+    if (!force && dashboardDataRequest.current && dashboardDataRequest.current.userId === currentUserId) {
+      return dashboardDataRequest.current.promise;
     }
+    const request = { userId: currentUserId, promise: dashboardApi.getData(options) };
+    dashboardDataRequest.current = request;
+    request.promise.then(
+      () => {
+        if (dashboardDataRequest.current === request) dashboardDataRequest.current = null;
+      },
+      () => {
+        if (dashboardDataRequest.current === request) dashboardDataRequest.current = null;
+      }
+    );
     return dashboardDataRequest.current.promise;
   }, [currentUserId]);
 
-  const loadStats = useCallback(async () => {
+  const loadStats = useCallback(async (options = {}) => {
     try {
-      const result = await loadDashboardData();
+      const result = await loadDashboardData(options);
       if (result.success && result.data?.stats) {
         if (!isCurrentUser()) return;
         setStats(result.data.stats);
@@ -227,9 +230,9 @@ export function useDashboard(userId) {
     }
   }, [isCurrentUser, loadDashboardData, saveCache]);
 
-  const loadOverview = useCallback(async () => {
+  const loadOverview = useCallback(async (options = {}) => {
     try {
-      const result = await dashboardApi.getOverview({ noCache: true });
+      const result = await dashboardApi.getOverview(options);
       if (!isCurrentUser()) return;
       const nextOverview = result.success && result.data ? result.data : null;
       setOverview(nextOverview);
@@ -239,9 +242,9 @@ export function useDashboard(userId) {
     }
   }, [isCurrentUser, saveCache]);
 
-  const loadIntegrationsHub = useCallback(async () => {
+  const loadIntegrationsHub = useCallback(async (options = {}) => {
     try {
-      const result = await loadDashboardData();
+      const result = await loadDashboardData(options);
       if (!isCurrentUser()) return;
       if (result.success && result.data) {
         const connected = result.data.connectedIntegrations || [];
@@ -286,12 +289,12 @@ export function useDashboard(userId) {
     }
   }, [isCurrentUser, saveCache]);
 
-  const loadProjects = useCallback(async () => {
+  const loadProjects = useCallback(async (options = {}) => {
     try {
       const collected = [];
 
       try {
-        const localData = await projectApi.list({ noCache: true });
+        const localData = await projectApi.list({ noCache: true, ...options });
         if (localData.success && localData.projects) {
           collected.push(
             ...localData.projects.map((project) => ({
@@ -374,9 +377,9 @@ export function useDashboard(userId) {
     }
   }, [isCurrentUser, saveCache]);
 
-  const loadTasks = useCallback(async () => {
+  const loadTasks = useCallback(async (options = {}) => {
     try {
-      const data = await projectApi.listTasks({ noCache: true });
+      const data = await projectApi.listTasks({ noCache: true, ...options });
       if (isCurrentUser()) {
         const nextTasks = data.success ? (data.tasks || []) : [];
         setTasks(nextTasks);
@@ -436,9 +439,19 @@ export function useDashboard(userId) {
     }
   }, [isCurrentUser, saveCache]);
 
-  const refreshAll = useCallback(async () => {
+  const refreshAll = useCallback(async ({ forceRefresh = true } = {}) => {
     if (!currentUserId) return;
-    await Promise.all([loadStats(), loadOverview(), loadIntegrationsHub(), loadActivity(), loadProjects(), loadTasks(), loadCompanies(), loadMeetings()]);
+    const opts = forceRefresh ? { forceRefresh: true } : {};
+    await Promise.all([
+      loadStats(opts),
+      loadOverview(opts),
+      loadIntegrationsHub(opts),
+      loadActivity(),
+      loadProjects(),
+      loadTasks(),
+      loadCompanies(),
+      loadMeetings(),
+    ]);
   }, [currentUserId, loadStats, loadOverview, loadIntegrationsHub, loadActivity, loadProjects, loadTasks, loadCompanies, loadMeetings]);
 
   useEffect(() => {
@@ -464,10 +477,110 @@ export function useDashboard(userId) {
       if (document.visibilityState === 'visible') refreshAll();
     };
     document.addEventListener('visibilitychange', onVisible);
-    const interval = setInterval(refreshAll, REFRESH_INTERVAL_MS);
+
+    const offRealtime = subscribeRealtimeDomain(
+      ['projects', 'tasks', 'deployments', 'agents', 'specs', 'notifications', 'workspace', 'dashboard'],
+      () => {
+        loadOverview({ forceRefresh: true });
+        loadStats({ forceRefresh: true });
+        loadProjects({ forceRefresh: true });
+        loadTasks({ forceRefresh: true });
+      },
+      { debounceMs: 60 }
+    );
+
+    // Patch Active Development in memory on frame 0 as agent tokens/events arrive.
+    const offAgentProgress = subscribeCollabEvent('agent:progress', (progress) => {
+      if (!mounted.current || !progress?.executionId || !progress?.message) return;
+      const execId = String(progress.executionId);
+      const phase = String(progress.phase || '').toLowerCase();
+
+      setOverview((prev) => {
+        if (!prev || prev.isEmpty) return prev;
+        const currentDev = prev.activeDevelopment || {
+          id: execId,
+          taskCode: `AG-${execId.slice(-6).toUpperCase()}`,
+          taskTitle: 'AI Agent Run',
+          status: 'RUNNING',
+          progressPercent: 25,
+          stepText: progress.message,
+          branch: progress.metadata?.branch || 'agent',
+          filesChanged: 0,
+          checks: 0,
+          terminalLog: '',
+        };
+        const currentLines = currentDev.terminalLog ? currentDev.terminalLog.split('\n').filter(Boolean) : [];
+        const nextLines = (!progress.ephemeral && progress.phase !== 'stream' && currentLines[currentLines.length - 1] !== progress.message)
+          ? [...currentLines, progress.message].slice(-12)
+          : currentLines;
+        const pct = phase.includes('verif')
+          ? 88
+          : (phase.includes('file_change') || phase.includes('tool_result'))
+            ? 75
+            : (phase.includes('writing') || phase.includes('generation') || phase.includes('tool_start'))
+              ? 60
+              : phase.includes('plan')
+                ? 38
+                : (phase.includes('thinking') || phase.includes('research'))
+                  ? 18
+                  : currentDev.progressPercent;
+
+        return {
+          ...prev,
+          activeDevelopment: {
+            ...currentDev,
+            id: currentDev.id || execId,
+            status: 'RUNNING',
+            stepText: progress.message,
+            progressPercent: Math.max(currentDev.progressPercent || 0, pct),
+            terminalLog: nextLines.join('\n'),
+            ...(progress.phase === 'stream' && progress.metadata ? {
+              liveFilePath: progress.metadata.path || currentDev.liveFilePath || null,
+              livePreview: typeof progress.metadata.preview === 'string' ? progress.metadata.preview : currentDev.livePreview,
+              liveChars: typeof progress.metadata.chars === 'number' ? progress.metadata.chars : currentDev.liveChars,
+            } : {}),
+            updatedAt: progress.timestamp || new Date().toISOString(),
+          },
+        };
+      });
+    });
+
+    const offAgentStatus = subscribeCollabEvent('agent:execution-status', (update) => {
+      if (!mounted.current || !update?.executionId) return;
+      const status = String(update.status || '').toLowerCase();
+      setOverview((prev) => {
+        if (!prev) return prev;
+        const running = ['queued', 'idle', 'running', 'approving'].includes(status);
+        const curDev = prev.activeDevelopment;
+        return {
+          ...prev,
+          workspace: prev.workspace ? {
+            ...prev.workspace,
+            agentsRunning: running ? Math.max(prev.workspace.agentsRunning || 0, 1) : prev.workspace.agentsRunning,
+          } : prev.workspace,
+          activeDevelopment: curDev && String(curDev.id) === String(update.executionId)
+            ? {
+                ...curDev,
+                status: status.toUpperCase(),
+                progressPercent: ['completed', 'approved'].includes(status)
+                  ? 100
+                  : ['awaiting_review', 'awaiting_approval'].includes(status)
+                    ? 95
+                    : curDev.progressPercent,
+              }
+            : curDev,
+        };
+      });
+      refreshAll({ forceRefresh: true });
+    });
+
+    const interval = setInterval(() => refreshAll({ forceRefresh: true }), REFRESH_INTERVAL_MS);
 
     return () => {
       mounted.current = false;
+      offRealtime();
+      offAgentProgress();
+      offAgentStatus();
       document.removeEventListener('visibilitychange', onVisible);
       clearInterval(interval);
     };

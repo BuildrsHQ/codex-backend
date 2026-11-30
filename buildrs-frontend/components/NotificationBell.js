@@ -126,7 +126,7 @@ export default function NotificationBell({ placement = 'down', look, navigationL
   const handleToggleSound = () => {
     const nextMuted = toggleMuted();
     // Un-muting deserves immediate confirmation, even on a visible tab.
-    if (nextMuted) playTestSound();
+    if (!nextMuted) playTestSound();
   };
 
   return (

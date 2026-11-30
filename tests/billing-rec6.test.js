@@ -158,18 +158,6 @@ describe('write-through bridge (3.1)', () => {
 });
 
 describe('scheduler atomic claims', () => {
-  test('billingScheduler.processCharge stands down on lost race', async () => {
-    const billingScheduler = require('../utils/billingScheduler');
-    jest.spyOn(BillingSchedule, 'findOneAndUpdate').mockResolvedValue(null);
-    const res = await billingScheduler.processCharge('507f1f77bcf86cd799439011');
-    expect(res.success).toBe(false);
-    expect(BillingSchedule.findOneAndUpdate).toHaveBeenCalledWith(
-      expect.objectContaining({ status: 'pending' }),
-      expect.anything(),
-      expect.objectContaining({ new: true })
-    );
-  });
-
   test('paystack loop skips unclaimed rows', async () => {
     const paystackScheduler = require('../utils/paystackScheduler');
     jest.spyOn(BillingSchedule, 'find').mockResolvedValue([{ _id: 'a' }, { _id: 'b' }]);
@@ -230,23 +218,22 @@ describe('v1 checkout server pricing', () => {
   });
 
   test('webhook replay answers 200 with current state', async () => {
-    const { app, Subscription } = buildApp();
-    const { StripeAdapter } = require('../server/services/billing/adapters/stripe');
-    jest.spyOn(StripeAdapter.prototype, 'verifyWebhook').mockResolvedValue({
-      eventId: 'stripe:evt1',
-      type: 'checkout.session.completed',
+    const { app, Subscription, PaystackAdapter } = buildApp();
+    jest.spyOn(PaystackAdapter.prototype, 'verifyWebhook').mockResolvedValue({
+      eventId: 'paystack:evt1',
+      type: 'charge.success',
       userId: '507f1f77bcf86cd799439011',
       plan: 'pro',
       status: 'active',
-      currency: 'USD',
-      amountMinor: 2000,
+      currency: 'NGN',
+      amountMinor: 2150000,
     });
     const Ent = require('../server/models/EntitlementModel');
     jest.spyOn(Ent, 'updateOne').mockResolvedValue({});
     jest.spyOn(Ent, 'findOneAndUpdate').mockResolvedValue(null);
     jest.spyOn(Ent, 'findOne').mockResolvedValue({ status: 'active', plan: 'pro' });
     jest.spyOn(Subscription, 'findOneAndUpdate').mockResolvedValue({});
-    const res = await request(app).post('/api/v1/billing/webhook/stripe').send({});
+    const res = await request(app).post('/api/v1/billing/webhook/paystack').send({});
     expect(res.status).toBe(200);
     expect(res.body.data.applied).toBe(false);
   });

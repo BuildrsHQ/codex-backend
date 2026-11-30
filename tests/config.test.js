@@ -1,38 +1,13 @@
 /**
  * Tests for all Config modules
- * Covers: paystack.js, flutterwave.js, swagger.js, passport.js, stripe.js
+ * Covers: paystack.js, flutterwave.js, swagger.js, passport.js
  */
 
-// Mock swagger-jsdoc before requiring swagger config
 jest.mock('swagger-jsdoc', () => {
   return jest.fn(() => ({
     openapi: '3.0.0',
     info: { title: 'CODEX INC API' },
     paths: {},
-  }));
-});
-
-// Mock stripe before requiring stripe config
-jest.mock('stripe', () => {
-  return jest.fn(() => ({
-    checkout: {
-      sessions: {
-        create: jest.fn(),
-        retrieve: jest.fn(),
-      },
-    },
-    webhooks: {
-      constructEvent: jest.fn(),
-    },
-    customers: {
-      create: jest.fn(),
-      retrieve: jest.fn(),
-    },
-    subscriptions: {
-      retrieve: jest.fn(),
-      update: jest.fn(),
-      cancel: jest.fn(),
-    },
   }));
 });
 
@@ -70,13 +45,5 @@ describe('Config - Passport', () => {
     const passportConfig = require('../config/passport');
     expect(passportConfig).toBeDefined();
     expect(typeof passportConfig).toBe('function');
-  });
-});
-
-describe('Config - Stripe', () => {
-  test('should export stripe configuration', () => {
-    process.env.STRIPE_SECRET_KEY = 'sk_test_mock_key';
-    const stripe = require('../config/stripe');
-    expect(stripe).toBeDefined();
   });
 });

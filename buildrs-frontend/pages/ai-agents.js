@@ -4,17 +4,20 @@ import { useRouter } from 'next/router';
 import {
   AlertCircle,
   ArrowLeft,
+  ArrowUpRight,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   Copy,
   FileCode2,
   FileText,
+  GitBranch,
   GitMerge,
   Loader2,
   RefreshCw,
   Search,
   Settings2,
+  ShieldCheck,
   Sparkles,
   Terminal,
   Wrench,
@@ -22,11 +25,39 @@ import {
 } from 'lucide-react';
 import Sidebar from '../components/Sidebar';
 import AuthGuard from '../components/AuthGuard';
+import { AgentCoreGlyph, BlueprintRepoGlyph } from '../components/DashboardIcons';
 import useAuthStore from '../store/authStore';
 import { useCurrentCompany } from '../hooks/useCurrentCompany';
 import { agentApi, apiFetch } from '../lib/api';
 import useAgentExecutionRealtime from '../lib/useAgentExecutionRealtime';
+import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 import s from '../styles/AiAgents.module.css';
+
+const AGENT_SESSIONS_CACHE_PREFIX = 'buildrs-agent-sessions-lite-v1';
+
+function readAgentSessionsSnapshot(userId) {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(`${AGENT_SESSIONS_CACHE_PREFIX}:${userId || 'anon'}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeAgentSessionsSnapshot(userId, sessions) {
+  if (typeof window === 'undefined' || !Array.isArray(sessions)) return;
+  try {
+    window.sessionStorage.setItem(
+      `${AGENT_SESSIONS_CACHE_PREFIX}:${userId || 'anon'}`,
+      JSON.stringify(sessions.slice(0, 40))
+    );
+  } catch {
+    // storage quota unavailable
+  }
+}
 
 const MODEL_PREFERENCE_KEY = 'buildrs-ai-model-preference';
 
@@ -61,14 +92,14 @@ function statusMeta(status) {
   return STATUS_META[status] || { label: status || 'Unknown', tone: 'neutral' };
 }
 
-function formatDuration(start, end) {
+function formatDuration(start, end, nowMs = Date.now()) {
   if (!start) return '—';
   const from = new Date(start).getTime();
-  const to = end ? new Date(end).getTime() : Date.now();
+  const to = end ? new Date(end).getTime() : nowMs;
   const seconds = Math.max(0, Math.round((to - from) / 1000));
   const minutes = Math.floor(seconds / 60);
   const hours = Math.floor(minutes / 60);
-  if (hours > 0) return `${hours}h ${minutes % 60}m`;
+  if (hours > 0) return `${hours}h ${minutes % 60}m ${seconds % 60}s`;
   return `${minutes}m ${seconds % 60}s`;
 }
 
@@ -193,7 +224,7 @@ function terminalRows(execution) {
       metadata: null,
     }));
   return source
-    .filter((entry) => Boolean(entry.message) && !String(entry.type || '').toLowerCase().includes('thinking'))
+    .filter((entry) => Boolean(entry.message))
     .sort((a, b) => new Date(a.timestamp || 0) - new Date(b.timestamp || 0));
 }
 
@@ -254,7 +285,7 @@ function terminalTone(type, metadata = null) {
   if (value.includes('think') || value.includes('research') || value.includes('context')) return s.terminalThought;
   if (value.includes('plan')) return s.terminalPlan;
   if (value.includes('valid') || value.includes('warn') || value.includes('check')) return s.terminalWarn;
-  if (value.includes('file_change')) return s.terminalPlan;
+  if (value.includes('file_change') || value === 'writing_file') return s.terminalPlan;
   if (value.includes('tool_result')) return s.terminalSuccess;
   if (value.includes('tool_start')) return s.terminalPlan;
   if (value.includes('creat') || value.includes('success') || value.includes('start') || value.includes('batch') || value.includes('complete') || value === 'writing' || value === 'generation') return s.terminalSuccess;
@@ -264,13 +295,14 @@ function terminalTone(type, metadata = null) {
 function terminalTag(type) {
   const value = String(type || '').toLowerCase();
   if (value.includes('file_change')) return 'File change';
+  if (value === 'writing_file' || value === 'writing') return 'Writing file';
   if (value.includes('tool_start')) return 'Tool started';
   if (value.includes('tool_result')) return 'Tool result';
   if (value.includes('think')) return 'Thinking';
   if (value.includes('plan')) return 'Plan';
   if (value.includes('research')) return 'Research';
   if (value.includes('context')) return 'Context';
-  if (value.includes('generation') || value === 'writing') return 'Building';
+  if (value.includes('generation')) return 'Generating';
   if (value.includes('valid') || value.includes('check')) return 'Validation';
   if (value.includes('complete')) return 'Complete';
   if (value.includes('error') || value.includes('fail')) return 'Issue';
@@ -622,7 +654,7 @@ function AgentApproachCard({ prompt, planSteps, latestLogMessage, time }) {
   );
 }
 
-function AgentResponseCard({ execution, files, running }) {
+function AgentResponseCard({ execution, files, running, nowMs }) {
   const responseTime = execution.completedAt || execution.updatedAt;
   const fallbackText = running
     ? 'The agent is working on your request. Its response and code changes will appear here.'
@@ -636,7 +668,9 @@ function AgentResponseCard({ execution, files, running }) {
           <Sparkles size={14} className={s.agentResponseIcon} />
           <span>AI Agent</span>
           {execution.model && <span>{execution.model}</span>}
-          {execution.startedAt && <span>{formatDuration(execution.startedAt, endOf(execution))}</span>}
+          {(execution.startedAt || execution.createdAt) && (
+            <span>{formatDuration(execution.startedAt || execution.createdAt, endOf(execution), nowMs)}</span>
+          )}
         </div>
         {formatMessageTime(responseTime) && (
           <time dateTime={isoDateTime(responseTime)}>{formatMessageTime(responseTime)}</time>
@@ -657,7 +691,7 @@ function AgentResponseCard({ execution, files, running }) {
   );
 }
 
-function SessionRow({ execution, onOpen }) {
+function SessionRow({ execution, onOpen, nowMs }) {
   const meta = statusMeta(execution.status);
   const progress = progressOf(execution);
   const running = IN_PROGRESS.includes(execution.status);
@@ -683,10 +717,58 @@ function SessionRow({ execution, onOpen }) {
           )}
         </span>
       </div>
-      <span className={s.muted}>{formatDuration(execution.startedAt || execution.createdAt, endOf(execution))}</span>
+      <span className={s.muted}>{formatDuration(execution.startedAt || execution.createdAt, endOf(execution), nowMs)}</span>
       <ChevronRight size={16} className={s.chevron} />
     </button>
   );
+}
+
+export function formatModelName(modelId) {
+  if (!modelId) return 'Claude Sonnet 3.5';
+  if (
+    modelId.includes('claude-sonnet-5.5') ||
+    modelId.includes('claude-3-5-sonnet') ||
+    modelId.includes('claude-sonnet-5')
+  ) {
+    return 'Claude Sonnet 3.5';
+  }
+  if (
+    modelId.includes('claude-haiku-5.5') ||
+    modelId.includes('claude-3-5-haiku') ||
+    modelId.includes('claude-haiku')
+  ) {
+    return 'Claude Haiku 3.5';
+  }
+  if (
+    modelId.includes('claude-3-opus') ||
+    modelId.includes('claude-fable') ||
+    modelId.includes('opus')
+  ) {
+    return 'Claude Opus 3';
+  }
+  if (modelId.includes('llama')) return 'Llama 3.3 70B';
+  if (modelId.includes('deepseek')) return 'DeepSeek V3';
+  if (modelId.includes('gemini')) return 'Gemini 2.0 Flash';
+  const parts = modelId.split('/');
+  const name = parts[parts.length - 1];
+  return name.replace(/[-_]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+export function getModelRoleDescription(modelId) {
+  if (!modelId) return 'Balanced coding and multi-file reasoning engine.';
+  if (modelId.includes('sonnet')) return 'Recommended · Optimal balance of precision, architecture, and coding synthesis.';
+  if (modelId.includes('haiku')) return 'Ultra-fast inference · Best for quick diffs, linting checks, and AST tweaks.';
+  if (modelId.includes('opus') || modelId.includes('fable')) return 'Deep reasoning · Complex structural refactors and large multi-repo analysis.';
+  if (modelId.includes('ollama') || modelId.includes('lm-studio')) return 'Local BYOM · 100% private, on-device execution with zero external data transfer.';
+  return 'General purpose reasoning and code generation model.';
+}
+
+export function getModelRoleBadge(modelId) {
+  if (!modelId) return { label: 'Recommended', color: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/30' };
+  if (modelId.includes('sonnet')) return { label: 'Recommended', color: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/30' };
+  if (modelId.includes('haiku')) return { label: 'Fast & Efficient', color: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' };
+  if (modelId.includes('opus') || modelId.includes('fable')) return { label: 'Deep Reasoning', color: 'bg-purple-500/15 text-purple-400 border-purple-500/30' };
+  return { label: 'Standard', color: 'bg-slate-700/30 text-slate-300 border-slate-600/30' };
 }
 
 function ModelPicker({ current, onClose, onSave }) {
@@ -694,19 +776,37 @@ function ModelPicker({ current, onClose, onSave }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [draft, setDraft] = useState(current);
+  const [activeCategory, setActiveCategory] = useState('all');
 
   useEffect(() => {
     let active = true;
     (async () => {
       try {
-        // Hard timeout so the provider picker never hangs the UI if the
-        // backend is slow or unreachable.
         const data = await Promise.race([
           apiFetch('/api/ai-pair/providers'),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('Provider request timed out')), 8000))
+          new Promise((_, reject) => setTimeout(() => reject(new Error('Provider request timed out')), 8000)),
         ]);
         if (!active) return;
-        setProviders(data.providers || []);
+        // Purge any groq provider or models completely
+        const cleanProviders = (data.providers || [])
+          .filter((p) => p.key !== 'groq')
+          .map((p) => ({
+            ...p,
+            models: (p.models || [p.model])
+              .filter(Boolean)
+              .filter((m) => !m.toLowerCase().includes('groq')),
+          }))
+          .filter((p) => p.models.length > 0);
+
+        setProviders(cleanProviders);
+
+        // Sanitize draft if stale or groq
+        const firstValid = cleanProviders[0]?.models[0]
+          ? { provider: cleanProviders[0].key, model: cleanProviders[0].models[0] }
+          : null;
+        if (!draft || draft.provider === 'groq' || draft.model?.toLowerCase().includes('groq')) {
+          setDraft(firstValid);
+        }
       } catch (err) {
         if (active) setError(err.message || 'Could not load AI models');
       } finally {
@@ -716,191 +816,231 @@ function ModelPicker({ current, onClose, onSave }) {
     return () => { active = false; };
   }, []);
 
+  const hasLocal = providers.some((p) => p.type === 'local');
+
+  const filteredProviders = useMemo(() => {
+    if (activeCategory === 'cloud') return providers.filter((p) => p.type === 'cloud' || !p.type);
+    if (activeCategory === 'local') return providers.filter((p) => p.type === 'local');
+    return providers;
+  }, [providers, activeCategory]);
+
   return (
-    <div className={s.pickerBackdrop} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <div className={s.picker} role="dialog" aria-modal="true" aria-label="Change AI model">
-        <div className={s.panelHead} style={{ padding: 0 }}>
+    <div
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4 backdrop-blur-md"
+      role="presentation"
+      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <div
+        className="relative flex flex-col w-full max-w-2xl max-h-[85vh] rounded-2xl border border-[#1b2b3e] bg-[#080d16] text-[#e8f3f7] shadow-[0_16px_50px_rgba(0,0,0,0.85)] overflow-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="model-picker-title"
+      >
+        {/* Modal Header */}
+        <div className="flex items-start justify-between border-b border-white/[0.08] px-6 py-5 bg-[#0a111c]">
           <div>
-            <h2 className={s.pickerTitle}>Change AI Model</h2>
-            <p className={s.pickerSub}>The model is used for new sessions and retained runs.</p>
+            <div className="flex items-center gap-2 mb-1">
+              <span className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-[#12dce5] font-semibold">
+                AI MODEL REGISTRY
+              </span>
+            </div>
+            <h2 id="model-picker-title" className="text-xl font-bold text-white tracking-tight">
+              Change AI Model
+            </h2>
+            <p className="text-[13px] text-slate-400 mt-1">
+              Select the active LLM engine for agent planning, code writing, and automated task execution.
+            </p>
           </div>
-          <button type="button" className={s.button} onClick={onClose} aria-label="Close model picker" style={{ height: 34, padding: '0 10px' }}>
-            <X size={15} />
+          <button
+            type="button"
+            className="flex items-center justify-center w-8 h-8 rounded-lg border border-slate-700/50 bg-slate-800/40 text-slate-400 hover:text-white hover:border-slate-600 transition cursor-pointer"
+            onClick={onClose}
+            aria-label="Close model picker"
+          >
+            <X size={16} />
           </button>
         </div>
-        {error && <p className={s.alert}>{error}</p>}
-        {loading ? (
-          <div className={s.stateBlock}><Loader2 size={22} className={s.spinner} /></div>
-        ) : (
-          providers.map((provider) => {
-            const models = provider.models || [provider.model];
-            return (
-              <div key={provider.key} className={s.providerGroup}>
-                <p className={s.providerName}>{provider.name || provider.key}</p>
-                {models.filter(Boolean).map((model) => {
-                  const selected = draft?.provider === provider.key && draft?.model === model;
-                  return (
-                    <button
-                      key={`${provider.key}-${model}`}
-                      type="button"
-                      className={`${s.modelOption} ${selected ? s.modelOptionActive : ''}`}
-                      onClick={() => setDraft({ provider: provider.key, model })}
-                    >
-                      <span style={{ flex: 1 }}>{model}</span>
-                      {selected && <CheckCircle2 size={15} color="#12dce5" />}
-                    </button>
-                  );
-                })}
-              </div>
-            );
-          })
+
+        {/* Filter Pills */}
+        <div className="flex items-center gap-2 px-6 py-3 border-b border-white/[0.05] bg-[#070c14]">
+          <button
+            type="button"
+            className={`px-3 py-1 rounded-md text-xs font-medium transition cursor-pointer ${
+              activeCategory === 'all'
+                ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/40'
+                : 'text-slate-400 hover:text-white border border-transparent'
+            }`}
+            onClick={() => setActiveCategory('all')}
+          >
+            All Available Models
+          </button>
+          <button
+            type="button"
+            className={`px-3 py-1 rounded-md text-xs font-medium transition cursor-pointer ${
+              activeCategory === 'cloud'
+                ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/40'
+                : 'text-slate-400 hover:text-white border border-transparent'
+            }`}
+            onClick={() => setActiveCategory('cloud')}
+          >
+            Cloud Models (OpenRouter)
+          </button>
+          {hasLocal && (
+            <button
+              type="button"
+              className={`px-3 py-1 rounded-md text-xs font-medium transition cursor-pointer ${
+                activeCategory === 'local'
+                  ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/40'
+                  : 'text-slate-400 hover:text-white border border-transparent'
+              }`}
+              onClick={() => setActiveCategory('local')}
+            >
+              Local Models (BYOM)
+            </button>
+          )}
+        </div>
+
+        {/* Error Alert */}
+        {error && (
+          <div className="mx-6 mt-4 p-3 rounded-lg border border-red-500/30 bg-red-950/20 text-red-400 text-xs flex items-center gap-2">
+            <AlertCircle size={15} />
+            <span>{error}</span>
+          </div>
         )}
-        {!loading && !error && !providers.length && <p className={s.muted}>No AI providers are configured.</p>}
-        <div className={s.formActions}>
-          <button type="button" className={s.button} onClick={onClose}>Cancel</button>
-          <button type="button" className={s.buttonPrimary} disabled={!draft} onClick={() => draft && onSave(draft)}>Use model</button>
+
+        {/* Model Cards List */}
+        <div className="flex-1 overflow-y-auto px-6 py-4 space-y-5">
+          {loading ? (
+            <div className="flex flex-col items-center justify-center py-16 gap-3 text-slate-400">
+              <Loader2 size={24} className="animate-spin text-cyan-400" />
+              <p className="text-xs">Fetching verified models from provider registry…</p>
+            </div>
+          ) : filteredProviders.length === 0 ? (
+            <div className="py-12 text-center text-slate-400 text-sm">
+              No matching AI models found.
+            </div>
+          ) : (
+            filteredProviders.map((provider) => {
+              const models = provider.models || [provider.model];
+              const isLocal = provider.type === 'local';
+              return (
+                <div key={provider.key} className="space-y-2.5">
+                  <div className="flex items-center justify-between pb-1 border-b border-white/[0.04]">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                        {provider.name || provider.key}
+                      </span>
+                      <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full border ${
+                        isLocal
+                          ? 'border-emerald-500/30 bg-emerald-950/30 text-emerald-400'
+                          : 'border-cyan-500/30 bg-cyan-950/30 text-cyan-400'
+                      }`}>
+                        {isLocal ? 'Local / Private' : 'Cloud / High Performance'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    {models.filter(Boolean).map((model) => {
+                      const isSelected = draft?.provider === provider.key && draft?.model === model;
+                      const badge = getModelRoleBadge(model);
+                      const friendlyName = formatModelName(model);
+                      const desc = getModelRoleDescription(model);
+
+                      return (
+                        <div
+                          key={`${provider.key}-${model}`}
+                          className={`relative flex items-start gap-3.5 p-3.5 rounded-xl border cursor-pointer transition-all ${
+                            isSelected
+                              ? 'border-cyan-400/60 bg-[#091b29] shadow-[0_0_20px_rgba(18,220,229,0.12)]'
+                              : 'border-[#141f2d] bg-[#070c14] hover:border-slate-700 hover:bg-[#09111b]'
+                          }`}
+                          onClick={() => setDraft({ provider: provider.key, model })}
+                        >
+                          {/* Radio Selector */}
+                          <div className="mt-0.5 flex-shrink-0">
+                            <span
+                              className={`flex items-center justify-center w-4 h-4 rounded-full border transition ${
+                                isSelected
+                                  ? 'border-cyan-400 bg-cyan-400 text-slate-950'
+                                  : 'border-slate-600 bg-transparent'
+                              }`}
+                            >
+                              {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-slate-950" />}
+                            </span>
+                          </div>
+
+                          {/* Content */}
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                              <div className="flex items-center gap-2">
+                                <h3 className="text-sm font-semibold text-white tracking-tight">
+                                  {friendlyName}
+                                </h3>
+                                <code className="text-[10.5px] font-mono text-cyan-400/90 bg-cyan-950/30 px-1.5 py-0.5 rounded border border-cyan-800/30 truncate max-w-[200px] sm:max-w-none">
+                                  {model}
+                                </code>
+                              </div>
+                              <span className={`text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-md border ${badge.color}`}>
+                                {badge.label}
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                              {desc}
+                            </p>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Modal Footer */}
+        <div className="flex items-center justify-between border-t border-white/[0.08] px-6 py-4 bg-[#0a111c]">
+          <div className="min-w-0">
+            {draft ? (
+              <p className="text-xs text-slate-300 truncate">
+                <span className="text-slate-500">Selected: </span>
+                <span className="font-semibold text-white">{formatModelName(draft.model)}</span>
+                <span className="text-slate-500 font-mono text-[11px] ml-1.5">({draft.model})</span>
+              </p>
+            ) : (
+              <p className="text-xs text-slate-500">No model chosen</p>
+            )}
+          </div>
+          <div className="flex items-center gap-2.5 flex-shrink-0">
+            <button
+              type="button"
+              className="px-4 py-2 rounded-lg border border-slate-700/60 bg-transparent text-slate-300 hover:text-white hover:border-slate-600 text-xs font-semibold transition cursor-pointer"
+              onClick={onClose}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="px-4 py-2 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-slate-950 text-xs font-bold transition shadow-[0_0_15px_rgba(18,220,229,0.3)] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              disabled={!draft}
+              onClick={() => draft && onSave(draft)}
+            >
+              Apply Model
+            </button>
+          </div>
         </div>
       </div>
     </div>
   );
 }
 
-function StartSession({ initialTitle, model, company, companies, onBack, onStarted, onOpenModelPicker }) {
-  const [name, setName] = useState(initialTitle || '');
-  const [prompt, setPrompt] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
-  const workspaceList = Array.isArray(companies) && companies.length > 0 ? companies : (company ? [company] : []);
-  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState(company?._id || '');
-
-  const submit = async (event) => {
-    event.preventDefault();
-    setError('');
-    if (!name.trim()) {
-      setError('Give the session a name so you can find it later.');
-      return;
-    }
-    if (!prompt.trim()) {
-      setError('Describe what you want the agent to build or fix.');
-      return;
-    }
-    setSubmitting(true);
-    try {
-      const payload = {
-        taskTitle: name.trim(),
-        summary: prompt.trim(),
-      };
-      if (model?.provider && model?.model) {
-        payload.provider = model.provider;
-        payload.model = model.model;
-      }
-      const chosenId = selectedWorkspaceId || company?._id;
-      if (chosenId) payload.workspaceId = chosenId;
-      const data = await agentApi.delegate(payload);
-      const execution = data.execution || {};
-      await onStarted(execution._id || execution.id);
-    } catch (err) {
-      setError(err.message || 'The session could not be started.');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  return (
-    <>
-      <button type="button" className={s.backLink} onClick={onBack}>
-        <ArrowLeft size={18} /> Back to overview
-      </button>
-      <h1 className={s.detailTitle}>Start your first Session</h1>
-      <p className={s.subtitle}>Give your agent a clear task. You can review every change before merging.</p>
-
-      <form className={s.formCard} onSubmit={submit}>
-        <h2 className={s.formTitle}>Session details</h2>
-        <p className={s.formSub}>The agent works on a new branch. Nothing is merged without your approval.</p>
-        {error && <p className={s.alert}>{error}</p>}
-
-        <label className={s.field}>
-          <span className={s.fieldLabel}>Session name</span>
-          <input
-            className={s.input}
-            value={name}
-            maxLength={150}
-            onChange={(event) => setName(event.target.value)}
-            placeholder="e.g. Add API rate limiting"
-            autoFocus
-          />
-          <p className={s.counter}>{name.length}/150</p>
-        </label>
-
-        <label className={s.field}>
-          <span className={s.fieldLabel}>What do you want to build or fix?</span>
-          <textarea
-            className={s.textarea}
-            value={prompt}
-            maxLength={4000}
-            onChange={(event) => setPrompt(event.target.value)}
-            placeholder="Describe the goal, expected behavior, and any requirements..."
-          />
-          <p className={s.counter}>{prompt.length}/4000</p>
-        </label>
-
-        <div className={s.fieldRow}>
-          <div className={s.field}>
-            <span className={s.fieldLabel}>Repository / Workspace</span>
-            {workspaceList.length > 1 ? (
-              <select
-                className={s.select}
-                value={selectedWorkspaceId}
-                onChange={(e) => setSelectedWorkspaceId(e.target.value)}
-              >
-                <option value="">Personal workspace</option>
-                {workspaceList.map((ws) => (
-                  <option key={ws._id} value={ws._id}>{ws.name}</option>
-                ))}
-              </select>
-            ) : (
-              <div className={s.input} style={{ color: '#9ab0ba' }}>
-                {workspaceList[0]?.name || 'Personal workspace'}
-              </div>
-            )}
-            <p className={s.hint}>The agent reads the codebase in this workspace.</p>
-          </div>
-          <div className={s.field}>
-            <span className={s.fieldLabel}>Base branch</span>
-            <div className={s.input} style={{ color: '#9ab0ba' }}>main</div>
-            <p className={s.hint}>Sessions start from main and never merge on their own.</p>
-          </div>
-        </div>
-
-        <div className={s.field}>
-          <span className={s.fieldLabel}>AI Model</span>
-          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-            <div className={s.input} style={{ flex: 1, minWidth: 220, color: '#dcebf1' }}>
-              {model ? model.model : 'Provider default'}
-            </div>
-            <button type="button" className={`${s.button} ${s.buttonSmall}`} onClick={onOpenModelPicker}>
-              <Settings2 size={14} /> Change
-            </button>
-          </div>
-        </div>
-
-        <div className={s.formActions}>
-          <button type="button" className={s.button} onClick={onBack} disabled={submitting}>Cancel</button>
-          <button type="submit" className={s.buttonPrimary} disabled={submitting}>
-            {submitting ? <Loader2 size={16} className={s.spinner} /> : null}
-            {submitting ? 'Starting…' : 'Begin Session'}
-          </button>
-        </div>
-      </form>
-    </>
-  );
-}
-
-function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onSubmitTweak, onNewSession, onOpenModelPicker, selectedModel, busy, notice, error, onApprove, onReject, onCancel, onRetry }) {
+function SessionDetail({ execution, liveStream = null, nowMs, tab, onTab, onBack, onTweak, onRefresh, onSubmitTweak, onOpenModelPicker, selectedModel, busy, notice, error, onApprove, onReject, onCancel, onRetry }) {
   const [confirmReject, setConfirmReject] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [instruction, setInstruction] = useState('');
   const terminalListRef = useRef(null);
+  const liveStreamPreRef = useRef(null);
   const meta = statusMeta(execution.status);
   const reviewable = REVIEWABLE.includes(execution.status);
   const running = IN_PROGRESS.includes(execution.status);
@@ -935,6 +1075,12 @@ function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onSu
       terminalListRef.current.scrollTop = terminalListRef.current.scrollHeight;
     }
   }, [tab, running, logs.length]);
+
+  useEffect(() => {
+    if (running && liveStreamPreRef.current) {
+      liveStreamPreRef.current.scrollTop = liveStreamPreRef.current.scrollHeight;
+    }
+  }, [running, liveStream?.preview, liveStream?.chars]);
   const checks = useMemo(() => validationRows(execution.validationResult), [execution.validationResult]);
   const failedChecks = checks.filter((check) => String(check.status).toLowerCase() === 'failed').length;
   const passedChecks = checks.filter((check) => ['passed', 'success'].includes(String(check.status).toLowerCase())).length;
@@ -964,18 +1110,20 @@ function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onSu
 
       <div className={s.detailHead}>
         <div className={s.sessionHeading}>
-          <h1 className={s.detailTitle}>{execution.taskTitle || 'Untitled session'}</h1>
+          <div className={s.sessionTitleRow}>
+            <h1 className={s.detailTitle}>{execution.taskTitle || 'Untitled session'}</h1>
+            <span className={`${s.sessionStatus} ${activityState ? s[`sessionStatus_${activityState}`] : TONE_CLASS[meta.tone] || ''}`} aria-live="polite">
+              <span className={s.sessionStatusDot} />
+              {activityLabel}
+            </span>
+          </div>
           <p className={s.detailSub}>
             {execution.taskId ? `${String(execution.taskId).slice(-8).toUpperCase()} · ` : ''}
             {execution.branch || 'Branch pending'}
           </p>
-          <span className={`${s.sessionStatus} ${activityState ? s[`sessionStatus_${activityState}`] : TONE_CLASS[meta.tone] || ''}`} aria-live="polite">
-            <span className={s.sessionStatusDot} />
-            {activityLabel}
-          </span>
         </div>
         <div className={s.detailActions}>
-          {reviewable && <button type="button" className={s.buttonPrimary} onClick={() => onTab('diff')}><FileCode2 size={16} /> Review Now</button>}
+          {reviewable && tab !== 'diff' && <button type="button" className={s.buttonPrimary} onClick={() => onTab('diff')}><FileCode2 size={16} /> Review Now</button>}
           {reviewable && tab === 'diff' && (
             <>
               <button type="button" className={s.buttonPrimary} onClick={onApprove} disabled={busy}>
@@ -994,11 +1142,6 @@ function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onSu
           {execution.status === 'failed' && (
             <button type="button" className={s.buttonPrimary} onClick={onRetry} disabled={busy}>
               {busy ? <Loader2 size={16} className={s.spinner} /> : <RefreshCw size={15} />} Retry
-            </button>
-          )}
-          {!reviewable && (merged || rejected || cancelled) && (
-            <button type="button" className={s.buttonPrimary} onClick={onNewSession}>
-              <Sparkles size={15} /> Start New Session
             </button>
           )}
           {!running && !reviewable && !merged && !rejected && !cancelled && execution.status !== 'failed' && (
@@ -1126,23 +1269,46 @@ function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onSu
             </article>
           ))}
 
-          {(running || latestLogMessage) && (
+          {(running || latestLogMessage || liveStream) && (
             <article className={s.sessionActivityCard} aria-live="polite">
               <div className={s.sessionMessageHead}>
                 <span className={s.sessionActivityTitle}>
                   <Loader2 size={15} className={running ? s.spinner : ''} />
                   Ephemeral Thought
-                  {execution.startedAt && (
+                  {(execution.startedAt || execution.createdAt) && (
                     <span className={s.sessionActivityDuration}>
-                      {formatDuration(execution.startedAt, endOf(execution))}
+                      {formatDuration(execution.startedAt || execution.createdAt, endOf(execution), nowMs)}
                     </span>
                   )}
                 </span>
-                {latestLog?.timestamp && (
-                  <time dateTime={isoDateTime(latestLog.timestamp)}>{formatMessageTime(latestLog.timestamp)}</time>
+                {(liveStream?.updatedAt || latestLog?.timestamp) && (
+                  <time dateTime={isoDateTime(liveStream?.updatedAt || latestLog?.timestamp)}>
+                    {formatMessageTime(liveStream?.updatedAt || latestLog?.timestamp)}
+                  </time>
                 )}
               </div>
-              <p>{latestLogMessage || 'The agent is preparing the first progress update.'}</p>
+              <p>{(running && liveStream?.message) || latestLogMessage || 'The agent is preparing the first progress update.'}</p>
+              {running && liveStream && (liveStream.path || liveStream.chars > 0) && (
+                <div className={s.liveStreamMeta}>
+                  {liveStream.path && (
+                    <span className={s.liveStreamFile}>
+                      <FileCode2 size={12} />
+                      {liveStream.path}
+                    </span>
+                  )}
+                  {liveStream.chars > 0 && (
+                    <span className={s.liveStreamChars}>
+                      {liveStream.chars.toLocaleString()} chars streamed
+                    </span>
+                  )}
+                </div>
+              )}
+              {running && liveStream?.preview && (
+                <pre ref={liveStreamPreRef} className={s.liveStreamPreview}>
+                  <code>{liveStream.preview}</code>
+                  <span className={s.streamCursor} aria-hidden="true" />
+                </pre>
+              )}
             </article>
           )}
 
@@ -1156,7 +1322,7 @@ function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onSu
           )}
 
           {(execution.summary || files.length > 0 || running) && (
-            <AgentResponseCard execution={execution} files={files} running={running} />
+            <AgentResponseCard execution={execution} files={files} running={running} nowMs={nowMs} />
           )}
 
           {planSteps.length > 0 && (
@@ -1341,11 +1507,11 @@ function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onSu
                   : reviewable
                     ? 'Ask agent or type @ to mention a subagent'
                     : merged
-                      ? 'Session complete — start a new session to continue.'
+                      ? 'Session merged and complete.'
                       : cancelled
-                        ? 'Session stopped — start a new session to try again.'
+                        ? 'Session stopped.'
                         : rejected
-                          ? 'Session rejected — start a new session to try again.'
+                          ? 'Session rejected.'
                           : execution.status === 'failed'
                             ? 'Describe the fix you want and retry…'
                             : 'Ask agent or type @ to mention a subagent'
@@ -1370,16 +1536,7 @@ function SessionDetail({ execution, tab, onTab, onBack, onTweak, onRefresh, onSu
                 {busy ? <Loader2 size={15} className={s.spinner} /> : 'Execute'}
                 {!busy && <span aria-hidden="true">↑</span>}
               </button>
-            ) : (
-              <button
-                type="button"
-                className={s.buttonPrimary}
-                onClick={onNewSession}
-                disabled={running || busy}
-              >
-                <Sparkles size={14} /> New Session
-              </button>
-            )}
+            ) : null}
           </form>
         </div>
         </>
@@ -1547,6 +1704,82 @@ function TweakSession({ execution, onBack, onSubmit, busy, error }) {
   );
 }
 
+function AiAgentOverviewSkeleton() {
+  return (
+    <div className="flex min-h-[calc(100vh-4rem)] flex-col gap-5 p-6 lg:p-7" role="status" aria-label="Loading AI Agent overview">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div className="space-y-2.5">
+          <div className="h-3 w-28 animate-pulse rounded bg-white/[0.07]" />
+          <div className="h-8 w-56 animate-pulse rounded bg-white/[0.09]" />
+          <div className="h-3.5 w-80 max-w-full animate-pulse rounded bg-white/[0.05]" />
+        </div>
+        <div className="flex flex-wrap gap-2.5">
+          <div className="h-9 w-20 animate-pulse rounded-lg bg-[#101d2c]" />
+          <div className="h-9 w-36 animate-pulse rounded-lg bg-[#101d2c]" />
+          <div className="h-9 w-40 animate-pulse rounded-lg bg-[#12dce5]/25" />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {[0, 1, 2, 3].map((item) => (
+          <div key={item} className="rounded-xl border border-white/[0.08] bg-[#101d2c]/85 px-4 py-3.5">
+            <div className="flex items-center justify-between">
+              <div className="h-3 w-24 animate-pulse rounded bg-white/[0.07]" />
+              <div className="h-4 w-16 animate-pulse rounded-full bg-white/[0.06]" />
+            </div>
+            <div className="mt-3 h-6 w-12 animate-pulse rounded bg-white/[0.09]" />
+            <div className="mt-2.5 h-2.5 w-28 animate-pulse rounded bg-white/[0.05]" />
+          </div>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <div className="rounded-xl border border-white/[0.08] bg-[#101d2c]/85 p-5 lg:col-span-7 space-y-4">
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 animate-pulse rounded-xl bg-[#12dce5]/15" />
+            <div className="space-y-2 flex-1">
+              <div className="h-4 w-48 animate-pulse rounded bg-white/[0.09]" />
+              <div className="h-3 w-72 max-w-full animate-pulse rounded bg-white/[0.05]" />
+            </div>
+          </div>
+          <div className="h-20 animate-pulse rounded-lg border border-white/[0.06] bg-[#0a0d15]" />
+          <div className="h-14 animate-pulse rounded-lg border border-white/[0.06] bg-[#0a0d15]" />
+        </div>
+        <div className="rounded-xl border border-white/[0.08] bg-[#101d2c]/85 p-5 lg:col-span-5 space-y-4">
+          <div className="h-4 w-36 animate-pulse rounded bg-white/[0.08]" />
+          <div className="h-28 animate-pulse rounded-lg border border-white/[0.06] bg-[#0a0d15]" />
+          <div className="h-9 animate-pulse rounded-lg border border-white/[0.06] bg-[#0a0d15]" />
+        </div>
+      </div>
+
+      <div className="h-48 animate-pulse rounded-xl border border-white/[0.08] bg-[#101d2c]/70" />
+    </div>
+  );
+}
+
+function mergeSessionRecord(existing, incoming, { isLite = false } = {}) {
+  if (!existing) return incoming;
+  if (!incoming) return existing;
+  const existingLogs = Array.isArray(existing.terminalLog) ? existing.terminalLog : [];
+  const incomingLogs = Array.isArray(incoming.terminalLog) ? incoming.terminalLog : [];
+  const mergedLogs = incomingLogs.length >= existingLogs.length
+    ? incomingLogs
+    : existingLogs;
+
+  const preserveFullFiles = isLite
+    && Array.isArray(existing.proposedChanges)
+    && existing.proposedChanges.some((item) => item && (item.diff || item.content || item.originalContent))
+    && Array.isArray(incoming.proposedChanges)
+    && !incoming.proposedChanges.some((item) => item && (item.diff || item.content || item.originalContent));
+
+  return {
+    ...existing,
+    ...incoming,
+    ...(preserveFullFiles ? { proposedChanges: existing.proposedChanges } : {}),
+    terminalLog: mergedLogs,
+  };
+}
+
 function AiAgentsPage() {
   const router = useRouter();
   const user = useAuthStore((state) => state.user);
@@ -1555,86 +1788,200 @@ function AiAgentsPage() {
   const userId = user?._id || user?.id || user?.userId || null;
 
   const view = router.query.view;
-  const sessionId = router.query.session;
+  const sessionId = router.query.session || router.query.executionId || router.query.id;
 
+  const [hasHydrated, setHasHydrated] = useState(false);
   const [tab, setTab] = useState('terminal');
   const activeTab = ['terminal', 'diff', 'validation'].includes(tab) ? tab : 'terminal';
 
-  const [sessions, setSessions] = useState([]);
-  const [loadingSessions, setLoadingSessions] = useState(true);
+  const cachedSessions = readAgentSessionsSnapshot(userId);
+  const [sessions, setSessions] = useState(() => (Array.isArray(cachedSessions) ? cachedSessions : []));
+  const [loadingSessions, setLoadingSessions] = useState(() => !Array.isArray(cachedSessions));
+  const hasLoadedSessionsRef = useRef(Array.isArray(cachedSessions));
+  const [liveStreamById, setLiveStreamById] = useState({});
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [actionError, setActionError] = useState('');
+
+  useEffect(() => {
+    setHasHydrated(true);
+  }, []);
+
+  const mergeLiteSessions = useCallback((incomingList) => {
+    writeAgentSessionsSnapshot(userId, incomingList);
+    setSessions((prev) => {
+      const prevById = new Map(prev.map((item) => [String(item._id), item]));
+      return incomingList.map((item) => mergeSessionRecord(prevById.get(String(item._id)), item, { isLite: true }));
+    });
+  }, [userId]);
+
+  const loadSessionDetail = useCallback(async (targetId, { forceRefresh = true } = {}) => {
+    if (!targetId) return null;
+    try {
+      const data = await agentApi.session(targetId, forceRefresh ? { forceRefresh: true } : undefined);
+      if (data?.execution) {
+        setSessions((prev) => {
+          const exists = prev.some((item) => String(item._id) === String(data.execution._id));
+          if (!exists) return [data.execution, ...prev];
+          return prev.map((item) => (
+            String(item._id) === String(data.execution._id)
+              ? mergeSessionRecord(item, data.execution, { isLite: false })
+              : item
+          ));
+        });
+        return data.execution;
+      }
+    } catch {
+      // keep existing session snapshot on transient error
+    }
+    return null;
+  }, []);
 
   useEffect(() => {
     let active = true;
     (async () => {
       try {
-        const data = await agentApi.sessions({ noCache: true, timeoutMs: 30000 });
+        const data = await agentApi.sessions({ lite: true, timeoutMs: 30000 });
         if (!active) return;
         if (data.success && Array.isArray(data.sessions)) {
-          setSessions(data.sessions);
-        } else {
+          hasLoadedSessionsRef.current = true;
+          mergeLiteSessions(data.sessions);
+        } else if (!hasLoadedSessionsRef.current) {
           setSessions([]);
         }
       } catch (err) {
         if (!active) return;
         console.warn('Failed to load agent sessions:', err.message);
-        setLoadError(err.message || 'Could not load agent sessions. Please try refreshing.');
-        setSessions([]);
+        if (!hasLoadedSessionsRef.current) {
+          setLoadError(err.message || 'Could not load agent sessions. Please try refreshing.');
+          setSessions([]);
+        }
       } finally {
         if (active) setLoadingSessions(false);
       }
     })();
     return () => { active = false; };
-  }, []);
+  }, [mergeLiteSessions]);
+
+  useEffect(() => {
+    if (!sessionId) return;
+    loadSessionDetail(sessionId, { forceRefresh: true });
+  }, [sessionId, loadSessionDetail]);
 
   const refreshSessions = useCallback(async () => {
     try {
-      const data = await agentApi.sessions({ noCache: true, timeoutMs: 30000 });
+      const data = await agentApi.sessions({ lite: true, forceRefresh: true, timeoutMs: 30000 });
       if (data.success && Array.isArray(data.sessions)) {
-        setSessions(data.sessions);
+        hasLoadedSessionsRef.current = true;
+        mergeLiteSessions(data.sessions);
         setLoadError('');
+      }
+      if (sessionId) {
+        loadSessionDetail(sessionId, { forceRefresh: true });
       }
     } catch {
       // keep previous data on error
     }
-  }, []);
+  }, [mergeLiteSessions, sessionId, loadSessionDetail]);
+
+  const syncSessions = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await refreshSessions();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refreshSessions]);
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [search, setSearch] = useState('');
   const [model, setModel] = useState(null);
   const [showModelPicker, setShowModelPicker] = useState(false);
 
-  // Live status arrives over the socket (below). Polling is only the fallback:
-  // fast while work is in progress, slower while a run waits for review.
+  // Live status arrives instantaneously via WebSocket. Smooth 1s timer ticks
+  // locally while any run is active; background poll stays only as a safety net.
   const hasWorkingSession = sessions.some((session) => IN_PROGRESS.includes(session.status));
   const hasWaitingSession = sessions.some((session) => REVIEWABLE.includes(session.status));
+
+  useEffect(() => {
+    if (!hasWorkingSession) return undefined;
+    setNowMs(Date.now());
+    const tickId = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(tickId);
+  }, [hasWorkingSession]);
+
   useEffect(() => {
     if (!hasWorkingSession && !hasWaitingSession) return undefined;
-    const interval = setInterval(() => refreshSessions(), hasWorkingSession ? 4000 : 15000);
+    const interval = setInterval(() => refreshSessions(), hasWorkingSession ? 15000 : 30000);
     return () => clearInterval(interval);
   }, [refreshSessions, hasWorkingSession, hasWaitingSession]);
+
+  useEffect(() => {
+    return subscribeRealtimeDomain(['agents'], () => {
+      refreshSessions();
+    }, { debounceMs: 250 });
+  }, [refreshSessions]);
 
   useAgentExecutionRealtime(
     useCallback((update) => {
       const id = String(update.executionId);
       setSessions((prev) => prev.map((item) => (
-        String(item._id) === id ? { ...item, status: update.status } : item
+        String(item._id) === id
+          ? {
+              ...item,
+              status: update.status,
+              ...(update.completedAt ? { completedAt: update.completedAt } : {}),
+              ...(update.summary ? { summary: update.summary } : {}),
+            }
+          : item
       )));
-      // Pull the full record too (summary, changed files, progress).
+      if (!IN_PROGRESS.includes(update.status)) {
+        setLiveStreamById((prev) => {
+          if (!prev[id]) return prev;
+          const next = { ...prev };
+          delete next[id];
+          return next;
+        });
+      }
+      if (String(sessionId) === id) {
+        loadSessionDetail(id, { forceRefresh: true });
+      }
       refreshSessions();
-    }, [refreshSessions]),
+    }, [refreshSessions, sessionId, loadSessionDetail]),
     useCallback((progress) => {
       const id = String(progress.executionId);
       const message = progress.message || progress.status;
       if (!message) return;
+      const meta = progress.metadata || null;
+      const ts = progress.timestamp || new Date().toISOString();
+
+      if (progress.phase === 'stream' || ['writing_file', 'planning', 'generation', 'thinking', 'research'].includes(progress.phase)) {
+        setLiveStreamById((prev) => {
+          const prior = prev[id] || {};
+          return {
+            ...prev,
+            [id]: {
+              message,
+              path: meta?.path !== undefined ? meta.path : prior.path,
+              preview: typeof meta?.preview === 'string' ? meta.preview : prior.preview,
+              chars: typeof meta?.chars === 'number' ? meta.chars : prior.chars,
+              kind: meta?.kind || progress.phase,
+              updatedAt: ts,
+            },
+          };
+        });
+      }
+
+      if (progress.ephemeral || progress.phase === 'stream') return;
+
       setSessions((prev) => prev.map((item) => {
         if (String(item._id) !== id) return item;
         const entry = {
-          timestamp: progress.timestamp || new Date().toISOString(),
+          timestamp: ts,
           type: progress.phase || 'progress',
           message,
-          metadata: progress.metadata || null,
+          metadata: meta,
         };
         const existing = Array.isArray(item.terminalLog) ? item.terminalLog : [];
         if (
@@ -1651,10 +1998,44 @@ function AiAgentsPage() {
   useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(MODEL_PREFERENCE_KEY) || 'null');
-      if (saved?.provider && saved?.model) setModel(saved);
+      if (
+        saved?.provider &&
+        saved?.model &&
+        saved.provider !== 'groq' &&
+        !saved.model.toLowerCase().includes('groq') &&
+        saved.model !== 'openai/gpt-oss-120b'
+      ) {
+        setModel(saved);
+      } else {
+        localStorage.removeItem(MODEL_PREFERENCE_KEY);
+      }
     } catch {
-      // ignore malformed preference
+      localStorage.removeItem(MODEL_PREFERENCE_KEY);
     }
+  }, []);
+
+  useEffect(() => {
+    apiFetch('/api/ai-pair/providers')
+      .then((data) => {
+        const clean = (data?.providers || [])
+          .filter((p) => p.key !== 'groq')
+          .flatMap((p) => (p.models || [p.model]).map((m) => ({ provider: p.key, model: m })))
+          .filter((item) => item.model && !item.model.toLowerCase().includes('groq'));
+        if (clean.length) {
+          setModel((prev) => {
+            if (
+              !prev ||
+              prev.provider === 'groq' ||
+              prev.model?.toLowerCase().includes('groq') ||
+              prev.model === 'openai/gpt-oss-120b'
+            ) {
+              return clean[0];
+            }
+            return prev;
+          });
+        }
+      })
+      .catch(() => {});
   }, []);
 
   // Deep links such as /ai-agents?session=ID&tab=diff must open that tab, not
@@ -1678,6 +2059,20 @@ function AiAgentsPage() {
     return { total: sessions.length, active, awaiting, merged };
   }, [sessions]);
 
+  const totalFilesTouched = useMemo(
+    () => sessions.reduce((total, item) => total + (filesOf(item).length || item.diffSummary?.filesChanged || 0), 0),
+    [sessions]
+  );
+
+  const spotlightSession = useMemo(() => {
+    if (!sessions.length) return null;
+    return (
+      sessions.find((item) => IN_PROGRESS.includes(item.status)) ||
+      sessions.find((item) => REVIEWABLE.includes(item.status)) ||
+      sessions[0]
+    );
+  }, [sessions]);
+
   const filtered = useMemo(() => {
     const needle = search.trim().toLowerCase();
     if (!needle) return sessions;
@@ -1699,8 +2094,14 @@ function AiAgentsPage() {
     setActionError('');
     setNotice('');
     try {
-      await agentApi.approve(session._id, session.taskId);
-      setNotice('Session approved and merged.');
+      const res = await agentApi.approve(session._id, session.taskId);
+      setNotice(
+        res?.autoDeploy?.triggered && res?.autoDeploy?.subdomain
+          ? `Session approved and merged — auto-deploying ${res.autoDeploy.subdomain}.buildrshq.dev.`
+          : res?.autoDeploy?.triggered
+          ? 'Session approved and merged — auto-deploying project.'
+          : 'Session approved and merged.'
+      );
       await refreshSessions();
     } catch (err) {
       const requestId = err?.requestId || err?.data?.requestId;
@@ -1794,33 +2195,36 @@ function AiAgentsPage() {
   }, []);
 
   const currentModelLabel = model?.model || 'Provider default';
+  const isSessionView = Boolean(sessionId);
+
+  useEffect(() => {
+    if (router.query.view === 'start') {
+      router.replace('/ai-agents');
+    }
+  }, [router.query.view, router]);
+
+  if (!hasHydrated && !isSessionView) {
+    return (
+      <div className="min-h-screen bg-[#0f131c] p-6 lg:p-7 text-white">
+        <div className="mx-auto max-w-[1600px]">
+          <AiAgentOverviewSkeleton />
+        </div>
+      </div>
+    );
+  }
 
   const body = (() => {
-    if (view === 'start') {
-      return (
-        <StartSession
-          initialTitle={typeof router.query.title === 'string' ? router.query.title : ''}
-          model={model}
-          company={selectedCompany}
-          companies={companies}
-          onBack={() => router.push('/ai-agents')}
-          onStarted={async (id) => {
-            setActionError('');
-            await refreshSessions();
-            if (id) router.replace({ pathname: '/ai-agents', query: { session: id } });
-          }}
-          onOpenModelPicker={() => setShowModelPicker(true)}
-        />
-      );
-    }
-
     if (sessionId) {
       if (!session && loadingSessions) {
-        return <div className={s.stateBlock}><Loader2 size={22} className={s.spinner} /> Loading session…</div>;
+        return (
+          <div className={s.page}>
+            <div className={s.stateBlock}><Loader2 size={22} className={s.spinner} /> Loading session…</div>
+          </div>
+        );
       }
       if (!session) {
         return (
-          <>
+          <div className={s.page}>
             <button type="button" className={s.backLink} onClick={() => router.push('/ai-agents')}>
               <ArrowLeft size={18} /> Back to sessions
             </button>
@@ -1832,231 +2236,430 @@ function AiAgentsPage() {
               </div>
             </div>
             {loadError && <p className={s.alert}>{loadError}</p>}
-          </>
+          </div>
         );
       }
       if (view === 'tweak') {
         return (
-          <TweakSession
-            execution={session}
-            onBack={() => router.push({ pathname: '/ai-agents', query: { session: session._id } })}
-            onSubmit={submitTweak}
-            busy={busy}
-            error={actionError}
-          />
+          <div className={s.page}>
+            <TweakSession
+              execution={session}
+              onBack={() => router.push({ pathname: '/ai-agents', query: { session: session._id } })}
+              onSubmit={submitTweak}
+              busy={busy}
+              error={actionError}
+            />
+          </div>
         );
       }
       return (
-        <SessionDetail
-          execution={session}
-          tab={activeTab}
-          onTab={(next) => {
-            setTab(next);
-            router.replace({ pathname: '/ai-agents', query: { session: session._id, tab: next } }, undefined, { shallow: true });
-          }}
-          onBack={() => router.push('/ai-agents')}
-          onTweak={() => router.push({ pathname: '/ai-agents', query: { session: session._id, view: 'tweak' } })}
-          onRefresh={() => refreshSessions()}
-          onRetry={retrySession}
-          onSubmitTweak={submitTweak}
-          onNewSession={() => router.push('/ai-agents?view=start')}
-          onOpenModelPicker={() => setShowModelPicker(true)}
-          selectedModel={model}
-          busy={busy}
-          notice={notice}
-          error={actionError}
-          onApprove={approve}
-          onReject={reject}
-          onCancel={cancelRun}
-        />
+        <div className={s.page}>
+          <SessionDetail
+            execution={session}
+            liveStream={liveStreamById[String(session._id)] || null}
+            nowMs={nowMs}
+            tab={activeTab}
+            onTab={(next) => {
+              setTab(next);
+              router.replace({ pathname: '/ai-agents', query: { session: session._id, tab: next } }, undefined, { shallow: true });
+            }}
+            onBack={() => router.push('/ai-agents')}
+            onTweak={() => router.push({ pathname: '/ai-agents', query: { session: session._id, view: 'tweak' } })}
+            onRefresh={() => refreshSessions()}
+            onRetry={retrySession}
+            onSubmitTweak={submitTweak}
+            onOpenModelPicker={() => setShowModelPicker(true)}
+            selectedModel={model}
+            busy={busy}
+            notice={notice}
+            error={actionError}
+            onApprove={approve}
+            onReject={reject}
+            onCancel={cancelRun}
+          />
+        </div>
       );
     }
 
     if (loadingSessions && !sessions.length) {
-      return <div className={s.stateBlock}><Loader2 size={22} className={s.spinner} /> Loading sessions…</div>;
+      return <AiAgentOverviewSkeleton />;
     }
 
+    const spotlightMeta = spotlightSession ? statusMeta(spotlightSession.status) : null;
+    const spotlightProgress = spotlightSession ? progressOf(spotlightSession) : null;
+    const spotlightRunning = spotlightSession ? IN_PROGRESS.includes(spotlightSession.status) : false;
+    const spotlightReview = spotlightSession ? REVIEWABLE.includes(spotlightSession.status) : false;
+
+    const statusLine = stats.active > 0
+      ? { dot: 'bg-[#12dce5] animate-pulse', text: `${stats.active} active agent run${stats.active === 1 ? '' : 's'} executing on isolated branches.` }
+      : stats.awaiting > 0
+        ? { dot: 'bg-[#e5b84a]', text: `${stats.awaiting} completed run${stats.awaiting === 1 ? '' : 's'} awaiting your review and merge approval.` }
+        : { dot: 'bg-[#56e5a9]', text: 'Agent runtime ready. Tasks run on isolated branches and never auto-merge.' };
+
+    const kpis = [
+      {
+        label: 'Total Sessions',
+        status: sessions.length ? 'Live sync' : 'Ready',
+        dot: 'bg-[#12dce5]',
+        statusClass: 'border-[#12dce5]/25 bg-[#12dce5]/10 text-[#a4edf0]',
+        value: stats.total,
+        hint: 'Across this workspace',
+      },
+      {
+        label: 'Active Now',
+        status: stats.active > 0 ? 'Executing' : 'Idle',
+        dot: stats.active > 0 ? 'bg-[#e5b84a] animate-pulse' : 'bg-[#909cad]',
+        statusClass: stats.active > 0
+          ? 'border-[#e5b84a]/25 bg-[#e5b84a]/10 text-[#e5b84a]'
+          : 'border-white/[0.1] bg-white/[0.04] text-[#9aaeba]',
+        value: stats.active,
+        hint: 'Isolated branch workers',
+      },
+      {
+        label: 'Awaiting Review',
+        status: stats.awaiting > 0 ? 'Action needed' : 'Clear',
+        dot: stats.awaiting > 0 ? 'bg-[#12dce5]' : 'bg-[#56e5a9]',
+        statusClass: stats.awaiting > 0
+          ? 'border-[#12dce5]/25 bg-[#12dce5]/10 text-[#a4edf0]'
+          : 'border-[#56e5a9]/25 bg-[#56e5a9]/10 text-[#56e5a9]',
+        value: stats.awaiting,
+        hint: 'Ready for diff & merge',
+      },
+      {
+        label: 'Merged Sessions',
+        status: 'Delivered',
+        dot: 'bg-[#56e5a9]',
+        statusClass: 'border-[#56e5a9]/25 bg-[#56e5a9]/10 text-[#56e5a9]',
+        value: stats.merged,
+        hint: 'Approved into base branch',
+      },
+    ];
+
     return (
-      <>
-        <div className={s.headRow}>
+      <div className="flex min-h-[calc(100vh-4rem)] flex-col gap-5 p-6 lg:p-7">
+        {/* Header */}
+        <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
-            <p className={s.breadcrumb}>Build / AI Agent</p>
-            <h1 className={s.title}>AI Agent Overview</h1>
-            <p className={s.subtitle}>Monitor your agent, track work, and manage sessions.</p>
+            <p className="mb-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#12dce5]">
+              Build / AI Agent
+            </p>
+            <h1 className="text-[28px] sm:text-[32px] font-bold tracking-[-0.025em] leading-[1.15] text-white">
+              AI Agent Overview
+            </h1>
+            <p className="mt-1.5 flex items-center gap-2 text-[13px] text-[#9aaeba]">
+              <span className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${statusLine.dot}`} aria-hidden="true" />
+              <span>{statusLine.text}</span>
+            </p>
           </div>
-          <div className={s.headActions}>
-            <button type="button" className={s.button} onClick={() => setShowModelPicker(true)}>
-              Change AI Model
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={syncSessions}
+              disabled={refreshing}
+              title="Refresh agent sessions"
+              className="ov-btn-outline inline-flex items-center gap-2"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin text-[#12dce5]' : ''}`} />
+              <span>{refreshing ? 'Syncing' : 'Sync'}</span>
             </button>
-            <button type="button" className={s.buttonPrimary} onClick={() => router.push('/ai-agents?view=start')}>
-              <Sparkles size={16} /> Start new session
+            <button
+              type="button"
+              className="ov-btn-outline"
+              onClick={() => setShowModelPicker(true)}
+            >
+              <Settings2 className="h-3.5 w-3.5 text-[#a4edf0]" />
+              <span>Change AI Model</span>
             </button>
           </div>
-        </div>
+        </header>
 
-        {loadError && <p className={s.alert}>{loadError}</p>}
-        {actionError && !sessionId && <p className={s.alert}>{actionError}</p>}
+        {loadError && (
+          <div role="alert" className="rounded-xl border border-[#ec1414]/25 bg-[#101d2c]/90 px-4 py-3 text-[13px] text-[#ec8f8f]">
+            {loadError}
+          </div>
+        )}
+        {actionError && !sessionId && (
+          <div role="alert" className="rounded-xl border border-[#ec1414]/25 bg-[#101d2c]/90 px-4 py-3 text-[13px] text-[#ec8f8f]">
+            {actionError}
+          </div>
+        )}
 
-        {sessions.length > 0 && (
-          <>
-            <div className={s.statsGrid}>
-              <div className={s.statCard}>
-                <p className={s.statLabel}>Total sessions</p>
-                <p className={s.statValue}>{stats.total}</p>
-                <p className={s.statHint}>Across this workspace</p>
+        {/* Overview KPI Strip */}
+        <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="AI Agent metrics">
+          {kpis.map((stat) => (
+            <article
+              key={stat.label}
+              className="rounded-xl border border-white/[0.08] bg-[#101d2c]/90 px-4 py-3.5 shadow-[0_14px_34px_rgba(0,0,0,0.16)]"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-[12px] font-medium text-[#9aaeba]">{stat.label}</h2>
+                <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium ${stat.statusClass}`}>
+                  <span className={`h-1.5 w-1.5 rounded-full ${stat.dot}`} aria-hidden="true" />
+                  {stat.status}
+                </span>
               </div>
-              <div className={s.statCard}>
-                <p className={s.statLabel}>Active now</p>
-                <p className={s.statValue} style={{ color: '#e5b84a' }}>{stats.active}</p>
-                <p className={s.statHint}>Currently running</p>
-              </div>
-              <div className={s.statCard}>
-                <p className={s.statLabel}>Awaiting review</p>
-                <p className={s.statValue} style={{ color: '#12dce5' }}>{stats.awaiting}</p>
-                <p className={s.statHint}>Ready for your feedback</p>
-              </div>
-              <div className={s.statCard}>
-                <p className={s.statLabel}>Merged sessions</p>
-                <p className={s.statValue} style={{ color: '#30d158' }}>{stats.merged}</p>
-                <p className={s.statHint}>Successfully completed</p>
-              </div>
-            </div>
+              <p className="mt-2 font-mono text-[22px] font-bold leading-none tabular-nums text-white">
+                {stat.value}
+              </p>
+              <p className="mt-2 text-[11px] text-[#909cad]">{stat.hint}</p>
+            </article>
+          ))}
+        </section>
 
-            <div className={s.twoCol}>
-              <div className={s.panel}>
-                <div className={s.panelHead}>
-                  <h2 className={s.panelTitle}>Agent details</h2>
-                  <span className={`${s.statusPill} ${s.statusMerged}`}>Active</span>
-                </div>
-                <div className={s.panelBody}>
-                  <p className={s.agentName}>Your development teammate</p>
-                  <p className={s.muted}>Implements tasks, runs tests, and prepares changes for review.</p>
-                  <div className={s.metaRow}>
-                    <div>
-                      <p className={s.metaLabel}>Repository</p>
-                      <p className={s.metaValue}>{selectedCompany?.name || 'Personal workspace'}</p>
-                    </div>
-                    <div>
-                      <p className={s.metaLabel}>Workspace context</p>
-                      <p className={s.metaValue}>
-                        {sessions.length} session{sessions.length === 1 ? '' : 's'} ·{' '}
-                        {sessions.reduce((total, item) => total + (filesOf(item).length || 0), 0)} files changed
-                      </p>
-                    </div>
+        {/* Agent Command Deck */}
+        <section className="grid grid-cols-1 gap-4 lg:grid-cols-12" aria-label="Agent configuration and status">
+          {/* Left: Runtime & Execution Pipeline */}
+          <article className="flex flex-col justify-between rounded-xl border border-white/[0.08] bg-[#101d2c]/90 p-5 shadow-[0_14px_34px_rgba(0,0,0,0.16)] lg:col-span-7">
+            <div>
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#12dce5]/25 bg-[#12dce5]/[0.08]">
+                    <AgentCoreGlyph className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <h2 className="text-[15px] font-semibold tracking-tight text-white">
+                      Autonomous Engineering Agent
+                    </h2>
+                    <p className="mt-0.5 text-[12px] text-[#9aaeba]">
+                      Plans edits, writes code in isolation, runs validation checks, and opens diffs for approval.
+                    </p>
                   </div>
                 </div>
+                <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                  stats.active > 0
+                    ? 'border-[#12dce5]/30 bg-[#12dce5]/10 text-[#12dce5]'
+                    : 'border-[#56e5a9]/25 bg-[#56e5a9]/10 text-[#56e5a9]'
+                }`}>
+                  <span className={`h-1.5 w-1.5 rounded-full ${stats.active > 0 ? 'bg-[#12dce5] animate-pulse' : 'bg-[#56e5a9]'}`} aria-hidden="true" />
+                  {stats.active > 0 ? 'Executing' : 'Active'}
+                </span>
               </div>
 
-              <div className={s.panel}>
-                <div className={s.panelHead}>
-                  <p className={s.metaLabel} style={{ margin: 0 }}>Current AI model</p>
-                </div>
-                <div className={s.panelBody}>
-                  <p className={s.modelName}>{currentModelLabel}</p>
-                  <p className={s.modelNote}>Used for new agent sessions.</p>
-                  <div className={s.modelFooter}>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                      <Settings2 size={14} /> Code implementation &amp; validation
+              {spotlightSession ? (
+                <div className="mt-4 rounded-lg border border-white/[0.07] bg-[#0a0d15] p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#12dce5]">
+                      {spotlightRunning ? 'Live execution' : spotlightReview ? 'Ready for your review' : 'Latest session'}
+                    </span>
+                    <span className="font-mono text-[11px] text-[#748194]">
+                      {spotlightMeta?.label}
+                    </span>
+                  </div>
+                  <div className="mt-2 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                    <div className="min-w-0">
+                      <p className="truncate text-[13px] font-semibold text-white">
+                        {spotlightSession.taskTitle || 'Untitled session'}
+                      </p>
+                      <p className="mt-0.5 inline-flex max-w-full items-center gap-1.5 truncate font-mono text-[11px] text-[#909cad]">
+                        <GitBranch className="h-3 w-3 shrink-0 text-[#12dce5]" />
+                        <span className="truncate">{spotlightSession.branch || 'Branch pending'}</span>
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => openSession(spotlightSession._id)}
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#101d2c] px-3 py-1.5 text-[12px] font-medium text-[#a4edf0] transition hover:border-[#12dce5]/40 hover:text-white"
+                    >
+                      <span>{spotlightReview ? 'Review diff' : 'Inspect session'}</span>
+                      <ArrowUpRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <div className="mt-3 flex items-center gap-3">
+                    <div className="h-1 flex-1 overflow-hidden rounded-full bg-white/[0.06]">
+                      {spotlightProgress === null ? (
+                        <div className="h-full w-2/5 animate-pulse rounded-full bg-[#12dce5]" />
+                      ) : (
+                        <div
+                          className={`h-full rounded-full transition-all duration-300 ${
+                            spotlightRunning ? 'bg-[#e5b84a]' : spotlightMeta?.tone === 'merged' ? 'bg-[#56e5a9]' : 'bg-[#12dce5]'
+                          }`}
+                          style={{ width: `${spotlightProgress}%` }}
+                        />
+                      )}
+                    </div>
+                    <span className="font-mono text-[11px] tabular-nums text-[#9aaeba]">
+                      {spotlightProgress === null ? 'Running' : `${spotlightProgress}%`}
                     </span>
                   </div>
                 </div>
-              </div>
-            </div>
-
-            <div className={s.sectionHead}>
-              <div>
-                <h2 className={s.sectionTitle}>AI Agent Sessions</h2>
-                <p className={s.sectionCount}>{sessions.length} session{sessions.length === 1 ? '' : 's'}</p>
-              </div>
-              <label className={s.searchBox}>
-                <Search size={15} />
-                <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search session" aria-label="Search sessions" />
-              </label>
-            </div>
-
-            <div className={s.sessionTable}>
-              <div className={s.sessionTableHead}>
-                <span>Session / Branch</span>
-                <span>Status</span>
-                <span>Progress</span>
-                <span>Duration</span>
-                <span />
-              </div>
-              {filtered.length ? (
-                filtered.map((item) => (
-                  <SessionRow key={item._id} execution={item} onOpen={openSession} />
-                ))
               ) : (
-                <div className={s.stateBlock}>No sessions match “{search}”.</div>
+                <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  {[
+                    { step: '01', title: 'Plan & Scope', detail: 'Reads repo & linked specs' },
+                    { step: '02', title: 'Isolated Branch', detail: 'Edits code safely off main' },
+                    { step: '03', title: 'Diff & Spec Gate', detail: 'Validates before merge' },
+                  ].map((stage) => (
+                    <div
+                      key={stage.step}
+                      className="rounded-lg border border-white/[0.06] bg-[#0a0d15] px-3 py-2.5"
+                    >
+                      <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#12dce5]">
+                        Step {stage.step}
+                      </span>
+                      <p className="mt-1 text-[12px] font-semibold text-white">{stage.title}</p>
+                      <p className="mt-0.5 text-[11px] text-[#909cad]">{stage.detail}</p>
+                    </div>
+                  ))}
+                </div>
               )}
             </div>
-          </>
-        )}
 
-        {!sessions.length && (
-          <>
-            <div className={s.panel} style={{ marginTop: 26 }}>
-              <div className={s.panelBody} style={{ display: 'flex', justifyContent: 'space-between', gap: 20, flexWrap: 'wrap', alignItems: 'center' }}>
+            <div className="mt-4 grid grid-cols-1 divide-y divide-white/[0.06] overflow-hidden rounded-lg border border-white/[0.07] bg-[#0a0d15] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+              <div className="px-3.5 py-2.5">
+                <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-[#748194]">Workspace</p>
+                <p className="mt-1 flex items-center gap-1.5 truncate text-[12px] font-medium text-white">
+                  <BlueprintRepoGlyph className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">{selectedCompany?.name || 'Personal workspace'}</span>
+                </p>
+              </div>
+              <div className="px-3.5 py-2.5">
+                <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-[#748194]">Files Changed</p>
+                <p className="mt-1 flex items-center gap-1.5 font-mono text-[12px] font-medium tabular-nums text-white">
+                  <FileCode2 className="h-3.5 w-3.5 shrink-0 text-[#54a4f2]" />
+                  <span>{totalFilesTouched} total</span>
+                </p>
+              </div>
+              <div className="px-3.5 py-2.5">
+                <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-[#748194]">Merge Policy</p>
+                <p className="mt-1 flex items-center gap-1.5 text-[12px] font-medium text-[#56e5a9]">
+                  <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                  <span>Manual approval</span>
+                </p>
+              </div>
+            </div>
+          </article>
+
+          {/* Right: AI Model & Connected Workflow */}
+          <article className="flex flex-col justify-between rounded-xl border border-white/[0.08] bg-[#101d2c]/90 p-5 shadow-[0_14px_34px_rgba(0,0,0,0.16)] lg:col-span-5">
+            <div>
+              <div className="flex items-center justify-between gap-2">
                 <div>
-                  <p className={s.metaLabel}>Current AI model</p>
-                  <p className={s.modelName} style={{ margin: '2px 0 0' }}>{currentModelLabel}</p>
+                  <h2 className="text-[15px] font-semibold tracking-tight text-white">Current AI Model</h2>
+                  <p className="mt-0.5 text-[12px] text-[#9aaeba]">Active engine for new sessions.</p>
                 </div>
-                <div>
-                  <p className={s.metaLabel}>Connected repository</p>
-                  <p className={s.metaValue} style={{ margin: 0 }}>{selectedCompany?.name || 'Personal workspace'}</p>
+                <button
+                  type="button"
+                  onClick={() => setShowModelPicker(true)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-white/[0.1] bg-[#0a0d15] px-2.5 py-1 text-[11px] font-medium text-[#a4edf0] transition hover:border-[#12dce5]/40 hover:text-white"
+                >
+                  <Settings2 className="h-3 w-3" />
+                  <span>Switch</span>
+                </button>
+              </div>
+
+              <div className="mt-4 rounded-lg border border-white/[0.07] bg-[#0a0d15] p-4">
+                <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#12dce5]">
+                  {model?.provider ? `${model.provider} provider` : 'Default engine'}
+                </span>
+                <p className="mt-1.5 truncate text-[19px] font-semibold tracking-tight text-white">
+                  {currentModelLabel}
+                </p>
+                <p className="mt-1 text-[12px] leading-relaxed text-[#909cad]">
+                  Used for planning, code generation, and validation on isolated session branches.
+                </p>
+                <div className="mt-3.5 flex flex-wrap gap-1.5">
+                  {['Code generation', 'Multi-file diffs', 'Spec checks'].map((tag) => (
+                    <span
+                      key={tag}
+                      className="rounded-md border border-white/[0.08] bg-[#101d2c] px-2 py-0.5 font-mono text-[10.5px] text-[#a4edf0]"
+                    >
+                      {tag}
+                    </span>
+                  ))}
                 </div>
-                <span className={`${s.statusPill} ${s.statusMerged}`}>Ready for your first task</span>
               </div>
             </div>
 
-            <div className={s.sectionHead}>
-              <div>
-                <h2 className={s.sectionTitle}>AI Agent Sessions</h2>
-                <p className={s.sectionCount}>Your work will appear here once you start a session.</p>
-              </div>
-            </div>
-
-            <div className={s.emptyCard}>
-              <div className={s.emptyIcon}><Terminal size={26} /></div>
-              <h2 className={s.emptyTitle}>Your first task starts here</h2>
-              <p className={s.emptyText}>
-                Describe what you want to build or fix. Your agent will plan the work, make changes,
-                and run checks—all in a session you can follow.
+            <div className="mt-4 border-t border-white/[0.06] pt-3.5">
+              <p className="mb-2 text-[10px] font-medium uppercase tracking-[0.12em] text-[#748194]">
+                Connected tools
               </p>
-              <button type="button" className={s.buttonPrimary} onClick={() => router.push('/ai-agents?view=start')}>
-                Start first session
-              </button>
-              <p className={s.examplesLabel}>Not sure where to start? Try a task like:</p>
-              <div className={s.examples}>
+              <div className="grid grid-cols-3 gap-2">
                 {[
-                  { title: 'Fix a bug', text: 'Describe an issue to investigate' },
-                  { title: 'Build a feature', text: 'Turn a clear request into changes' },
-                  { title: 'Refactor a module', text: 'Improve existing structure' },
-                ].map((example) => (
+                  { label: 'Specs', href: '/specs' },
+                  { label: 'Tasks', href: '/tasks' },
+                  { label: 'Editor', href: '/editor' },
+                ].map((link) => (
                   <button
-                    key={example.title}
+                    key={link.href}
                     type="button"
-                    className={s.exampleCard}
-                    onClick={() => router.push({ pathname: '/ai-agents', query: { view: 'start', title: example.title } })}
+                    onClick={() => router.push(link.href)}
+                    className="inline-flex items-center justify-between rounded-lg border border-white/[0.08] bg-[#0a0d15] px-2.5 py-2 text-[12px] font-medium text-[#c7d2dd] transition hover:border-[#12dce5]/35 hover:text-white"
                   >
-                    <p className={s.exampleTitle}>{example.title}</p>
-                    <p className={s.exampleText}>{example.text}</p>
+                    <span>{link.label}</span>
+                    <ArrowUpRight className="h-3 w-3 text-[#748194]" />
                   </button>
                 ))}
               </div>
             </div>
-          </>
-        )}
-      </>
+          </article>
+        </section>
+
+        {/* AI Agent Sessions — existing session designs preserved */}
+        <section aria-label="AI Agent Sessions">
+          {sessions.length > 0 ? (
+            <>
+              <div className={s.sectionHead}>
+                <div>
+                  <h2 className={s.sectionTitle}>AI Agent Sessions</h2>
+                  <p className={s.sectionCount}>{sessions.length} session{sessions.length === 1 ? '' : 's'}</p>
+                </div>
+                <label className={s.searchBox}>
+                  <Search size={15} />
+                  <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search session" aria-label="Search sessions" />
+                </label>
+              </div>
+
+              <div className={s.sessionTable}>
+                <div className={s.sessionTableHead}>
+                  <span>Session / Branch</span>
+                  <span>Status</span>
+                  <span>Progress</span>
+                  <span>Duration</span>
+                  <span />
+                </div>
+                {filtered.length ? (
+                  filtered.map((item) => (
+                    <SessionRow key={item._id} execution={item} nowMs={nowMs} onOpen={openSession} />
+                  ))
+                ) : (
+                  <div className={s.stateBlock}>No sessions match “{search}”.</div>
+                )}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className={s.sectionHead}>
+                <div>
+                  <h2 className={s.sectionTitle}>AI Agent Sessions</h2>
+                  <p className={s.sectionCount}>Sessions appear here when tasks are delegated to AI agents.</p>
+                </div>
+              </div>
+
+              <div className={s.emptyCard}>
+                <div className={s.emptyIcon}><Terminal size={26} /></div>
+                <h2 className={s.emptyTitle}>No Active Agent Sessions</h2>
+                <p className={s.emptyText}>
+                  AI agent sessions are automatically created when you delegate tasks from the Tasks board.
+                  Delegate a task to have an agent plan, write code, and run checks.
+                </p>
+                <button type="button" className={s.buttonPrimary} onClick={() => router.push('/tasks')}>
+                  Go to Tasks
+                </button>
+              </div>
+            </>
+          )}
+        </section>
+      </div>
     );
   })();
 
   return (
     <AuthGuard>
       <Head><title>AI Agent - BuildrsHQ</title><link rel="icon" href="/buildrs.png" /></Head>
-      <div className="workspace-container">
-        <Sidebar user={user} subscription={subscription} />
-        <main className={`workspace-main ${s.page}`}>{body}</main>
+      <div className="workspace-container min-h-screen bg-[#0f131c] text-white">
+        <Sidebar user={user} subscription={subscription} headerBranch="main" />
+        <main className="workspace-main min-w-0 bg-[#0f131c]">{body}</main>
       </div>
       {showModelPicker && (
         <ModelPicker current={model} onClose={() => setShowModelPicker(false)} onSave={saveModel} />

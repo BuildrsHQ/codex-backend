@@ -11,16 +11,23 @@ import { Inter, Roboto_Mono } from 'next/font/google';
 import ErrorBoundary from '../components/ErrorBoundary';
 import { ToastContainer } from '../components/Toast';
 import NotificationProvider from '../components/NotificationProvider';
+import MobileDesktopOnly from '../components/MobileDesktopOnly';
+import ComingSoon, { COMING_SOON_ROUTES } from '../components/ComingSoon';
+import { useRouter } from 'next/router';
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' });
 const robotoMono = Roboto_Mono({ subsets: ['latin'], variable: '--font-roboto-mono', display: 'swap' });
 
 function MyApp({ Component, pageProps }) {
+  const router = useRouter();
+  const comingSoon = COMING_SOON_ROUTES.has(router.pathname);
   return (
     <ErrorBoundary>
       <div className={`${inter.variable} ${robotoMono.variable} ${inter.className}`}>
         <NotificationProvider>
-          <Component {...pageProps} />
+          <MobileDesktopOnly>
+            {comingSoon ? <ComingSoon /> : <Component {...pageProps} />}
+          </MobileDesktopOnly>
           <ToastContainer />
         </NotificationProvider>
       </div>

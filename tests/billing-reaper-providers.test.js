@@ -1,15 +1,3 @@
-jest.mock('stripe', () => {
-    const paymentIntents = {
-        create: jest.fn(),
-        retrieve: jest.fn(),
-        search: jest.fn()
-    };
-    const client = { paymentIntents };
-    const StripeMock = jest.fn(() => client);
-    StripeMock.__client = client;
-    return StripeMock;
-});
-
 jest.mock('../models/BillingSchedule', () => ({ find: jest.fn() }));
 jest.mock('../models/Subscription', () => ({ findById: jest.fn() }));
 jest.mock('../config/paystack', () => ({
@@ -25,9 +13,6 @@ const Subscription = require('../models/Subscription');
 const BillingScheduler = require('../utils/billingScheduler');
 const paystack = require('../config/paystack');
 const flutterwave = require('../config/flutterwave');
-const stripeFactory = require('stripe');
-
-const paymentIntents = stripeFactory.__client.paymentIntents;
 
 function makeRow(overrides = {}) {
     return {
@@ -83,7 +68,6 @@ describe('Paystack reconciliation', () => {
         expect(row.reconciledAt).toBeInstanceOf(Date);
         expect(summary).toEqual({ scanned: 1, completed: 1, failed: 0, pending: 0 });
         expect(paystack.transaction.charge).not.toHaveBeenCalled();
-        expect(paymentIntents.retrieve).not.toHaveBeenCalled();
     });
 
     test('uses the deterministic reference when a crash lost the saved one', async () => {
@@ -204,7 +188,6 @@ describe('Flutterwave reconciliation', () => {
         expect(row.reconciledAt).toBeInstanceOf(Date);
         expect(summary.completed).toBe(1);
         expect(flutterwave.Tokenized.charge).not.toHaveBeenCalled();
-        expect(paymentIntents.retrieve).not.toHaveBeenCalled();
     });
 
     test.each(['pending', 'processing', 'new', 'ongoing', 'queued'])(
@@ -288,7 +271,6 @@ describe('provider routing and idempotency', () => {
         expect(paystack.transaction.verify).toHaveBeenCalledWith({ reference: 'legacy_ref' });
         expect(row.status).toBe('completed');
         expect(summary.completed).toBe(1);
-        expect(paymentIntents.retrieve).not.toHaveBeenCalled();
     });
 
     test('routes pre-provider rows via their subscription paymentProvider', async () => {
@@ -308,35 +290,23 @@ describe('provider routing and idempotency', () => {
         expect(row.status).toBe('completed');
         expect(row.provider).toBe('paystack');
         expect(summary.completed).toBe(1);
-        expect(paymentIntents.retrieve).not.toHaveBeenCalled();
     });
 
-    test('falls back to Stripe when the subscription lookup fails', async () => {
+    test('falls back to Paystack deterministic verify when subscription lookup fails', async () => {
         const row = makeRow({ subscriptionId: 'sub-legacy' });
         Subscription.findById.mockImplementation(() => {
             throw new Error('Mongo unavailable');
         });
-        paymentIntents.search.mockResolvedValue({ data: [] });
+        paystack.transaction.verify.mockResolvedValue({
+            status: true,
+            data: { status: 'failed', gateway_response: 'no successful charge confirmed' }
+        });
 
         const summary = await reap(row);
 
+        expect(paystack.transaction.verify).toHaveBeenCalledWith({ reference: 'bs-sched-1' });
         expect(row.status).toBe('failed');
-        expect(row.error).toContain('no successful charge confirmed');
         expect(summary.failed).toBe(1);
-    });
-
-    test('Stripe rows still use PaymentIntent reconciliation only', async () => {
-        const row = makeRow({ provider: 'stripe', stripePaymentIntentId: 'pi_123' });
-        paymentIntents.retrieve.mockResolvedValue({ id: 'pi_123', status: 'succeeded' });
-
-        const summary = await reap(row);
-
-        expect(paymentIntents.retrieve).toHaveBeenCalledWith('pi_123');
-        expect(row.status).toBe('completed');
-        expect(row.provider).toBe('stripe');
-        expect(summary.completed).toBe(1);
-        expect(paystack.transaction.verify).not.toHaveBeenCalled();
-        expect(flutterwave.Transaction.verify).not.toHaveBeenCalled();
     });
 
     test('a terminal row loaded by a stale scan is not reconciled again', async () => {

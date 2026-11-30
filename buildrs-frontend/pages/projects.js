@@ -7,9 +7,10 @@ import useAuthStore from '../store/authStore';
 import CreateProjectWizard from '../components/CreateProjectWizard';
 import ProjectDetails from '../components/ProjectDetails';
 import { EmptySchematic, ProjectMarkGlyph } from '../components/DashboardIcons';
-import { agentApi, apiFetch, projectApi } from '../lib/api';
+import { agentApi, apiFetch, peekApiCache, projectApi } from '../lib/api';
 import { deploymentMatchesProject, enrichProjectsWithLiveData, normalizeId } from '../lib/projectMetrics';
 import useProjectRealtime from '../lib/useProjectRealtime';
+import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 import { ArrowUpRight, ExternalLink, GitBranch, RefreshCw } from 'lucide-react';
 
 function formatRelativeTime(value, nowMs = Date.now()) {
@@ -98,12 +99,14 @@ export default function Projects() {
   const [isCreatingProject, setIsCreatingProject] = useState(false);
   const [createSourceType, setCreateSourceType] = useState('scratch');
   const [selectedProjectId, setSelectedProjectId] = useState(null);
-  const [projects, setProjects] = useState([]);
-  const [loadingProjects, setLoadingProjects] = useState(true);
+  const cachedInitialProjects = peekApiCache('/api/projects')?.projects;
+  const [projects, setProjects] = useState(() => (Array.isArray(cachedInitialProjects) ? cachedInitialProjects : []));
+  const [loadingProjects, setLoadingProjects] = useState(() => !Array.isArray(cachedInitialProjects));
   const [refreshingProjects, setRefreshingProjects] = useState(false);
   const [projectsError, setProjectsError] = useState('');
   const [nowTick, setNowTick] = useState(() => Date.now());
   const refreshTimerRef = useRef(null);
+  const hasLoadedProjectsRef = useRef(Array.isArray(cachedInitialProjects));
 
   const activeProjectCount = projects.filter((project) => project.status === 'active').length;
   const completedProjectCount = projects.filter((project) => project.status === 'completed').length;
@@ -121,19 +124,21 @@ export default function Projects() {
     ))
   ), [projects]);
 
-  const loadProjects = useCallback(async ({ silent = false } = {}) => {
-    if (silent) {
+  const loadProjects = useCallback(async ({ silent = false, forceRefresh = true } = {}) => {
+    const keepVisible = silent || hasLoadedProjectsRef.current;
+    if (keepVisible) {
       setRefreshingProjects(true);
     } else {
       setLoadingProjects(true);
       setProjectsError('');
     }
     try {
+      const fetchOpts = forceRefresh ? { forceRefresh: true } : {};
       const [projectsRes, tasksRes, deploymentsRes, sessionsRes] = await Promise.allSettled([
-        projectApi.list({ noCache: true }),
-        projectApi.listTasks({ noCache: true }),
-        apiFetch('/api/deployments', { noCache: true }),
-        agentApi.sessions({ noCache: true }),
+        projectApi.list(fetchOpts),
+        projectApi.listTasks(fetchOpts),
+        apiFetch('/api/deployments', fetchOpts),
+        agentApi.sessions({ lite: true, ...fetchOpts }),
       ]);
 
       if (projectsRes.status !== 'fulfilled') {
@@ -160,7 +165,7 @@ export default function Projects() {
         const specEntries = await Promise.allSettled(
           rawProjects.map(async (project) => {
             const pid = normalizeId(project.id || project._id);
-            const specRes = await apiFetch(`/api/specs/project/${pid}`, { noCache: true });
+            const specRes = await apiFetch(`/api/v1/specs/project/${pid}`, { noCache: true });
             return [pid, Array.isArray(specRes?.specs) ? specRes.specs : []];
           })
         );
@@ -179,15 +184,16 @@ export default function Projects() {
         specsByProject,
       });
 
+      hasLoadedProjectsRef.current = true;
       setProjects(enriched);
       setProjectsError('');
       setNowTick(Date.now());
     } catch (error) {
-      if (!silent) {
+      if (!silent && !hasLoadedProjectsRef.current) {
         setProjectsError(error.message || 'Could not load projects. Please try again.');
       }
     } finally {
-      if (silent) {
+      if (keepVisible) {
         setRefreshingProjects(false);
       } else {
         setLoadingProjects(false);
@@ -199,8 +205,8 @@ export default function Projects() {
     if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
     refreshTimerRef.current = setTimeout(() => {
       refreshTimerRef.current = null;
-      loadProjects({ silent: true });
-    }, 350);
+      loadProjects({ silent: true, forceRefresh: true });
+    }, 150);
   }, [loadProjects]);
 
   useEffect(() => {
@@ -218,15 +224,19 @@ export default function Projects() {
       }
     };
     const onFocus = () => loadProjects({ silent: true });
+    const offDomain = subscribeRealtimeDomain(['projects', 'tasks', 'deployments', 'agents', 'specs'], () => {
+      scheduleSilentRefresh();
+    });
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', onFocus);
     const clockTimer = setInterval(() => setNowTick(Date.now()), 30000);
     return () => {
+      offDomain();
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onFocus);
       clearInterval(clockTimer);
     };
-  }, [loadProjects]);
+  }, [loadProjects, scheduleSilentRefresh]);
 
   useEffect(() => {
     if (selectedProjectId || isCreatingProject) return undefined;

@@ -33,7 +33,7 @@ test('concurrent first-charge requests converge on the unique idempotency key', 
     subscriptionId: 'subscription-id',
     cardAddedAt: new Date('2026-10-01T00:00:00.000Z'),
     tier: 'pro',
-    provider: 'stripe',
+    provider: 'paystack',
   };
   const [first, second] = await Promise.all([
     scheduleFirstCharge(params),
@@ -55,7 +55,7 @@ test('reuses any existing first-charge schedule instead of recreating a complete
     subscriptionId: 'subscription-id',
     cardAddedAt: new Date(),
     tier: 'pro',
-    provider: 'stripe',
+    provider: 'paystack',
   })).resolves.toBe(completed);
 
   expect(BillingSchedule.findOneAndUpdate).not.toHaveBeenCalled();

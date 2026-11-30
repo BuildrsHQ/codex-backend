@@ -25,12 +25,8 @@ const crypto = require('crypto');
  */
 const WEBHOOK_PATH_MARKERS = [
     '/api/v1/billing/webhook',
-    '/api/v1/billing/subscription/payment/stripe',
-    '/api/v1/billing/subscription/webhook/stripe',
     '/api/v1/billing/paystack/webhook',
     '/api/v1/billing/flutterwave/webhook',
-    '/api/subscription/payment/stripe',
-    '/api/subscription/webhook/stripe',
     '/api/paystack-billing/webhook',
     '/api/flutterwave-billing/webhook',
 ];
@@ -65,33 +61,6 @@ function safeEquals(a, b) {
         return false;
     }
     return crypto.timingSafeEqual(bufA, bufB);
-}
-
-/**
- * Verify a Stripe webhook event using STRIPE_WEBHOOK_SECRET.
- * Returns { verified, event, reason }.
- */
-function verifyStripe(req, { secret = process.env.STRIPE_WEBHOOK_SECRET } = {}) {
-    if (!secret) {
-        return { verified: false, reason: 'STRIPE_WEBHOOK_SECRET is not configured' };
-    }
-    const signature = req.headers['stripe-signature'];
-    if (!signature) {
-        return { verified: false, reason: 'Missing stripe-signature header' };
-    }
-
-    const stripeModule = require('stripe');
-    let event;
-    try {
-        event = stripeModule(process.env.STRIPE_SECRET_KEY).webhooks.constructEvent(
-            getRawBody(req),
-            signature,
-            secret
-        );
-    } catch (error) {
-        return { verified: false, reason: error.message };
-    }
-    return { verified: true, event };
 }
 
 /**
@@ -141,11 +110,10 @@ function verifyFlutterwave(req, { secret = process.env.FLUTTERWAVE_WEBHOOK_HASH 
  * lets a verification failure fall through to business logic.
  *
  * Usage:
- *   router.post('/payment/stripe', requireVerifiedWebhook('stripe'), handler)
+ *   router.post('/api/paystack-billing/webhook', requireVerifiedWebhook('paystack', handler))
  */
 function requireVerifiedWebhook(provider, handler) {
     const verifiers = {
-        stripe: verifyStripe,
         paystack: verifyPaystack,
         flutterwave: verifyFlutterwave,
     };
@@ -176,7 +144,6 @@ module.exports = {
     isWebhookPath,
     getRawBody,
     safeEquals,
-    verifyStripe,
     verifyPaystack,
     verifyFlutterwave,
     requireVerifiedWebhook,

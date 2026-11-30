@@ -11,9 +11,6 @@ const NAV = [
 
 export default function SiteHeader() {
   const [open, setOpen] = useState(false);
-  // Waitlist now lives in its own deployable app — set
-  // NEXT_PUBLIC_WAITLIST_URL to its deployed URL (falls back to home).
-  const waitlistUrl = process.env.NEXT_PUBLIC_WAITLIST_URL || '/';
 
   return (
     <header className="mkt-header">
@@ -42,8 +39,8 @@ export default function SiteHeader() {
             >
               Sign in
             </Link>
-            <Link href={waitlistUrl} className="mkt-btn mkt-btn-primary !py-1.5 !px-4 !text-[13px]">
-              Login <span className="mkt-arrow">→</span>
+            <Link href="/signup" className="mkt-btn mkt-btn-primary !py-1.5 !px-4 !text-[13px]">
+              Start Free <span className="mkt-arrow">→</span>
             </Link>
           </div>
 

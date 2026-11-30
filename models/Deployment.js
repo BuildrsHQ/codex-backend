@@ -316,6 +316,9 @@ deploymentSchema.index({ userId: 1, environment: 1, createdAt: -1 });
 deploymentSchema.index({ userId: 1, branch: 1, createdAt: -1 });
 deploymentSchema.index({ subdomain: 1 }, { unique: true });
 deploymentSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+// Project list joins deployments by project key/id and newest first.
+deploymentSchema.index({ projectKey: 1, createdAt: -1 });
+deploymentSchema.index({ projectId: 1, createdAt: -1 });
 // Self-heal poller: due failures, scoped to the recent lookback window.
 deploymentSchema.index({ status: 1, 'selfHeal.status': 1, 'selfHeal.nextAttemptAt': 1 });
 // Uptime and autoscale sweeps: live deployments, least recently checked first.

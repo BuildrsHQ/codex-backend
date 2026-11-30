@@ -134,6 +134,7 @@ function emitWorkspaceChange(workspaceId, event, data) {
     };
 
     _io.to(`workspace:${workspaceId}`).emit('workspace:change', payload);
+    _io.of('/collab').to(`workspace:${workspaceId}`).emit('workspace:change', payload);
 
     const terminalNamespace = _io.of('/terminal');
     terminalNamespace.emit('workspace:change', payload);

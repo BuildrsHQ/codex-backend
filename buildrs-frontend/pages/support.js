@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Head from 'next/head';
+import { useRouter } from 'next/router';
 import Sidebar from '../components/Sidebar';
 import AuthGuard from '../components/AuthGuard';
 import useAuthStore from '../store/authStore';
 import { apiFetch } from '../lib/api';
+import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 import {
   ArrowLeft,
+  Calendar,
   Check,
   CheckCircle2,
   ChevronRight,
+  Clock,
   Copy,
   CreditCard,
   FileText,
@@ -18,11 +22,13 @@ import {
   ListFilter,
   Loader2,
   Mail,
+  MessageSquare,
   PenSquare,
   Plus,
   Send,
   ShieldCheck,
   Upload,
+  User,
   Wrench,
   X,
 } from 'lucide-react';
@@ -77,6 +83,38 @@ const DIRECT_PATH = {
   title: 'Direct Message',
   subtitle: 'Express yourself better by sending a direct message',
 };
+
+const STATUS_STYLES = {
+  open: { bg: 'rgba(229, 184, 74, 0.12)', border: 'rgba(229, 184, 74, 0.3)', text: '#e5b84a', label: 'Open' },
+  'in-progress': { bg: 'rgba(18, 220, 229, 0.12)', border: 'rgba(18, 220, 229, 0.3)', text: '#12dce5', label: 'In Progress' },
+  in_progress: { bg: 'rgba(18, 220, 229, 0.12)', border: 'rgba(18, 220, 229, 0.3)', text: '#12dce5', label: 'In Progress' },
+  resolved: { bg: 'rgba(52, 211, 153, 0.12)', border: 'rgba(52, 211, 153, 0.3)', text: '#34d399', label: 'Resolved' },
+  closed: { bg: 'rgba(154, 174, 186, 0.12)', border: 'rgba(154, 174, 186, 0.25)', text: '#9aaeba', label: 'Closed' },
+};
+
+const PRIORITY_STYLES = {
+  low: { bg: 'rgba(154, 174, 186, 0.1)', text: '#9aaeba', label: 'Low' },
+  medium: { bg: 'rgba(229, 184, 74, 0.12)', text: '#e5b84a', label: 'Medium' },
+  high: { bg: 'rgba(251, 146, 60, 0.12)', text: '#fb923c', label: 'High' },
+  urgent: { bg: 'rgba(248, 113, 113, 0.12)', text: '#f87171', label: 'Urgent' },
+};
+
+function formatTicketDate(iso) {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const now = new Date();
+  const diffMs = now.getTime() - date.getTime();
+  const diffMins = Math.floor(diffMs / 60000);
+  const diffHours = Math.floor(diffMs / 3600000);
+  const diffDays = Math.floor(diffMs / 86400000);
+  if (diffMins < 2) return 'Just now';
+  if (diffMins < 60) return `${diffMins}m ago`;
+  if (diffHours < 24) return `${diffHours}h ago`;
+  if (diffDays === 1) return 'Yesterday';
+  if (diffDays < 7) return `${diffDays}d ago`;
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
 
 function formatBytes(bytes) {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB';
@@ -471,16 +509,411 @@ function SupportSuccess({ ticket, mode, subject, details, files, firstName, full
         </div>
 
         <button type="button" className="supc-btn supc-btn-primary supc-success-back" onClick={onBack}>
-          Back to Support Center
+          View My Requests
         </button>
       </div>
     </section>
   );
 }
 
+function SupportTicketList({ tickets = [], loading = false, onSelectTicket, onNewTicket }) {
+  const [filter, setFilter] = useState('all');
+
+  const filteredTickets = useMemo(() => {
+    if (filter === 'all') return tickets;
+    return tickets.filter((t) => {
+      const status = String(t.status || '').toLowerCase().replace('_', '-');
+      return status === filter;
+    });
+  }, [tickets, filter]);
+
+  const stats = useMemo(() => {
+    const total = tickets.length;
+    const active = tickets.filter((t) => ['open', 'in-progress', 'in_progress'].includes(t.status)).length;
+    const resolved = tickets.filter((t) => ['resolved', 'closed'].includes(t.status)).length;
+    return { total, active, resolved };
+  }, [tickets]);
+
+  return (
+    <div className="supc-tickets-view">
+      <div className="supc-top-bar">
+        <div>
+          <StepEyebrow>Customer Care / Support History</StepEyebrow>
+          <h2 className="supc-h2">Your Support Requests</h2>
+          <p className="supc-sub">
+            Track complaints, follow up on questions, and communicate with Customer Care specialists.
+          </p>
+        </div>
+        <button type="button" className="supc-btn supc-btn-primary" onClick={onNewTicket}>
+          <Plus className="h-4 w-4" /> New Request
+        </button>
+      </div>
+
+      <div className="supc-stats-grid">
+        <div className="supc-stat-card">
+          <span className="supc-stat-label">Total Requests</span>
+          <span className="supc-stat-val">{stats.total}</span>
+        </div>
+        <div className="supc-stat-card">
+          <span className="supc-stat-label">In Progress / Open</span>
+          <span className="supc-stat-val text-amber-400">{stats.active}</span>
+        </div>
+        <div className="supc-stat-card">
+          <span className="supc-stat-label">Resolved</span>
+          <span className="supc-stat-val text-emerald-400">{stats.resolved}</span>
+        </div>
+      </div>
+
+      <div className="supc-filter-row">
+        {[
+          { key: 'all', label: `All (${tickets.length})` },
+          { key: 'open', label: 'Open' },
+          { key: 'in-progress', label: 'In Progress' },
+          { key: 'resolved', label: 'Resolved' },
+          { key: 'closed', label: 'Closed' },
+        ].map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            className={`supc-filter-btn ${filter === tab.key ? 'is-active' : ''}`}
+            onClick={() => setFilter(tab.key)}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {loading ? (
+        <div className="flex items-center justify-center py-16 text-[#9aaeba] gap-2">
+          <Loader2 className="h-5 w-5 animate-spin" /> Loading your requests...
+        </div>
+      ) : filteredTickets.length === 0 ? (
+        <div className="supc-hero text-center py-12">
+          <p className="text-[#9aaeba] text-[13px] mb-4">No tickets found under this filter.</p>
+          <button type="button" className="supc-btn supc-btn-outline inline-flex" onClick={() => setFilter('all')}>
+            View all requests
+          </button>
+        </div>
+      ) : (
+        <div className="supc-tickets-list">
+          {filteredTickets.map((ticket) => {
+            const rawStatus = String(ticket.status || 'open').toLowerCase().replace('_', '-');
+            const statusMeta = STATUS_STYLES[rawStatus] || STATUS_STYLES.open;
+            const priorityMeta = PRIORITY_STYLES[String(ticket.priority || 'medium').toLowerCase()] || PRIORITY_STYLES.medium;
+            const refText = ticket.referenceNumber ? `#${ticket.referenceNumber}` : `#${String(ticket.ticketId || '').slice(-8)}`;
+            const messageCount = (ticket.messages || []).length;
+            const lastUpdated = formatTicketDate(ticket.updatedAt || ticket.createdAt);
+            const snippet = ticket.messages?.[0]?.message || ticket.subject || 'Support complaint';
+
+            return (
+              <article
+                key={ticket._id || ticket.ticketId}
+                className="supc-ticket-card"
+                onClick={() => onSelectTicket(ticket.ticketId)}
+              >
+                <div className="supc-ticket-card-top">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="supc-ticket-ref">{refText}</span>
+                    <span className="supc-ticket-category">
+                      {CATEGORY_LABELS[ticket.category] || CATEGORY_LABELS.general}
+                    </span>
+                  </div>
+                  <div className="supc-ticket-badges">
+                    <span
+                      className="supc-status-badge"
+                      style={{ background: statusMeta.bg, color: statusMeta.text, border: `1px solid ${statusMeta.border}` }}
+                    >
+                      <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: statusMeta.text }} />
+                      {statusMeta.label}
+                    </span>
+                    <span
+                      className="supc-status-badge"
+                      style={{ background: priorityMeta.bg, color: priorityMeta.text }}
+                    >
+                      {priorityMeta.label}
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <h3 className="supc-ticket-subject">{ticket.subject}</h3>
+                  <p className="supc-ticket-preview">{snippet}</p>
+                </div>
+
+                <div className="supc-ticket-card-foot">
+                  <div className="supc-ticket-meta-items">
+                    <span className="supc-ticket-meta-item">
+                      <Clock className="h-3.5 w-3.5 text-[#748194]" /> Updated {lastUpdated}
+                    </span>
+                    {messageCount > 0 && (
+                      <span className="supc-ticket-meta-item">
+                        <MessageSquare className="h-3.5 w-3.5 text-[#748194]" /> {messageCount} message{messageCount === 1 ? '' : 's'}
+                      </span>
+                    )}
+                    {(ticket.attachments || []).length > 0 && (
+                      <span className="supc-ticket-meta-item">
+                        <FileText className="h-3.5 w-3.5 text-[#748194]" /> {ticket.attachments.length} attachment{ticket.attachments.length === 1 ? '' : 's'}
+                      </span>
+                    )}
+                  </div>
+                  <span className="supc-ticket-view-link">
+                    View discussion <ChevronRight className="h-3.5 w-3.5" />
+                  </span>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SupportTicketDetail({ ticketId, onBack, user }) {
+  const [ticket, setTicket] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [replyText, setReplyText] = useState('');
+  const [sending, setSending] = useState(false);
+  const [replyError, setReplyError] = useState('');
+  const messagesEndRef = useRef(null);
+
+  const fetchTicket = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
+    setError('');
+    try {
+      const res = await apiFetch(`/api/support/tickets/${encodeURIComponent(ticketId)}`, { forceRefresh: true });
+      if (res?.ticketId || res?._id) {
+        setTicket(res);
+      } else {
+        throw new Error(res?.message || 'Ticket not found');
+      }
+    } catch (err) {
+      if (!silent) setError(err.message || 'Could not load ticket details');
+    } finally {
+      if (!silent) setLoading(false);
+    }
+  }, [ticketId]);
+
+  useEffect(() => {
+    fetchTicket();
+  }, [fetchTicket]);
+
+  const sendReply = async (e) => {
+    e?.preventDefault();
+    if (!replyText.trim() || sending) return;
+    setSending(true);
+    setReplyError('');
+    try {
+      const res = await apiFetch(`/api/support/tickets/${encodeURIComponent(ticketId)}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: replyText.trim() }),
+      });
+      if (res?.success === false) {
+        throw new Error(res.message || 'Failed to send reply');
+      }
+      setReplyText('');
+      await fetchTicket(true);
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    } catch (err) {
+      setReplyError(err.message || 'Failed to send reply');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-20 text-[#9aaeba] gap-2">
+        <Loader2 className="h-6 w-6 animate-spin" /> Loading ticket details...
+      </div>
+    );
+  }
+
+  if (error || !ticket) {
+    return (
+      <div className="supc-hero text-center py-12">
+        <p className="text-[#f87171] mb-4">{error || 'Ticket not found'}</p>
+        <button type="button" className="supc-btn supc-btn-primary inline-flex" onClick={onBack}>
+          <ArrowLeft className="h-4 w-4" /> Back to Requests
+        </button>
+      </div>
+    );
+  }
+
+  const rawStatus = String(ticket.status || 'open').toLowerCase().replace('_', '-');
+  const statusMeta = STATUS_STYLES[rawStatus] || STATUS_STYLES.open;
+  const priorityMeta = PRIORITY_STYLES[String(ticket.priority || 'medium').toLowerCase()] || PRIORITY_STYLES.medium;
+  const refText = ticket.referenceNumber ? `#${ticket.referenceNumber}` : `#${String(ticket.ticketId || '').slice(-8)}`;
+  const isClosed = ['resolved', 'closed'].includes(rawStatus);
+
+  return (
+    <div className="supc-thread-container">
+      <div className="supc-thread-header-bar">
+        <div className="supc-thread-header-left">
+          <button type="button" className="supc-back" onClick={onBack} aria-label="Back to tickets">
+            <ArrowLeft className="h-5 w-5" />
+          </button>
+          <div>
+            <div className="flex items-center gap-2 mb-1 flex-wrap">
+              <span className="supc-thread-ref-badge">{refText}</span>
+              <span className="supc-ticket-category">{CATEGORY_LABELS[ticket.category] || CATEGORY_LABELS.general}</span>
+            </div>
+            <h2 className="supc-thread-title">{ticket.subject}</h2>
+          </div>
+        </div>
+        <div className="supc-ticket-badges">
+          <span
+            className="supc-status-badge"
+            style={{ background: statusMeta.bg, color: statusMeta.text, border: `1px solid ${statusMeta.border}` }}
+          >
+            <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: statusMeta.text }} />
+            {statusMeta.label}
+          </span>
+          <span
+            className="supc-status-badge"
+            style={{ background: priorityMeta.bg, color: priorityMeta.text }}
+          >
+            {priorityMeta.label}
+          </span>
+        </div>
+      </div>
+
+      <div className="supc-thread-layout">
+        <div className="supc-thread-main">
+          <div className="supc-thread-box">
+            <div className="supc-messages-list">
+              {(ticket.messages || []).map((msg, index) => {
+                const isUser = msg.sender === 'user';
+                return (
+                  <div
+                    key={index}
+                    className={`supc-msg-item ${isUser ? 'supc-msg-user' : 'supc-msg-agent'}`}
+                  >
+                    <div className="supc-msg-meta">
+                      {isUser ? (
+                        <>
+                          <span>{msg.senderName || user?.fullName || 'You'}</span>
+                          <span>·</span>
+                          <span>{formatTicketDate(msg.timestamp)}</span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="supc-msg-agent-tag">
+                            <Headphones className="h-3.5 w-3.5" /> Customer Care
+                          </span>
+                          <span>·</span>
+                          <span>{msg.senderName || 'Specialist'}</span>
+                          <span>·</span>
+                          <span>{formatTicketDate(msg.timestamp)}</span>
+                        </>
+                      )}
+                    </div>
+                    <div className="supc-msg-bubble">
+                      {msg.message}
+                    </div>
+                  </div>
+                );
+              })}
+              <div ref={messagesEndRef} />
+            </div>
+
+            {ticket.attachments?.length > 0 && (
+              <div className="pt-3 border-t border-[#1a3345]">
+                <p className="text-[11px] text-[#748194] uppercase tracking-wider mb-2 font-medium">Initial Attachments</p>
+                <div className="flex flex-wrap gap-2">
+                  {ticket.attachments.map((att, i) => (
+                    <a
+                      key={i}
+                      href={att.url || '#'}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="supc-summary-file text-[12px] bg-[#05080d] border border-[#1a3345] px-2.5 py-1.5 rounded-md hover:border-[#12dce5] transition-colors"
+                    >
+                      <FileText className="h-3.5 w-3.5 text-[#12dce5]" />
+                      <span className="text-[#c7d2dd]">{att.name}</span>
+                      <span className="text-[#748194] text-[10px]">({formatBytes(att.size)})</span>
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {!isClosed ? (
+              <form className="supc-reply-box" onSubmit={sendReply}>
+                {replyError && <p className="text-red-400 text-xs">{replyError}</p>}
+                <textarea
+                  className="supc-reply-textarea"
+                  value={replyText}
+                  onChange={(e) => setReplyText(e.target.value)}
+                  placeholder="Type your reply to Customer Care..."
+                  disabled={sending}
+                  rows={3}
+                />
+                <div className="supc-reply-actions">
+                  <p className="text-[11px] text-[#748194]">
+                    Our Customer Care team is notified immediately.
+                  </p>
+                  <button
+                    type="submit"
+                    className="supc-btn supc-btn-primary"
+                    disabled={sending || !replyText.trim()}
+                  >
+                    {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                    Send Reply
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div className="supc-reply-box py-3 text-center text-[#9aaeba] text-[12px] bg-[#05080d] rounded-lg border border-[#1a3345]">
+                This ticket has been marked as {statusMeta.label.toLowerCase()}. If you need further assistance, please open a new request.
+              </div>
+            )}
+          </div>
+        </div>
+
+        <aside className="supc-thread-sidebar">
+          <div className="supc-thread-meta-card">
+            <h3 className="supc-thread-meta-title">Request Information</h3>
+            <div className="supc-thread-meta-row">
+              <span className="supc-thread-meta-label">Reference</span>
+              <span className="supc-thread-meta-val font-mono">{refText}</span>
+            </div>
+            <div className="supc-thread-meta-row">
+              <span className="supc-thread-meta-label">Category</span>
+              <span className="supc-thread-meta-val">{CATEGORY_LABELS[ticket.category] || CATEGORY_LABELS.general}</span>
+            </div>
+            <div className="supc-thread-meta-row">
+              <span className="supc-thread-meta-label">Submitted</span>
+              <span className="supc-thread-meta-val">{new Date(ticket.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
+            </div>
+            <div className="supc-thread-meta-row">
+              <span className="supc-thread-meta-label">Last Activity</span>
+              <span className="supc-thread-meta-val">{formatTicketDate(ticket.updatedAt || ticket.createdAt)}</span>
+            </div>
+          </div>
+
+          <div className="supc-aside-card">
+            <span className="supc-aside-icon" aria-hidden="true"><Headphones className="h-5 w-5" /></span>
+            <h3 className="supc-h3">Guaranteed Response</h3>
+            <p className="supc-aside-copy">Customer Care responds to all ticket replies within 1 business day.</p>
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
 export default function Support() {
+  const router = useRouter();
   const user = useAuthStore((s) => s.user);
   const subscription = useAuthStore((s) => s.subscription);
+
+  const [tickets, setTickets] = useState([]);
+  const [loadingTickets, setLoadingTickets] = useState(true);
+  const [selectedTicketId, setSelectedTicketId] = useState(null);
+  const [viewMode, setViewMode] = useState('list'); // 'list' | 'new'
 
   const [step, setStep] = useState(1);
   const [mode, setMode] = useState('guided');
@@ -497,9 +930,47 @@ export default function Support() {
   const fullName = user?.fullName || user?.name || 'You';
   const firstName = String(fullName).trim().split(/\s+/)[0] || 'there';
 
+  const loadTickets = useCallback(async (silent = false) => {
+    if (!silent) setLoadingTickets(true);
+    try {
+      const res = await apiFetch('/api/support/tickets', { forceRefresh: true });
+      if (res?.success && Array.isArray(res.tickets)) {
+        setTickets(res.tickets);
+        if (res.tickets.length === 0) {
+          setViewMode('new');
+        } else {
+          setViewMode('list');
+        }
+      }
+    } catch {
+      // Best-effort
+    } finally {
+      if (!silent) setLoadingTickets(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadTickets();
+  }, [loadTickets]);
+
+  useEffect(() => {
+    return subscribeRealtimeDomain(['notifications', 'workspace'], () => {
+      loadTickets(true);
+    });
+  }, [loadTickets]);
+
+  // Deep-link support: /support?ticket=<id>
+  useEffect(() => {
+    if (!router.isReady) return;
+    if (typeof router.query.ticket === 'string' && router.query.ticket) {
+      setSelectedTicketId(router.query.ticket);
+      setViewMode('list');
+    }
+  }, [router.isReady, router.query.ticket]);
+
   useEffect(() => {
     scrollToTop();
-  }, [step]);
+  }, [step, viewMode, selectedTicketId]);
 
   const resetFlow = () => {
     setStep(1);
@@ -511,6 +982,22 @@ export default function Support() {
     setFileError('');
     setError('');
     setSubmitted(null);
+  };
+
+  const startNewTicket = () => {
+    resetFlow();
+    setSelectedTicketId(null);
+    setViewMode('new');
+    setStep(1);
+  };
+
+  const handleCancelNew = () => {
+    resetFlow();
+    if (tickets.length > 0) {
+      setViewMode('list');
+    } else {
+      setStep(1);
+    }
   };
 
   const chooseTopic = (nextTopic) => {
@@ -587,13 +1074,24 @@ export default function Support() {
         throw new Error(result.message || 'Failed to send your message');
       }
 
-      setSubmitted(result.ticket || { referenceNumber: result.referenceNumber, category: mode === 'guided' ? topicId : 'direct' });
+      const created = result.ticket || { referenceNumber: result.referenceNumber, category: mode === 'guided' ? topicId : 'direct' };
+      setSubmitted(created);
       setStep(3);
+      if (result.ticket) {
+        setTickets((prev) => [result.ticket, ...prev.filter((t) => t.ticketId !== result.ticket.ticketId)]);
+      }
+      loadTickets(true);
     } catch (err) {
       setError(err.message || 'Failed to send your message');
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleSuccessBack = () => {
+    resetFlow();
+    setViewMode('list');
+    loadTickets();
   };
 
   const pageTitle = step === 2
@@ -602,6 +1100,8 @@ export default function Support() {
   const pageSubtitle = step === 2
     ? (mode === 'guided' ? 'Provide more details about your complaint.' : DIRECT_PATH.subtitle)
     : 'Get support from us. Choose a topic or send us a message.';
+
+  const isCreatingNew = viewMode === 'new' || tickets.length === 0;
 
   return (
     <AuthGuard>
@@ -614,65 +1114,94 @@ export default function Support() {
         <Sidebar user={user} subscription={subscription} />
 
         <main className="workspace-main">
-          {step !== 3 && (
-            <header className="workspace-header dash-header supc-header">
-              <div className="supc-heading">
-                {step === 2 && (
-                  <button type="button" className="supc-back" onClick={resetFlow} aria-label="Back to Support Center">
-                    <ArrowLeft className="h-5 w-5" />
-                  </button>
+          {selectedTicketId ? (
+            <div className="workspace-content supc-content">
+              <SupportTicketDetail
+                ticketId={selectedTicketId}
+                onBack={() => {
+                  setSelectedTicketId(null);
+                  loadTickets(true);
+                }}
+                user={user}
+              />
+            </div>
+          ) : !isCreatingNew ? (
+            <div className="workspace-content supc-content">
+              <SupportTicketList
+                tickets={tickets}
+                loading={loadingTickets}
+                onSelectTicket={(id) => setSelectedTicketId(id)}
+                onNewTicket={startNewTicket}
+              />
+            </div>
+          ) : (
+            <>
+              {step !== 3 && (
+                <header className="workspace-header dash-header supc-header">
+                  <div className="supc-heading">
+                    {(step === 2 || (step === 1 && tickets.length > 0)) && (
+                      <button
+                        type="button"
+                        className="supc-back"
+                        onClick={handleCancelNew}
+                        aria-label="Back to Support Center"
+                      >
+                        <ArrowLeft className="h-5 w-5" />
+                      </button>
+                    )}
+                    <div>
+                      {step === 1 && (
+                        <p className="dash-crumb">
+                          Manage <span className="sep">/</span> Support Center
+                        </p>
+                      )}
+                      <h1 className="dash-title supc-title">{pageTitle}</h1>
+                      <p className="supc-header-sub">{pageSubtitle}</p>
+                    </div>
+                  </div>
+                </header>
+              )}
+
+              <div className={`workspace-content supc-content ${step === 3 ? 'supc-content-success' : ''}`}>
+                {step === 1 && (
+                  <SupportStart onTopic={chooseTopic} onDirect={chooseDirect} />
                 )}
-                <div>
-                  {step === 1 && (
-                    <p className="dash-crumb">
-                      Manage <span className="sep">/</span> Support Center
-                    </p>
-                  )}
-                  <h1 className="dash-title supc-title">{pageTitle}</h1>
-                  <p className="supc-header-sub">{pageSubtitle}</p>
-                </div>
+
+                {step === 2 && (
+                  <SupportForm
+                    mode={mode}
+                    topic={topic}
+                    subject={subject}
+                    setSubject={setSubject}
+                    details={details}
+                    setDetails={setDetails}
+                    files={files}
+                    fileError={fileError}
+                    onAddFiles={addFiles}
+                    onRemoveFile={removeFile}
+                    onCancel={handleCancelNew}
+                    onChangeTopic={resetFlow}
+                    onSubmit={submitTicket}
+                    submitting={submitting}
+                    error={error}
+                  />
+                )}
+
+                {step === 3 && (
+                  <SupportSuccess
+                    ticket={submitted}
+                    mode={mode}
+                    subject={subject}
+                    details={details}
+                    files={files}
+                    firstName={firstName}
+                    fullName={fullName}
+                    onBack={handleSuccessBack}
+                  />
+                )}
               </div>
-            </header>
+            </>
           )}
-
-          <div className={`workspace-content supc-content ${step === 3 ? 'supc-content-success' : ''}`}>
-            {step === 1 && (
-              <SupportStart onTopic={chooseTopic} onDirect={chooseDirect} />
-            )}
-
-            {step === 2 && (
-              <SupportForm
-                mode={mode}
-                topic={topic}
-                subject={subject}
-                setSubject={setSubject}
-                details={details}
-                setDetails={setDetails}
-                files={files}
-                fileError={fileError}
-                onAddFiles={addFiles}
-                onRemoveFile={removeFile}
-                onCancel={resetFlow}
-                onChangeTopic={resetFlow}
-                onSubmit={submitTicket}
-                submitting={submitting}
-                error={error}
-              />
-            )}
-
-            {step === 3 && (
-              <SupportSuccess
-                ticket={submitted}
-                mode={mode}
-                subject={subject}
-                details={details}
-                files={files}
-                firstName={firstName}
-                fullName={fullName}
-                onBack={resetFlow}
-              />
-            )}
-          </div>
         </main>
       </div>
     </AuthGuard>

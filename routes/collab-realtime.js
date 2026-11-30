@@ -80,6 +80,12 @@ router.get('/session/:sessionId', authenticateToken, async (req, res) => {
     try {
         const session = await CollaborationSession.findOne({ sessionId: req.params.sessionId });
         if (!session) return res.status(404).json({ success: false, message: 'Session not found' });
+        const uid = String(req.userId);
+        const isHost = session.createdBy && String(session.createdBy) === uid;
+        const isParticipant = (session.participants || []).some(p => String(p.user || p.userId || p) === uid);
+        if (!isHost && !isParticipant) {
+            return res.status(403).json({ success: false, message: 'Access denied' });
+        }
         res.json({
             success: true,
             session: {

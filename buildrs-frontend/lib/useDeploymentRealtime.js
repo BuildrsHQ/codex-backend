@@ -1,43 +1,17 @@
 import { useEffect, useRef } from 'react';
-import { io } from 'socket.io-client';
-import { SOCKET_URL, isDemoTourActive } from './api';
+import { subscribeCollabEvent } from './realtimeClient';
 
 /**
- * Live deployment events.
- *
- * The backend emits `deployment:update` on the /collab namespace to a room
- * every signed-in socket already joins (`agent:<userId>`). Events carry either
- * a partial deployment document (status, steps, URLs, errors) or a raw
- * `logChunk` straight from the build stream, so the UI can update before the
- * next poll.
- *
- * Polling remains as a fallback (missed events, reconnects, older backends).
+ * Live deployment events via the shared /collab singleton socket.
  */
 export default function useDeploymentRealtime(onUpdate) {
   const callbackRef = useRef(onUpdate);
   callbackRef.current = onUpdate;
 
   useEffect(() => {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('authToken') : null;
-    if (!token || isDemoTourActive()) return undefined;
-
-    const socket = io(`${SOCKET_URL}/collab`, {
-      auth: { token },
-      transports: ['websocket', 'polling'],
-    });
-
-    const handle = (payload) => {
+    return subscribeCollabEvent('deployment:update', (payload) => {
       if (payload && payload.deploymentId) callbackRef.current?.(payload);
-    };
-
-    // Server-side room membership is not restored across transport reconnects.
-    socket.on('connect', () => socket.emit('agent:join'));
-    socket.on('deployment:update', handle);
-
-    return () => {
-      socket.off('deployment:update', handle);
-      socket.disconnect();
-    };
+    });
   }, []);
 }
 

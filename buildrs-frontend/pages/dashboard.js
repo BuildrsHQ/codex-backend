@@ -96,11 +96,26 @@ export default function Dashboard() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [showDevTabNav, setShowDevTabNav] = useState('Terminal');
   const [isCreatingProject, setIsCreatingProject] = useState(false);
+  const [, setClockTick] = useState(() => Date.now());
   const openedNewProjectRef = useRef(false);
 
   useEffect(() => {
     setHasHydrated(true);
   }, []);
+
+  useEffect(() => {
+    if (router.isReady) {
+      loadOverview({ forceRefresh: true });
+      loadProjects({ forceRefresh: true });
+    }
+  }, [router.isReady, loadOverview, loadProjects]);
+
+  const hasActiveDevelopment = Boolean(overview?.activeDevelopment);
+  useEffect(() => {
+    const ms = hasActiveDevelopment ? 2000 : 15000;
+    const timer = setInterval(() => setClockTick(Date.now()), ms);
+    return () => clearInterval(timer);
+  }, [hasActiveDevelopment]);
 
   // Onboarding hands off with ?newProject=1 so "Create your first project"
   // lands directly in the existing wizard.
@@ -289,7 +304,7 @@ export default function Dashboard() {
                     <button
                       type="button"
                       className="ov-btn-outline"
-                      onClick={() => router.push('/ai-pair')}
+                      onClick={() => router.push('/ai-agents')}
                     >
                       <AgentCoreGlyph className="h-3.5 w-3.5" />
                       <span>Delegate to AI</span>
@@ -431,7 +446,7 @@ export default function Dashboard() {
                     <section className="flex min-h-[210px] flex-col rounded-xl border border-white/[0.08] bg-[#101d2c]/90 p-5">
                       <div className="mb-4 flex items-center justify-between">
                         <h3 className="text-[14px] font-semibold text-white">Recent Activity</h3>
-                        <button type="button" className="text-[12px] font-medium text-[#12dce5] hover:text-[#68f7ff]" onClick={() => router.push('/audit')}>View all</button>
+                        <button type="button" className="text-[12px] font-medium text-[#12dce5]/40 cursor-not-allowed" disabled title="Coming soon">View all</button>
                       </div>
                       <div className="flex flex-1 flex-col items-center justify-center rounded-lg border border-white/[0.05] bg-[#0a0d15]/60 px-4 text-center">
                         <Activity className="mb-2 h-5 w-5 text-[#748194]" strokeWidth={1.5} />
@@ -493,7 +508,6 @@ export default function Dashboard() {
                     <section className="rounded-xl border border-white/[0.08] bg-[#101d2c]/90">
                       <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-3.5">
                         <h3 className="text-[14px] font-semibold text-white">Recent Code Activities</h3>
-                        <button type="button" className="text-[12px] font-medium text-[#12dce5] hover:text-[#68f7ff]" onClick={() => router.push('/source-code')}>View Repo</button>
                       </div>
                       <div className="m-4 flex min-h-[112px] flex-col items-center justify-center rounded-lg border border-white/[0.05] bg-[#0a0d15]/80 px-4 py-4 text-center">
                         <FileCode className="mb-2 h-5 w-5 text-[#748194]" strokeWidth={1.5} />
@@ -730,11 +744,36 @@ export default function Dashboard() {
                           ))}
                         </div>
 
-                        <div className="rounded-lg border border-white/[0.06] bg-[#0a0d15] p-3.5 font-mono text-[11px] leading-relaxed text-[#c7d2dd] overflow-x-auto whitespace-pre-wrap min-h-[72px]">
-                          {showDevTabNav === 'Terminal' && (overview.activeDevelopment.terminalLog || 'No output captured yet.')}
+                        <div className="rounded-lg border border-white/[0.06] bg-[#0a0d15] p-3.5 font-mono text-[11px] leading-relaxed text-[#c7d2dd] overflow-x-auto whitespace-pre-wrap min-h-[72px] max-h-[260px] overflow-y-auto">
+                          {showDevTabNav === 'Terminal' && (
+                            <>
+                              <div>{overview.activeDevelopment.terminalLog || 'No output captured yet.'}</div>
+                              {overview.activeDevelopment.livePreview && (
+                                <div className="mt-2.5 border-t border-white/[0.06] pt-2 text-[#a4edf0]">
+                                  {overview.activeDevelopment.liveFilePath && (
+                                    <div className="mb-1 text-[10px] uppercase tracking-wider text-[#12dce5]">
+                                      Streaming {overview.activeDevelopment.liveFilePath}
+                                    </div>
+                                  )}
+                                  {overview.activeDevelopment.livePreview}
+                                </div>
+                              )}
+                            </>
+                          )}
                           {showDevTabNav === 'Diff' && (
                             overview.activeDevelopment.filesChanged > 0
-                              ? `${overview.activeDevelopment.filesChanged} file${overview.activeDevelopment.filesChanged === 1 ? '' : 's'} changed on ${overview.activeDevelopment.branch || 'agent'} — open the Editor to review the diff.`
+                              ? (
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <span>{overview.activeDevelopment.filesChanged} file{overview.activeDevelopment.filesChanged === 1 ? '' : 's'} changed on {overview.activeDevelopment.branch || 'agent'}.</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => router.push(`/ai-agents?session=${overview.activeDevelopment.id}&tab=diff`)}
+                                    className="rounded border border-[#12dce5]/30 bg-[#12dce5]/10 px-2.5 py-1 text-[11px] font-medium text-[#12dce5] hover:bg-[#12dce5]/20"
+                                  >
+                                    Inspect Diff
+                                  </button>
+                                </div>
+                              )
                               : 'No diff available yet.'
                           )}
                           {showDevTabNav === 'Validation' && (
@@ -835,7 +874,7 @@ export default function Dashboard() {
                     <section className="rounded-xl border border-white/[0.08] bg-[#101d2c]/90 p-5 flex flex-col">
                       <div className="flex items-center justify-between mb-3.5">
                         <h3 className="text-[14px] font-semibold text-white">Recent Activity</h3>
-                        <button type="button" className="text-[12px] font-medium text-[#12dce5] hover:text-[#68f7ff]" onClick={() => router.push('/audit')}>
+                        <button type="button" className="text-[12px] font-medium text-[#12dce5]/40 cursor-not-allowed" disabled title="Coming soon">
                           View all
                         </button>
                       </div>
@@ -995,9 +1034,6 @@ export default function Dashboard() {
                     <section className="rounded-xl border border-white/[0.08] bg-[#101d2c]/90">
                       <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-3.5">
                         <h3 className="text-[14px] font-semibold text-white">Recent Code Activities</h3>
-                        <button type="button" className="text-[12px] font-medium text-[#12dce5] hover:text-[#68f7ff]" onClick={() => router.push('/source-code')}>
-                          View Repo
-                        </button>
                       </div>
 
                       <div className="p-4">

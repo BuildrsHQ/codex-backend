@@ -16,8 +16,8 @@ const entitlementSchema = new mongoose.Schema(
     },
     provider: {
       type: String,
-      enum: ['stripe', 'paystack', 'flutterwave', 'manual'],
-      default: 'stripe',
+      enum: ['paystack', 'flutterwave', 'manual'],
+      default: 'paystack',
     },
     providerRef: String,
     // Written by applyWebhookEvent (cancel flow reads providerSubscriptionId

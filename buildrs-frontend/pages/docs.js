@@ -24,9 +24,9 @@ const DOCS = [
     desc: 'Wire up GitHub, Slack, Discord, Notion, and Figma in a couple of clicks.',
   },
   {
-    path: 'docs/ai-pair',
-    title: 'AI pair',
-    desc: 'How codebase memory works, what it can do, and how to keep it sharp.',
+    path: 'docs/ai-agents',
+    title: 'AI agents',
+    desc: 'How AI agents, workflows, and tools work and how to deploy them.',
   },
   {
     path: 'docs/billing',

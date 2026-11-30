@@ -244,4 +244,45 @@ describe('deployment release operations', () => {
             expect(depService.scaleRelease).toHaveBeenCalledWith(expect.objectContaining({ sanitized: 'shop' }), 2);
         });
     });
+
+    describe('POST /:id/heal', () => {
+        test('rejects auto-heal when deployment has not failed', async () => {
+            const response = await request(app).post(`/api/deployments/${LIVE_ID}/heal`);
+            expect(response.status).toBe(409);
+            expect(response.body.error).toMatch(/Only failed deployments/);
+        });
+
+        test('resets self-heal budget and schedules AI repair for a failed deployment', async () => {
+            const selfHeal = require('../utils/deploymentSelfHeal');
+            const scheduleSpy = jest.spyOn(selfHeal, 'schedule').mockResolvedValue({ scheduled: true });
+            const failed = docFrom({
+                status: 'failed',
+                failureStage: 'build',
+                buildLogs: 'Error: Cannot find module "dotenv"',
+                selfHeal: { status: 'gave_up', attempts: 3 },
+            });
+            Deployment.findOne.mockResolvedValueOnce(failed);
+            Deployment.findById = jest.fn(() => ({
+                populate: () => ({
+                    lean: async () => ({
+                        _id: LIVE_ID,
+                        userId: USER_ID,
+                        status: 'failed',
+                        failureStage: 'build',
+                        buildLogs: 'Error: Cannot find module "dotenv"',
+                        env: [],
+                        selfHeal: { status: 'pending', attempts: 0 },
+                    }),
+                }),
+            }));
+
+            const response = await request(app).post(`/api/deployments/${LIVE_ID}/heal`);
+            expect(response.status).toBe(200);
+            expect(response.body.success).toBe(true);
+            expect(failed.save).toHaveBeenCalled();
+            expect(scheduleSpy).toHaveBeenCalledWith(LIVE_ID);
+            expect(response.body.deployment.failureDigest).toContain('Cannot find module "dotenv"');
+            scheduleSpy.mockRestore();
+        });
+    });
 });

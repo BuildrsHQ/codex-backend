@@ -5,13 +5,6 @@ const path = require('path');
 require('dotenv').config({ path: path.resolve(__dirname, '../../.env.example') });
 process.env.NODE_ENV = 'test';
 
-jest.mock('stripe', () => jest.fn(() => ({
-  checkout: { sessions: { create: jest.fn().mockResolvedValue({ id: 'cs_1', url: 'https://stripe.test/cs_1' }) } },
-  billingPortal: { sessions: { create: jest.fn().mockResolvedValue({ url: 'https://stripe.test/portal' }) } },
-  webhooks: { constructEvent: jest.fn().mockReturnValue({ id: 'evt_1', type: 'checkout.session.completed', data: { object: { id: 'cs_1', metadata: { userId: 'u1', plan: 'professional' }, customer: 'cus_1', subscription: 'sub_1', currency: 'usd', amount_total: 2000 } } }) },
-  subscriptions: { cancel: jest.fn().mockResolvedValue({ id: 'sub_1', status: 'canceled' }) },
-})));
-
 const { routeProvider, getAdapter } = require('../../server/services/billing/paymentRouter');
 
 describe('paymentRouter — route by country/currency', () => {
@@ -39,13 +32,14 @@ describe('paymentRouter — route by country/currency', () => {
   });
 
   test('adapters share the interface', async () => {
-    for (const name of ['stripe', 'paystack', 'flutterwave']) {
+    for (const name of ['paystack', 'flutterwave']) {
       const a = getAdapter(name);
       expect(typeof a.createCheckout).toBe('function');
       expect(typeof a.verifyWebhook).toBe('function');
       expect(typeof a.cancelSubscription).toBe('function');
       expect(typeof a.getCustomerPortal).toBe('function');
     }
+    expect(() => getAdapter('stripe')).toThrow('Unknown payment provider');
     expect(() => getAdapter('nope')).toThrow('Unknown payment provider');
   });
 });
@@ -107,22 +101,6 @@ describe('entitlementService — idempotent webhooks', () => {
     store.set(String(userId), e);
     return e;
   }
-
-  test('stripe webhook activates entitlement; replay is rejected', async () => {
-    const userId = oid();
-    await seed(userId);
-    process.env.STRIPE_SECRET_KEY = 'sk_test_x';
-    process.env.STRIPE_WEBHOOK_SECRET = 'whsec_x';
-    const stripe = getAdapter('stripe');
-    const evt = await stripe.verifyWebhook({ rawBody: Buffer.from('{}'), signature: 'sig' });
-    evt.userId = userId;
-    const first = await svc.applyWebhookEvent(evt);
-    expect(first.applied).toBe(true);
-    expect(first.entitlement.status).toBe('active');
-    const replay = await svc.applyWebhookEvent(evt);
-    expect(replay.applied).toBe(false);
-    expect(replay.reason).toMatch(/duplicate/i);
-  });
 
   test('paystack webhook activates; replay rejected; bad signature rejected', async () => {
     const userId = oid('000000000000000000000002');

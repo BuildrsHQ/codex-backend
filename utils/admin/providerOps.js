@@ -11,7 +11,6 @@ const BALANCE_TTL_MS = 60 * 1000;
 let balanceCache = { at: 0, value: null };
 
 const GATEWAYS = Object.freeze({
-    stripe: { id: 'stripe', name: 'Stripe', secretEnv: 'STRIPE_SECRET_KEY' },
     paystack: { id: 'paystack', name: 'Paystack', secretEnv: 'PAYSTACK_SECRET_KEY' },
     flutterwave: { id: 'flutterwave', name: 'Flutterwave', secretEnv: 'FLUTTERWAVE_SECRET_KEY' },
     // Shown in the panel per the design, but no PayPal integration exists yet.
@@ -36,9 +35,6 @@ function isConfigured(provider) {
 
 /** Settlement destination configured for payouts (env-driven, never client-supplied). */
 function payoutDestination(provider) {
-    if (provider === 'stripe') {
-        return { configured: isConfigured('stripe'), label: process.env.STRIPE_PAYOUT_LABEL || 'Default Stripe payout account' };
-    }
     if (provider === 'paystack') {
         const recipient = process.env.PAYSTACK_PAYOUT_RECIPIENT_CODE || '';
         return { configured: Boolean(recipient), recipient, label: process.env.PAYSTACK_PAYOUT_LABEL || (recipient ? `Recipient ${recipient}` : 'Not configured') };
@@ -55,14 +51,6 @@ function payoutDestination(provider) {
 function logProviderFailure(op, provider, error) {
     const detail = error?.response?.data ? JSON.stringify(error.response.data).slice(0, 500) : error?.message;
     console.error(`[admin-provider] ${op} ${provider} failed: ${detail}`);
-}
-
-async function stripeBalance() {
-    const res = await axios.get('https://api.stripe.com/v1/balance', {
-        headers: { Authorization: `Bearer ${secret('stripe')}` },
-        timeout: TIMEOUT_MS,
-    });
-    return (res.data?.available || []).map((b) => ({ currency: String(b.currency).toUpperCase(), availableMinor: Number(b.amount) || 0 }));
 }
 
 async function paystackBalance() {
@@ -83,7 +71,7 @@ async function flutterwaveBalance() {
         .map((b) => ({ currency: String(b.currency).toUpperCase(), availableMinor: Math.round(Number(b.available_balance || 0) * 100) }));
 }
 
-const BALANCE_READERS = { stripe: stripeBalance, paystack: paystackBalance, flutterwave: flutterwaveBalance };
+const BALANCE_READERS = { paystack: paystackBalance, flutterwave: flutterwaveBalance };
 
 async function getGateways({ fresh = false } = {}) {
     if (!fresh && balanceCache.value && Date.now() - balanceCache.at < BALANCE_TTL_MS) return balanceCache.value;
@@ -122,19 +110,6 @@ async function refundCharge({ provider, chargeId, amountMinor, currency, reason 
     if (!isConfigured(provider)) throw providerError(`${GATEWAYS[provider]?.name || provider} is not configured`, 409, 'PROVIDER_NOT_CONFIGURED');
     if (!chargeId) throw providerError('This transaction has no provider charge reference to refund', 409, 'NO_CHARGE_REFERENCE');
     try {
-        if (provider === 'stripe') {
-            const params = new URLSearchParams();
-            if (String(chargeId).startsWith('pi_')) params.set('payment_intent', chargeId);
-            else params.set('charge', chargeId);
-            params.set('amount', String(amountMinor));
-            params.set('reason', 'requested_by_customer');
-            if (reason) params.set('metadata[admin_reason]', String(reason).slice(0, 400));
-            const res = await axios.post('https://api.stripe.com/v1/refunds', params.toString(), {
-                headers: { Authorization: `Bearer ${secret('stripe')}`, 'Content-Type': 'application/x-www-form-urlencoded' },
-                timeout: TIMEOUT_MS,
-            });
-            return { providerRefundId: res.data?.id || null, status: res.data?.status === 'succeeded' ? 'processed' : 'pending' };
-        }
         if (provider === 'paystack') {
             const res = await axios.post('https://api.paystack.co/refund', {
                 transaction: chargeId,
@@ -167,18 +142,6 @@ async function createPayout({ provider, amountMinor, currency, reference }) {
     if (!isConfigured(provider)) throw providerError(`${GATEWAYS[provider]?.name || provider} is not configured`, 409, 'PROVIDER_NOT_CONFIGURED');
     if (!destination.configured) throw providerError('No settlement account is configured for this gateway', 409, 'PAYOUT_DESTINATION_MISSING');
     try {
-        if (provider === 'stripe') {
-            const params = new URLSearchParams({ amount: String(amountMinor), currency: currency.toLowerCase(), description: reference });
-            const res = await axios.post('https://api.stripe.com/v1/payouts', params.toString(), {
-                headers: {
-                    Authorization: `Bearer ${secret('stripe')}`,
-                    'Content-Type': 'application/x-www-form-urlencoded',
-                    'Idempotency-Key': reference,
-                },
-                timeout: TIMEOUT_MS,
-            });
-            return { providerTransferId: res.data?.id || null, status: res.data?.status === 'paid' ? 'completed' : 'processing' };
-        }
         if (provider === 'paystack') {
             const res = await axios.post('https://api.paystack.co/transfer', {
                 source: 'balance',

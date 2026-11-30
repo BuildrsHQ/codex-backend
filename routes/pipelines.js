@@ -15,8 +15,9 @@ const ensureCompanyMember = async (req, res, next) => {
         if (!company) {
             return res.status(404).json({ success: false, message: 'Company not found' });
         }
-        const isOwner = company.owner.toString() === req.userId;
-        const isMember = company.members.some(m => m.user.toString() === req.userId);
+        const uid = String(req.userId);
+        const isOwner = company.owner && String(company.owner) === uid;
+        const isMember = (company.members || []).some(m => m && String(m.user || m.userId) === uid);
         if (!isOwner && !isMember) {
             return res.status(403).json({ success: false, message: 'Not a member of this company' });
         }
@@ -146,6 +147,10 @@ router.get('/:id/runs', authenticateToken, async (req, res) => {
     try {
         const pipeline = await Pipeline.findById(req.params.id);
         if (!pipeline) return res.status(404).json({ success: false, message: 'Pipeline not found' });
+        const company = await Company.findById(pipeline.company).select('owner members').lean();
+        const uid = String(req.userId);
+        const isMember = company && ((company.owner && String(company.owner) === uid) || (company.members || []).some(m => m && String(m.user || m.userId) === uid));
+        if (!isMember) return res.status(403).json({ success: false, message: 'Access denied' });
         const runs = await PipelineRun.find({ pipeline: pipeline._id })
             .sort({ createdAt: -1 })
             .limit(boundedLimit(req.query.limit, 25, 100))
@@ -194,6 +199,10 @@ router.get('/:id/yaml', authenticateToken, async (req, res) => {
     try {
         const pipeline = await Pipeline.findById(req.params.id);
         if (!pipeline) return res.status(404).json({ success: false, message: 'Pipeline not found' });
+        const company = await Company.findById(pipeline.company).select('owner members').lean();
+        const uid = String(req.userId);
+        const isMember = company && ((company.owner && String(company.owner) === uid) || (company.members || []).some(m => m && String(m.user || m.userId) === uid));
+        if (!isMember) return res.status(403).json({ success: false, message: 'Access denied' });
         res.setHeader('Content-Type', 'text/yaml');
         res.send(yamlFor(pipeline));
     } catch (error) {

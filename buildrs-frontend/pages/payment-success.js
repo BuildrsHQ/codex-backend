@@ -12,11 +12,9 @@ function firstQueryValue(value) {
 /**
  * Provider callback landing page.
  *
- * Stripe, Paystack and Flutterwave all redirect here (the URLs are hardcoded
- * on the server), but the confirmation belongs on /billing — that is where the
- * purchase started and where the Figma "Payment Successful" frame lives. So
- * this page verifies the transaction when the provider hands back a reference
- * and then hands straight off to /billing with a `payment` flag.
+ * Paystack and Flutterwave redirect here after checkout completes, with a
+ * transaction reference / transaction_id that is verified server-side before
+ * redirecting cleanly to /billing with status flags.
  */
 export default function PaymentSuccess() {
   const router = useRouter();
@@ -25,6 +23,7 @@ export default function PaymentSuccess() {
   const reference = firstQueryValue(router.query.reference) || firstQueryValue(router.query.trxref);
   const transactionId = firstQueryValue(router.query.transaction_id);
   const provider = firstQueryValue(router.query.provider);
+  const gatewayStatus = String(firstQueryValue(router.query.status) || '').toLowerCase();
 
   useEffect(() => {
     if (!router.isReady) return;
@@ -32,6 +31,9 @@ export default function PaymentSuccess() {
     let active = true;
 
     const verify = async () => {
+      if (gatewayStatus === 'cancelled' || gatewayStatus === 'failed') {
+        throw new Error(`Gateway returned status: ${gatewayStatus}`);
+      }
       if (transactionId) {
         await apiFetch('/api/v1/billing/flutterwave/verify', {
           method: 'POST',
@@ -42,6 +44,8 @@ export default function PaymentSuccess() {
           method: 'POST',
           body: JSON.stringify({ reference }),
         });
+      } else {
+        throw new Error('Missing payment verification reference');
       }
     };
 
@@ -50,10 +54,11 @@ export default function PaymentSuccess() {
         await verify();
         if (!active) return;
         router.replace({ pathname: '/billing', query: { payment: 'success', ...(provider ? { provider } : {}) } });
-      } catch (err) {
+      } catch {
         if (!active) return;
         setStatus('error');
-        router.replace({ pathname: '/billing', query: { payment: 'failed', ...(provider ? { provider } : {}) } });
+        const nextFlag = gatewayStatus === 'cancelled' ? 'cancelled' : 'failed';
+        router.replace({ pathname: '/billing', query: { payment: nextFlag, ...(provider ? { provider } : {}) } });
       }
     };
 
@@ -62,7 +67,7 @@ export default function PaymentSuccess() {
     return () => {
       active = false;
     };
-  }, [router.isReady, reference, transactionId, provider]);
+  }, [router.isReady, reference, transactionId, provider, gatewayStatus]);
 
   const failed = status === 'error';
 
@@ -87,7 +92,7 @@ export default function PaymentSuccess() {
             </h1>
             <p className="mt-3 text-[13.5px] leading-relaxed text-[#a9b7c4]">
               {failed
-                ? 'Your card may have been charged even though activation did not complete. Taking you back to billing — contact support with your payment reference if anything looks wrong.'
+                ? 'Your payment was not verified yet. Taking you back to billing — contact support with your payment reference if you were charged.'
                 : 'One moment while we activate your subscription and take you back to billing.'}
             </p>
           </div>

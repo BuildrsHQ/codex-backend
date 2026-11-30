@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import {
   X, CheckCircle2, Circle, Loader2, XCircle, ExternalLink,
-  AlertTriangle, ServerCrash, RefreshCw, RotateCcw,
+  AlertTriangle, ServerCrash, RefreshCw, RotateCcw, Sparkles,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import useDeploymentRealtime, { applyDeploymentPatch } from '../lib/useDeploymentRealtime';
@@ -94,7 +95,9 @@ export function DeploymentLogsModal({ deploymentId, onClose, onUpdate }) {
   const [autoScroll, setAutoScroll] = useState(true);
   const logRef = useRef(null);
   const statusRef = useRef(null);
+  const healStatusRef = useRef(null);
   const [rollingBack, setRollingBack] = useState(false);
+  const [healing, setHealing] = useState(false);
   const [actionError, setActionError] = useState(null);
   const onUpdateRef = useRef(onUpdate);
   onUpdateRef.current = onUpdate;
@@ -105,6 +108,7 @@ export function DeploymentLogsModal({ deploymentId, onClose, onUpdate }) {
       const data = await apiFetch(`/api/deployments/${deploymentId}`, { noCache: true });
       if (data?.deployment) {
         statusRef.current = data.deployment.status;
+        healStatusRef.current = data.deployment.selfHeal?.status || null;
         setDeployment((prev) => {
           // Streamed chunks are ahead of the debounced DB write; a poll must
           // not drop the tail that is already visible.
@@ -123,9 +127,8 @@ export function DeploymentLogsModal({ deploymentId, onClose, onUpdate }) {
     }
   }, [deploymentId]);
 
-  // Poll while the deploy is in flight; stop once it reaches a terminal state
-  // or after repeated fetch failures (e.g. deleted deployment). Restarts when
-  // the status changes, so a rollback started here is followed to the end.
+  // Poll while the deploy or self-heal is in flight; stop once both settle
+  // or after repeated fetch failures (e.g. deleted deployment).
   useEffect(() => {
     let cancelled = false;
     let timer = null;
@@ -133,18 +136,22 @@ export function DeploymentLogsModal({ deploymentId, onClose, onUpdate }) {
     const tick = async () => {
       const ok = await fetchDetail();
       consecutiveErrors = ok ? 0 : consecutiveErrors + 1;
-      if (cancelled || TERMINAL.includes(statusRef.current) || consecutiveErrors >= 5) return;
+      const healActive = ['pending', 'running'].includes(healStatusRef.current);
+      if (cancelled || (TERMINAL.includes(statusRef.current) && !healActive) || consecutiveErrors >= 5) return;
       timer = setTimeout(tick, POLL_MS);
     };
     tick();
     return () => { cancelled = true; if (timer) clearTimeout(timer); };
-  }, [fetchDetail, deployment?.status]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [fetchDetail, deployment?.status, deployment?.selfHeal?.status]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Live stream: status, steps and log chunks arrive immediately; polling
+  // Live stream: status, steps, self-heal and log chunks arrive immediately; polling
   // above is only the fallback.
   useDeploymentRealtime(useCallback((update) => {
     if (String(update.deploymentId) !== String(deploymentId)) return;
     if (update.deployment?.status) statusRef.current = update.deployment.status;
+    if (update.deployment?.selfHeal?.status !== undefined) {
+      healStatusRef.current = update.deployment.selfHeal?.status || null;
+    }
     setDeployment((prev) => applyDeploymentPatch(prev || { _id: deploymentId }, update));
   }, [deploymentId]));
 
@@ -185,6 +192,28 @@ export function DeploymentLogsModal({ deploymentId, onClose, onUpdate }) {
     }
   }
 
+  async function triggerHeal() {
+    if (!deploymentId || healing) return;
+    setHealing(true);
+    setActionError(null);
+    try {
+      const data = await apiFetch(`/api/deployments/${deploymentId}/heal`, {
+        method: 'POST',
+        noCache: true,
+      });
+      if (data?.deployment) {
+        healStatusRef.current = data.deployment.selfHeal?.status || 'pending';
+        setDeployment((prev) => (prev ? { ...prev, ...data.deployment } : data.deployment));
+      } else {
+        await fetchDetail();
+      }
+    } catch (err) {
+      setActionError(err?.data?.error || err?.message || 'Failed to trigger AI auto-heal');
+    } finally {
+      setHealing(false);
+    }
+  }
+
   if (!deploymentId) return null;
 
   const status = deployment?.status || 'pending';
@@ -196,6 +225,13 @@ export function DeploymentLogsModal({ deploymentId, onClose, onUpdate }) {
   const isFailed = status === 'failed';
   const inFlight = !TERMINAL.includes(status);
   const runningStep = (deployment?.steps || []).find(s => s.status === 'running');
+  const selfHeal = deployment?.selfHeal || null;
+  const healStatus = selfHeal?.status || 'idle';
+  const healActive = healStatus === 'pending' || healStatus === 'running';
+  const healDone = healStatus === 'succeeded';
+  const healNeedsEnv = healStatus === 'needs_env';
+  const healFailed = healStatus === 'gave_up';
+  const canTriggerHeal = isFailed && !healActive && (deployment?.project || deployment?.sourceType === 'github');
 
   return (
     <div
@@ -247,42 +283,116 @@ export function DeploymentLogsModal({ deploymentId, onClose, onUpdate }) {
               <ExternalLink className="w-3.5 h-3.5" /> Open app
             </a>
           )}
+          <Link href={`/deploy?deployment=${encodeURIComponent(deploymentId)}`} className="btn-workspace btn-secondary" style={{ textDecoration: 'none' }}>
+            Full details
+          </Link>
           <button type="button" onClick={onClose} className="text-gray-400 hover:text-white p-1">
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Attribution banner */}
-        {isFailed && deployment && (
+        {/* Attribution & root-cause banner */}
+        {(isFailed || healActive || healDone || healNeedsEnv || healFailed) && deployment && (
           <div
             style={{
-              display: 'flex', gap: '0.6rem', alignItems: 'flex-start',
-              padding: '0.7rem 1.1rem',
-              background: deployment.fault === 'platform' ? 'rgba(229,184,74,0.08)' : 'rgba(236,20,20,0.08)',
+              display: 'flex', flexDirection: 'column', gap: '0.55rem',
+              padding: '0.75rem 1.1rem',
+              background: healDone
+                ? 'rgba(3,186,3,0.07)'
+                : deployment.fault === 'platform'
+                  ? 'rgba(229,184,74,0.08)'
+                  : 'rgba(236,20,20,0.08)',
               borderBottom: '1px solid var(--figma-border-strong)',
             }}
           >
-            {deployment.fault === 'platform'
-              ? <ServerCrash className="w-4 h-4" style={{ color: '#e5b84a', flexShrink: 0, marginTop: 2 }} />
-              : <AlertTriangle className="w-4 h-4" style={{ color: '#ec1414', flexShrink: 0, marginTop: 2 }} />}
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: '0.78rem', fontWeight: 600, color: deployment.fault === 'platform' ? '#e5b84a' : '#ec1414' }}>
+            {isFailed && (
+              <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'flex-start' }}>
                 {deployment.fault === 'platform'
-                  ? 'BuildrsHQ infrastructure issue — not your code'
-                  : `Your deployment failed in: ${STAGE_LABELS[deployment.failureStage] || deployment.failureStage || 'unknown stage'}`}
+                  ? <ServerCrash className="w-4 h-4" style={{ color: '#e5b84a', flexShrink: 0, marginTop: 2 }} />
+                  : <AlertTriangle className="w-4 h-4" style={{ color: '#ec1414', flexShrink: 0, marginTop: 2 }} />}
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+                    <div style={{ fontSize: '0.78rem', fontWeight: 600, color: deployment.fault === 'platform' ? '#e5b84a' : '#ec1414' }}>
+                      {deployment.fault === 'platform'
+                        ? 'BuildrsHQ infrastructure issue — not your code'
+                        : `Failed in ${STAGE_LABELS[deployment.failureStage] || deployment.failureStage || 'deployment'}`}
+                    </div>
+                    {canTriggerHeal && (
+                      <button
+                        type="button"
+                        onClick={triggerHeal}
+                        disabled={healing}
+                        className="btn-workspace btn-primary"
+                        style={{ padding: '0.25rem 0.65rem', fontSize: '0.72rem' }}
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        {healing ? 'Starting Auto-Heal…' : healFailed ? 'Retry AI Auto-Heal' : 'Run AI Auto-Heal'}
+                      </button>
+                    )}
+                  </div>
+                  <div style={{ fontSize: '0.72rem', color: '#9aaeba', marginTop: 2 }}>{failureBlurb(deployment)}</div>
+                  {(deployment.failureDigest || deployment.errorMessage) && (
+                    <pre style={{
+                      marginTop: 6, fontSize: '0.69rem', color: '#f3b4b4', whiteSpace: 'pre-wrap',
+                      wordBreak: 'break-word', maxHeight: '7.5rem', overflow: 'auto', background: '#0a0d15',
+                      border: '1px solid rgba(236,20,20,0.22)', padding: '0.45rem 0.6rem', borderRadius: 6,
+                    }}>
+                      {deployment.failureDigest || deployment.errorMessage}
+                    </pre>
+                  )}
+                  {deployment.failureDigest && deployment.errorMessage && deployment.errorMessage !== deployment.failureDigest && (
+                    <details style={{ marginTop: 4 }}>
+                      <summary style={{ fontSize: '0.68rem', color: '#9aaeba', cursor: 'pointer' }}>Raw error summary</summary>
+                      <pre style={{
+                        marginTop: 4, fontSize: '0.66rem', color: '#e09292', whiteSpace: 'pre-wrap',
+                        wordBreak: 'break-word', maxHeight: '6rem', overflow: 'auto', background: '#0a0d15',
+                        padding: '0.4rem', borderRadius: 6,
+                      }}>{deployment.errorMessage}</pre>
+                    </details>
+                  )}
+                </div>
               </div>
-              <div style={{ fontSize: '0.72rem', color: '#9aaeba', marginTop: 2 }}>{failureBlurb(deployment)}</div>
-              {deployment.errorMessage && (
-                <details style={{ marginTop: 6 }}>
-                  <summary style={{ fontSize: '0.7rem', color: '#9aaeba', cursor: 'pointer' }}>Error message</summary>
-                  <pre style={{
-                    marginTop: 6, fontSize: '0.68rem', color: '#e09292', whiteSpace: 'pre-wrap',
-                    wordBreak: 'break-word', maxHeight: '9rem', overflow: 'auto', background: '#0a0d15',
-                    padding: '0.5rem', borderRadius: 6,
-                  }}>{deployment.errorMessage}</pre>
-                </details>
-              )}
-            </div>
+            )}
+
+            {(healActive || healDone || healNeedsEnv || healFailed) && (
+              <div style={{
+                display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between',
+                gap: '0.5rem', padding: '0.45rem 0.65rem', borderRadius: 6,
+                background: 'rgba(10,13,21,0.65)', border: '1px solid var(--figma-border-strong)',
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', minWidth: 0, flex: 1 }}>
+                  {healActive && <RefreshCw className="w-3.5 h-3.5 animate-spin" style={{ color: '#e5b84a', flexShrink: 0 }} />}
+                  {healDone && <CheckCircle2 className="w-3.5 h-3.5" style={{ color: '#56e5a9', flexShrink: 0 }} />}
+                  {(healNeedsEnv || healFailed) && <AlertTriangle className="w-3.5 h-3.5" style={{ color: '#e5b84a', flexShrink: 0 }} />}
+                  <span style={{ fontSize: '0.73rem', color: '#d7e2ec' }}>
+                    {healActive && `AI Auto-Heal ${healStatus === 'running' ? 'analyzing & fixing' : 'queued'} (attempt ${Math.max(1, selfHeal?.attempts || 1)}/${selfHeal?.maxAttempts || 3})`}
+                    {healDone && `AI Auto-Heal fixed & redeployed (${selfHeal?.attempts || 1} attempt${(selfHeal?.attempts || 1) === 1 ? '' : 's'})`}
+                    {healNeedsEnv && `Needs env var${(selfHeal?.requiredEnv || []).length === 1 ? '' : 's'}: ${(selfHeal?.requiredEnv || []).map((e) => e.name).join(', ')}`}
+                    {healFailed && `Auto-heal stopped: ${selfHeal?.lastError || 'manual inspection required'}`}
+                  </span>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  {selfHeal?.agentExecutionId && (
+                    <Link
+                      href={`/ai-agents?session=${encodeURIComponent(selfHeal.agentExecutionId)}`}
+                      className="text-xs"
+                      style={{ color: '#12dce5', textDecoration: 'underline', whiteSpace: 'nowrap' }}
+                    >
+                      {healActive ? 'Watch AI Session' : 'View AI Session'}
+                    </Link>
+                  )}
+                  {healNeedsEnv && (
+                    <Link
+                      href={`/deploy?deployment=${encodeURIComponent(deploymentId)}`}
+                      className="btn-workspace btn-primary"
+                      style={{ padding: '0.2rem 0.55rem', fontSize: '0.7rem', textDecoration: 'none' }}
+                    >
+                      Add Env Vars
+                    </Link>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         )}
 

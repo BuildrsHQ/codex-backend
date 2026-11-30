@@ -27,12 +27,6 @@ jest.mock('../server/models/EntitlementModel', () => ({
     findOne: jest.fn(async () => ({ credits: 5, aiMessagesUsedToday: 1 })),
 }));
 jest.mock('../models/User', () => ({ findOne: jest.fn() }));
-jest.mock('../config/stripe', () => ({
-    createCheckoutSession: jest.fn(),
-    createPortalSession: jest.fn(),
-    verifyWebhookSignature: jest.fn(),
-    stripe: {},
-}));
 jest.mock('../middleware/trial', () => ({
     getOrCreateSubscription: jest.fn(async () => store.doc),
 }));
@@ -422,5 +416,30 @@ describe('POST /change-plan', () => {
         expect(res.status).toBe(200);
         expect(store.doc.cancelAtPeriodEnd).toBe(false);
         expect(res.body.state.phase).toBe('changing');
+    });
+});
+
+describe('GET /invoices', () => {
+    test('returns historical Payment ledger rows scoped to req.userId', async () => {
+        const Payment = require('../models/Payment');
+        const rows = [
+            { invoiceNumber: 'INV-10002', reference: 'TXN-10002', amountMinor: 2150000, currency: 'NGN', status: 'successful' },
+            { invoiceNumber: 'INV-10001', reference: 'TXN-10001', amountMinor: 10000, currency: 'NGN', status: 'successful' },
+        ];
+        const queryChain = {
+            select: jest.fn().mockReturnThis(),
+            sort: jest.fn().mockReturnThis(),
+            limit: jest.fn().mockReturnThis(),
+            lean: jest.fn().mockResolvedValue(rows),
+        };
+        const findSpy = jest.spyOn(Payment, 'find').mockReturnValue(queryChain);
+
+        const res = await request(app).get('/api/subscription/invoices').set('x-user-id', USER);
+
+        expect(res.status).toBe(200);
+        expect(findSpy).toHaveBeenCalledWith({ userId: USER });
+        expect(queryChain.sort).toHaveBeenCalledWith({ createdAt: -1 });
+        expect(queryChain.limit).toHaveBeenCalledWith(25);
+        expect(res.body.invoices).toEqual(rows);
     });
 });

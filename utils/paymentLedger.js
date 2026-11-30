@@ -6,19 +6,17 @@
 const mongoose = require('mongoose');
 const { nextSequence } = require('../models/Counter');
 const { notifyAdmins } = require('./adminNotifications');
+const { broadcastAdminSync } = require('./adminRealtime');
 
 const SUCCESS_EVENTS = {
-    stripe: new Set(['invoice.paid']),
     paystack: new Set(['charge.success']),
     flutterwave: new Set(['charge.completed']), // status decides success/failure
 };
 const FAILURE_EVENTS = {
-    stripe: new Set(['invoice.payment_failed']),
     paystack: new Set(['charge.failed']),
     flutterwave: new Set(),
 };
 const REFUND_EVENTS = {
-    stripe: new Set(['charge.refunded']),
     paystack: new Set(['refund.processed', 'refund.failed']),
     flutterwave: new Set(['refund.completed']),
 };
@@ -123,6 +121,7 @@ async function recordCharge(normalized, outcome) {
         providerEventId: normalized.eventId,
         providerReference,
         providerCustomerId: normalized.customerId ? String(normalized.customerId) : null,
+        type: ledger.type === 'one_time' ? 'one_time' : 'subscription_payment',
         plan: normalized.plan || subscription?.tier || null,
         interval: normalized.interval === 'yearly' ? 'yearly' : 'monthly',
         amountMinor,
@@ -200,8 +199,15 @@ async function recordFromWebhook(normalized) {
     const kind = classify(normalized);
     if (!kind) return { recorded: false, reason: 'not a payment event' };
     try {
-        if (kind === 'refund') return await recordRefundEvent(normalized);
-        return await recordCharge(normalized, kind);
+        let result;
+        if (kind === 'refund') result = await recordRefundEvent(normalized);
+        else result = await recordCharge(normalized, kind);
+        if (result && result.recorded) {
+            broadcastAdminSync('finance', { action: kind });
+            broadcastAdminSync('billing', { action: kind });
+            broadcastAdminSync('overview', { action: kind });
+        }
+        return result;
     } catch (error) {
         if (error && error.code === 11000) return { recorded: false, reason: 'duplicate event' };
         console.error('[payment-ledger] record failed:', error.message);

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { adminApi, getToken, setToken } from '../lib/api';
+import { disconnectAdminRealtime } from '../lib/realtime';
 
 /** Signed-in admin + session policy (from GET /api/admin/me). */
 const useSession = create((set, get) => ({
@@ -39,11 +40,13 @@ const useSession = create((set, get) => ({
 
   async signOut() {
     try { await adminApi.logout(); } catch { /* session may already be gone */ }
+    disconnectAdminRealtime();
     setToken(null);
     set({ status: 'anonymous', admin: null, session: null });
   },
 
   expire(message) {
+    disconnectAdminRealtime();
     setToken(null);
     set({ status: 'anonymous', admin: null, expiredMessage: message || 'Your session has expired. Please sign in again.' });
   },

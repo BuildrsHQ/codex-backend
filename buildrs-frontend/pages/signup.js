@@ -11,7 +11,6 @@ const submitGuard = createSubmitGuard();
 
 export default function SignUp() {
   const router = useRouter();
-  const [step, setStep] = useState('form');
   const [loading, setLoading] = useState(false);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -64,7 +63,7 @@ export default function SignUp() {
         sessionStorage.setItem('userEmail', email);
         const otpResult = await authApi.sendOTP(email);
         if (otpResult.success) {
-          setStep('verify');
+          router.push('/verify-email');
         } else {
           setError(otpResult.message || 'Error sending verification code');
         }
@@ -78,37 +77,6 @@ export default function SignUp() {
       submitGuard.release();
     }
   };
-
-  if (step === 'verify') {
-    return (
-      <DevGate title="Sign up">
-      <>
-        <Head>
-          <title>Verify your email - BuildrsHQ</title>
-          <link rel="icon" href="/buildrs.png" />
-        </Head>
-        <div className="verify-page auth-page">
-          <div className="verify-card">
-            <div className="verify-icon">
-              <svg width="36" height="36" fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24">
-                <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
-                <polyline points="22,6 12,13 2,6" />
-              </svg>
-            </div>
-            <h2 className="verify-title">Check your email</h2>
-            <p className="verify-text">We sent a verification link to</p>
-            <p className="verify-email">{email}</p>
-            <Link href="/verify-email" className="btn-gradient">Open verification page →</Link>
-            <div className="verify-footer">
-              Didn&apos;t receive it?{' '}
-              <button onClick={async () => { await authApi.resendOTP(email); }}>Resend email</button>
-            </div>
-          </div>
-        </div>
-      </>
-      </DevGate>
-    );
-  }
 
   return (
     <DevGate title="Sign up">
@@ -263,7 +231,7 @@ export default function SignUp() {
                   </button>
                   <button type="button" onClick={() => setPlan('pro')} className={`plan-btn ${plan === 'pro' ? 'active' : ''}`}>
                     <div className="plan-name">Pro</div>
-                    <div className="plan-sub">14-day free trial</div>
+                    <div className="plan-sub">7-day free trial</div>
                   </button>
                 </div>
               </div>

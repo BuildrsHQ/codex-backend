@@ -6,6 +6,7 @@ const McpServer = require('../models/McpServer');
 const Company = require('../models/Company');
 const { addAuditLog } = require('../utils/auditLogService');
 const { validateOutboundUrl } = require('../utils/urlSafety');
+const realtimeBus = require('../utils/realtimeBus');
 
 // Sentinel shown to clients in place of secret values. env/headers carry
 // Authorization tokens and API keys, which must never round-trip to the
@@ -79,8 +80,8 @@ const ensureCompanyMember = async (req, res, next) => {
         if (!company) {
             return res.status(404).json({ success: false, message: 'Company not found' });
         }
-        const isOwner = company.owner.toString() === req.userId;
-        const isMember = company.members.some(m => m.user.toString() === req.userId);
+        const isOwner = company.owner && company.owner.toString() === req.userId;
+        const isMember = (company.members || []).some(m => m && m.user && m.user.toString() === req.userId);
         if (!isOwner && !isMember) {
             return res.status(403).json({ success: false, message: 'Not a member of this company' });
         }
@@ -149,6 +150,7 @@ router.post('/', authenticateToken, ensureCompanyMember, async (req, res) => {
             details: { serverId: server._id.toString(), transport: server.transport },
             req
         });
+        realtimeBus.emitProjectUpdate?.(req.userId, { type: 'mcp:added', companyId: String(companyId), serverId: String(server._id) });
         res.json({ success: true, server: publicServer(server) });
     } catch (error) {
         return sendInternalError(req, res, error);
@@ -160,8 +162,8 @@ router.put('/:id', authenticateToken, async (req, res) => {
         const server = await McpServer.findById(req.params.id);
         if (!server) return res.status(404).json({ success: false, message: 'MCP server not found' });
         const company = await Company.findById(server.company);
-        const isOwner = company.owner.toString() === req.userId;
-        const isMember = company.members.some(m => m.user.toString() === req.userId);
+        const isOwner = company.owner && company.owner.toString() === req.userId;
+        const isMember = (company.members || []).some(m => m && m.user && m.user.toString() === req.userId);
         if (!isOwner && !isMember) return res.status(403).json({ success: false, message: 'Permission denied' });
 
         const { name, transport, serverUrl, command, args, env, headers, enabled } = req.body;
@@ -191,6 +193,7 @@ router.put('/:id', authenticateToken, async (req, res) => {
             details: { serverId: server._id.toString() },
             req
         });
+        realtimeBus.emitProjectUpdate?.(req.userId, { type: 'mcp:updated', companyId: server.company.toString(), serverId: String(server._id) });
         res.json({ success: true, server: publicServer(server) });
     } catch (error) {
         return sendInternalError(req, res, error);
@@ -202,8 +205,8 @@ router.delete('/:id', authenticateToken, async (req, res) => {
         const server = await McpServer.findById(req.params.id);
         if (!server) return res.status(404).json({ success: false, message: 'MCP server not found' });
         const company = await Company.findById(server.company);
-        const isOwner = company.owner.toString() === req.userId;
-        const isMember = company.members.some(m => m.user.toString() === req.userId);
+        const isOwner = company.owner && company.owner.toString() === req.userId;
+        const isMember = (company.members || []).some(m => m && m.user && m.user.toString() === req.userId);
         if (!isOwner && !isMember) return res.status(403).json({ success: false, message: 'Permission denied' });
 
         await McpServer.findByIdAndDelete(req.params.id);
@@ -216,6 +219,7 @@ router.delete('/:id', authenticateToken, async (req, res) => {
             details: { serverId: req.params.id },
             req
         });
+        realtimeBus.emitProjectUpdate?.(req.userId, { type: 'mcp:removed', companyId: server.company.toString(), serverId: String(req.params.id) });
         res.json({ success: true, message: 'MCP server removed' });
     } catch (error) {
         return sendInternalError(req, res, error);
@@ -227,8 +231,8 @@ router.post('/:id/probe', authenticateToken, async (req, res) => {
         const server = await McpServer.findById(req.params.id);
         if (!server) return res.status(404).json({ success: false, message: 'MCP server not found' });
         const company = await Company.findById(server.company);
-        const isOwner = company.owner.toString() === req.userId;
-        const isMember = company.members.some(m => m.user.toString() === req.userId);
+        const isOwner = company.owner && company.owner.toString() === req.userId;
+        const isMember = (company.members || []).some(m => m && m.user && m.user.toString() === req.userId);
         if (!isOwner && !isMember) return res.status(403).json({ success: false, message: 'Permission denied' });
 
         let connected = false;

@@ -1,9 +1,10 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import Head from 'next/head';
 import Sidebar from '../components/Sidebar';
 import AuthGuard from '../components/AuthGuard';
 import useAuthStore from '../store/authStore';
-import { apiFetch, projectApi, companyApi, normalizeCompanies } from '../lib/api';
+import { apiFetch, projectApi, companyApi, normalizeCompanies, peekApiCache } from '../lib/api';
+import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 import {
   Send,
   Clock,
@@ -110,19 +111,30 @@ export default function Standup() {
   const user = useAuthStore((s) => s.user);
   const subscription = useAuthStore((s) => s.subscription);
 
+  const cachedTasks = peekApiCache('/api/projects/tasks')?.tasks;
+  const cachedCompanies = normalizeCompanies(peekApiCache('/api/company/my-companies')?.companies);
+  const initialCompId = cachedCompanies[0]?._id || '';
+  const cachedStandups = initialCompId ? peekApiCache(`/api/standup?companyId=${initialCompId}&limit=50`)?.standups : null;
+  const hasCachedInitial = Array.isArray(cachedTasks) && Array.isArray(cachedCompanies);
+
   const [generating, setGenerating] = useState(false);
   const [yesterday, setYesterday] = useState('');
   const [today, setToday] = useState('');
   const [blockers, setBlockers] = useState('');
-  const [tasks, setTasks] = useState([]);
+  const [tasks, setTasks] = useState(() => (
+    Array.isArray(cachedTasks)
+      ? cachedTasks.map((task) => ({ ...task, id: task.id || task._id, _id: task._id || task.id }))
+      : []
+  ));
   const [selectedTasks, setSelectedTasks] = useState([]);
   const [channels, setChannels] = useState([]);
   const [selectedChannel, setSelectedChannel] = useState('');
-  const [companies, setCompanies] = useState([]);
-  const [selectedCompany, setSelectedCompany] = useState('');
-  const [pastStandups, setPastStandups] = useState([]);
+  const [companies, setCompanies] = useState(cachedCompanies);
+  const [selectedCompany, setSelectedCompany] = useState(initialCompId);
+  const [pastStandups, setPastStandups] = useState(() => (Array.isArray(cachedStandups) ? dedupeStandups(cachedStandups) : []));
   const [submitting, setSubmitting] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !hasCachedInitial);
+  const hasLoadedRef = useRef(hasCachedInitial);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(null);
   const [clock, setClock] = useState('');
@@ -136,53 +148,73 @@ export default function Standup() {
     return () => clearInterval(id);
   }, []);
 
-  useEffect(() => {
-    async function loadData() {
-      try {
-        const [tasksRes, companiesRes] = await Promise.all([
-          projectApi.listTasks(),
-          companyApi.getMyCompanies(),
-        ]);
+  const loadData = useCallback(async ({ forceRefresh = false } = {}) => {
+    try {
+      if (!hasLoadedRef.current) setLoading(true);
+      const opts = forceRefresh ? { forceRefresh: true } : {};
+      const [tasksRes, companiesRes] = await Promise.all([
+        projectApi.listTasks(opts),
+        companyApi.getMyCompanies(opts),
+      ]);
 
-        let normalizedCompanies = [];
-        if (tasksRes.success) {
-          const normalizedTasks = (tasksRes.tasks || []).map((task) => ({
-            ...task,
-            id: task.id || task._id,
-            _id: task._id || task.id,
-          }));
-          setTasks(normalizedTasks);
-        }
-        if (companiesRes.success) {
-          normalizedCompanies = normalizeCompanies(companiesRes.companies);
-          setCompanies(normalizedCompanies);
-          if (normalizedCompanies.length > 0) setSelectedCompany(normalizedCompanies[0]._id);
-        }
-
-        const stored = JSON.parse(localStorage.getItem('pastStandups') || '[]');
-
-        if (normalizedCompanies.length === 0) {
-          setPastStandups(dedupeStandups(stored));
-        } else {
-          try {
-            const res = await apiFetch(`/api/standup?companyId=${normalizedCompanies[0]._id}&limit=50`);
-            const serverStandups = res.success ? res.standups : [];
-            // The server is the source of truth; the cache only fills in
-            // standups that were saved while offline.
-            setPastStandups(dedupeStandups([...serverStandups, ...stored]));
-          } catch (err) {
-            console.error('Failed to load server standups:', err);
-            setPastStandups(dedupeStandups(stored));
-          }
-        }
-      } catch (err) {
-        setError(err.message || 'Failed to load data');
-      } finally {
-        setLoading(false);
+      let normalizedCompanies = [];
+      if (tasksRes.success) {
+        const normalizedTasks = (tasksRes.tasks || []).map((task) => ({
+          ...task,
+          id: task.id || task._id,
+          _id: task._id || task.id,
+        }));
+        setTasks(normalizedTasks);
       }
+      if (companiesRes.success) {
+        normalizedCompanies = normalizeCompanies(companiesRes.companies);
+        setCompanies(normalizedCompanies);
+        if (normalizedCompanies.length > 0) setSelectedCompany((prev) => prev || normalizedCompanies[0]._id);
+      }
+
+      const targetCompanyId = selectedCompany || normalizedCompanies[0]?._id || '';
+      const userId = user?._id || user?.id || null;
+      let stored = [];
+      if (typeof window !== 'undefined') {
+        try {
+          window.localStorage.removeItem('pastStandups'); // purge legacy unscoped key
+          if (userId) {
+            const key = `pastStandups:${userId}:${targetCompanyId || 'default'}`;
+            stored = JSON.parse(window.localStorage.getItem(key) || '[]');
+          }
+        } catch (_) {
+          stored = [];
+        }
+      }
+
+      if (!targetCompanyId) {
+        setPastStandups(dedupeStandups(stored));
+      } else {
+        try {
+          const res = await apiFetch(`/api/standup?companyId=${targetCompanyId}&limit=50`, opts);
+          const serverStandups = res.success ? res.standups : [];
+          // The server is the source of truth; the cache only fills in
+          // standups that were saved while offline.
+          setPastStandups(dedupeStandups([...serverStandups, ...stored]));
+        } catch (err) {
+          console.error('Failed to load server standups:', err);
+          setPastStandups(dedupeStandups(stored));
+        }
+      }
+      hasLoadedRef.current = true;
+    } catch (err) {
+      if (!hasLoadedRef.current) setError(err.message || 'Failed to load data');
+    } finally {
+      setLoading(false);
     }
+  }, [selectedCompany, user]);
+
+  useEffect(() => {
     loadData();
-  }, []);
+    return subscribeRealtimeDomain(['standup', 'tasks', 'workspace'], () => {
+      loadData({ forceRefresh: true });
+    });
+  }, [loadData]);
 
   useEffect(() => {
     if (!selectedCompany) return;
@@ -322,7 +354,12 @@ export default function Standup() {
 
       const updated = dedupeStandups([created, ...pastStandups]);
       setPastStandups(updated);
-      localStorage.setItem('pastStandups', JSON.stringify(updated));
+      if (typeof window !== 'undefined' && userId) {
+        try {
+          const key = `pastStandups:${userId}:${selectedCompany || 'default'}`;
+          window.localStorage.setItem(key, JSON.stringify(updated.slice(0, 50)));
+        } catch (_) { /* ignore */ }
+      }
 
       setYesterday('');
       setToday('');
@@ -619,7 +656,7 @@ export default function Standup() {
                       <span className="dash-kpi-meta">{selectedTasks.length} linked to this standup</span>
                     </div>
                   </div>
-                  <div className="dash-kpi dash-kpi-orange dash-kpi-link" onClick={() => { window.location.href = '/teams'; }}>
+                  <div className="dash-kpi dash-kpi-orange">
                     <div className="dash-kpi-head">
                       <span className="dash-kpi-eyebrow">Workspaces</span>
                       <span className="dash-kpi-ico"><Building2 className="w-4 h-4" /></span>

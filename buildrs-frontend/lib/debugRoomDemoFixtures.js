@@ -153,8 +153,8 @@ const rooms = [
     },
     context: {
       task: { title: 'OAuth2 + JWT auth flow redesign', status: 'In Progress', href: '/tasks' },
-      pullRequest: { title: '', status: '', href: '/source-code' },
-      branch: { title: 'feature/auth-flow-redesign', status: 'Active', href: '/source-code' },
+      pullRequest: { title: '', status: '', href: '/editor' },
+      branch: { title: 'feature/auth-flow-redesign', status: 'Active', href: '/editor' },
       specification: { title: 'auth-security.spec.yaml', status: '8/9 requirements passing', href: '/specs' },
     },
     chat: [
@@ -197,8 +197,8 @@ const rooms = [
     },
     context: {
       task: { title: 'Stripe webhook verification', status: 'In Progress', href: '/tasks' },
-      pullRequest: { title: '', status: '', href: '/source-code' },
-      branch: { title: 'feature/payments-webhooks', status: 'Active', href: '/source-code' },
+      pullRequest: { title: '', status: '', href: '/editor' },
+      branch: { title: 'feature/payments-webhooks', status: 'Active', href: '/editor' },
       specification: { title: 'payments.spec.yaml', status: '4/5 requirements passing', href: '/specs' },
     },
     chat: [
@@ -236,8 +236,8 @@ const rooms = [
     },
     context: {
       task: { title: 'Checkout resilience', status: 'In Progress', href: '/tasks' },
-      pullRequest: { title: 'PR #47 · Pause checkout polling', status: 'Open', href: '/source-code' },
-      branch: { title: 'fix/checkout-timeouts', status: 'Active', href: '/source-code' },
+      pullRequest: { title: 'PR #47 · Pause checkout polling', status: 'Open', href: '/editor' },
+      branch: { title: 'fix/checkout-timeouts', status: 'Active', href: '/editor' },
       specification: { title: 'checkout.spec.yaml', status: '6/7 requirements passing', href: '/specs' },
     },
     chat: [
@@ -312,13 +312,14 @@ export function getDebugRoomDemoResponse(pathname, method, rawBody) {
   if (pathname === '/api/ai-pair/model-config' && method === 'GET') {
     // Mirrors the shape and real model identifiers returned by the backend so
     // the demo tour doesn't display invented model names.
-    const groq = { provider: 'groq', providerName: 'Groq (Fast Inference)', model: 'openai/gpt-oss-120b', type: 'cloud' };
+    const defaultModel = { provider: 'openrouter', providerName: 'OpenRouter (Claude)', model: 'anthropic/claude-sonnet-5.5', type: 'cloud' };
+    const fastModel = { provider: 'openrouter', providerName: 'OpenRouter (Claude)', model: 'anthropic/claude-haiku-5.5', type: 'cloud' };
     return {
       success: true,
-      defaultModel: groq,
-      fastModel: groq,
+      defaultModel,
+      fastModel,
       privacy: { available: false, enabled: false, provider: null, providerName: null, model: null },
-      providers: [groq],
+      providers: [defaultModel],
     };
   }
 
@@ -351,8 +352,8 @@ export function getDebugRoomDemoResponse(pathname, method, rawBody) {
       investigation: { problem: '', reproduction: '', workingTheory: '', nextStep: '' },
       context: {
         task: { title: '', status: '', href: '/tasks' },
-        pullRequest: { title: '', status: '', href: '/source-code' },
-        branch: { title: body.branch || 'main', status: 'Active', href: '/source-code' },
+        pullRequest: { title: '', status: '', href: '/editor' },
+        branch: { title: body.branch || 'main', status: 'Active', href: '/editor' },
         specification: { title: '', status: '', href: '/specs' },
       },
       chat: [],

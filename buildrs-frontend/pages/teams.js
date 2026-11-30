@@ -1,10 +1,11 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import Sidebar from '../components/Sidebar';
 import AuthGuard from '../components/AuthGuard';
 import useAuthStore from '../store/authStore';
-import { apiFetch, normalizeCompanies } from '../lib/api';
+import { apiFetch, normalizeCompanies, peekApiCache } from '../lib/api';
+import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 import { getTierLimits, normalizeTier } from '../lib/tier';
 import { getAvatarUrl } from '../lib/utils';
 import {
@@ -34,8 +35,10 @@ export default function Teams() {
   const user = useAuthStore((s) => s.user);
   const subscription = useAuthStore((s) => s.subscription);
 
-  const [companies, setCompanies] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const cachedCompanies = normalizeCompanies(peekApiCache('/api/company/my-companies')?.companies);
+  const [companies, setCompanies] = useState(cachedCompanies);
+  const [loading, setLoading] = useState(() => cachedCompanies.length === 0 && !peekApiCache('/api/company/my-companies'));
+  const hasLoadedRef = useRef(Boolean(peekApiCache('/api/company/my-companies')));
   const [selectedCompany, setSelectedCompany] = useState(null);
   const [members, setMembers] = useState([]);
   const [loadingMembers, setLoadingMembers] = useState(false);
@@ -65,23 +68,29 @@ export default function Teams() {
     setShowSettingsModal(false);
   };
 
-  const fetchCompanies = useCallback(async () => {
+  const fetchCompanies = useCallback(async ({ forceRefresh = false } = {}) => {
     try {
-      setLoading(true);
-      const res = await apiFetch('/api/company/my-companies');
+      if (!hasLoadedRef.current) setLoading(true);
+      const res = await apiFetch('/api/company/my-companies', forceRefresh ? { forceRefresh: true } : undefined);
+      hasLoadedRef.current = true;
       setCompanies(normalizeCompanies(res.companies));
     } catch (err) {
       console.error('Failed to fetch companies:', err);
-      setCompanies([]);
+      if (!hasLoadedRef.current) setCompanies([]);
     } finally {
       setLoading(false);
     }
   }, []);
 
-  const fetchMembers = useCallback(async (companyId) => {
+  const fetchMembers = useCallback(async (companyId, { forceRefresh = false } = {}) => {
     try {
-      setLoadingMembers(true);
-      const res = await apiFetch(`/api/company/${companyId}/members`);
+      const peeked = !forceRefresh ? peekApiCache(`/api/company/${companyId}/members`)?.members : null;
+      if (Array.isArray(peeked)) {
+        setMembers(peeked.filter((m) => m && m.user));
+      } else {
+        setLoadingMembers(true);
+      }
+      const res = await apiFetch(`/api/company/${companyId}/members`, forceRefresh ? { forceRefresh: true } : undefined);
       const valid = (res.members || []).filter(m => m && m.user);
       if (valid.length !== (res.members || []).length) {
         console.warn(`Filtered ${ (res.members || []).length - valid.length } member(s) with missing user reference for company ${companyId}`);
@@ -89,7 +98,7 @@ export default function Teams() {
       setMembers(valid);
     } catch (err) {
       console.error('Failed to fetch members:', err);
-      setMembers([]);
+      if (!Array.isArray(peekApiCache(`/api/company/${companyId}/members`)?.members)) setMembers([]);
     } finally {
       setLoadingMembers(false);
     }
@@ -97,7 +106,11 @@ export default function Teams() {
 
   useEffect(() => {
     fetchCompanies();
-  }, [fetchCompanies]);
+    return subscribeRealtimeDomain(['teams', 'workspace'], () => {
+      fetchCompanies({ forceRefresh: true });
+      if (selectedCompany?._id) fetchMembers(selectedCompany._id, { forceRefresh: true });
+    });
+  }, [fetchCompanies, fetchMembers, selectedCompany?._id]);
 
   useEffect(() => {
     if (router.query.action === 'invite') {

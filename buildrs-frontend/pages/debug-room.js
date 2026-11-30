@@ -32,6 +32,7 @@ import Sidebar from '../components/Sidebar';
 import AuthGuard from '../components/AuthGuard';
 import useAuthStore from '../store/authStore';
 import { apiFetch, isDemoTourActive } from '../lib/api';
+import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 
 const TABS = [
   { id: 'code', label: 'Code' },
@@ -219,7 +220,7 @@ function AiModelConfig({ config, loading, error }) {
               ? (privacy.model ? `Local route: ${privacy.providerName} · ${privacy.model}` : 'Route sensitive tasks to local models')
               : 'Connect Ollama or LM Studio to route sensitive tasks locally'}
           </p>
-          <Link href="/ai-pair" className="dbgr-link">Configure &rarr;</Link>
+          <Link href="/ai-agents" className="dbgr-link">Configure &rarr;</Link>
         </div>
       </div>
     </section>
@@ -584,7 +585,6 @@ function CodeTab({ room, code, loading, error, onCopy, copyHint }) {
           <strong>{activeLine || '—'}</strong>
         </div>
         <div className="dbgr-code-context-actions">
-          <Link href="/source-code" className="dbgr-link">Browse Locally</Link>
           <Link href={`/editor?file=${encodeURIComponent(room.openFile || '')}&branch=${encodeURIComponent(room.branch || '')}`} className="dbgr-btn dbgr-btn-outline">
             Open in Code Viewer
           </Link>
@@ -667,13 +667,13 @@ function InvestigationTab({ room, editing, draft, setDraft, onEdit, onCancel, on
       key: 'pullRequest',
       label: 'Pull Request',
       empty: 'No pull request yet',
-      href: room.context?.pullRequest?.href || '/source-code',
+      href: room.context?.pullRequest?.href || '/editor',
     },
     {
       key: 'branch',
       label: 'Branch',
       empty: room.branch || 'No branch linked',
-      href: room.context?.branch?.href || '/source-code',
+      href: room.context?.branch?.href || '/editor',
     },
     {
       key: 'specification',
@@ -768,7 +768,7 @@ function ChatTab({ room, draft, setDraft, onSend, sending }) {
     <section className="dbgr-panel dbgr-chat-panel">
       <div className="dbgr-panel-head">
         <h2 className="dbgr-panel-title">Room Chat</h2>
-        <Link href={`/ai-pair?room=${encodeURIComponent(room.roomId)}`} className="dbgr-btn dbgr-btn-outline dbgr-btn-tiny">
+        <Link href={`/ai-agents?room=${encodeURIComponent(room.roomId)}`} className="dbgr-btn dbgr-btn-outline dbgr-btn-tiny">
           <Sparkles className="h-3.5 w-3.5" /> Ask AI about this context
         </Link>
       </div>
@@ -1110,6 +1110,21 @@ export default function DebugRoomPage() {
     setDraft(activeRoom.investigation || { problem: '', reproduction: '', workingTheory: '', nextStep: '' });
     setEditing(false);
   }, [activeRoom?.id]);
+
+  useEffect(() => {
+    return subscribeRealtimeDomain(['debug-rooms', 'workspace'], () => {
+      loadRooms();
+      if (roomParam) {
+        apiFetch(`/api/debug-rooms/${encodeURIComponent(roomParam)}`, { noCache: true })
+          .then((result) => {
+            if (result?.room) {
+              setActiveRoom((prev) => (prev && prev.id === result.room.id ? result.room : prev));
+            }
+          })
+          .catch(() => {});
+      }
+    });
+  }, [loadRooms, roomParam]);
 
   useEffect(() => {
     if (!roomParam) return undefined;

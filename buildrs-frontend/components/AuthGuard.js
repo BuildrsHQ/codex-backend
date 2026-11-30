@@ -4,6 +4,7 @@ import { io } from 'socket.io-client';
 import useAuthStore from '../store/authStore';
 import { useAuth } from '../hooks/useAuth';
 import { isDemoTourActive, subscriptionApi, SOCKET_URL } from '../lib/api';
+import { connectRealtime, disconnectRealtime, dispatchDomainSync } from '../lib/realtimeClient';
 
 export default function AuthGuard({ children }) {
   const router = useRouter();
@@ -15,6 +16,9 @@ export default function AuthGuard({ children }) {
   const demoTour = isDemoTourActive();
   const socketRef = useRef(null);
   const subscriptionLoadedForToken = useRef(null);
+  const routerRef = useRef(router);
+  routerRef.current = router;
+  const currentPathname = router.pathname;
 
   useEffect(() => {
     setHasHydrated(true);
@@ -24,7 +28,7 @@ export default function AuthGuard({ children }) {
     if (!hasHydrated) return;
     if (demoTour) return;
     if (!token) {
-      router.replace('/sign_in');
+      routerRef.current.replace('/sign_in');
       return;
     }
 
@@ -36,7 +40,7 @@ export default function AuthGuard({ children }) {
           current = data.user;
         } catch (err) {
           if (err.status === 401) {
-            router.replace('/sign_in');
+            routerRef.current.replace('/sign_in');
           }
           return;
         }
@@ -63,10 +67,12 @@ export default function AuthGuard({ children }) {
     };
 
     ensureUserAndRoute();
-  }, [demoTour, token, router, fetchUser, user, subscription]);
+  }, [hasHydrated, demoTour, token, currentPathname, fetchUser, user]);
 
   useEffect(() => {
-    if (!token || demoTour || typeof window === 'undefined') return;
+    if (!token || demoTour || typeof window === 'undefined') return undefined;
+
+    connectRealtime();
 
     const socket = io(SOCKET_URL, {
       auth: { token },
@@ -84,12 +90,20 @@ export default function AuthGuard({ children }) {
       useAuthStore.getState().updateUser(nextUser);
     };
 
+    const handleWorkspaceChange = (payload) => {
+      dispatchDomainSync('workspace', payload || {});
+      dispatchDomainSync('dashboard', payload || {});
+      dispatchDomainSync('projects', payload || {});
+    };
+
     socket.on('profile-updated', handleProfileUpdate);
+    socket.on('workspace:change', handleWorkspaceChange);
 
     return () => {
       socket.off('profile-updated', handleProfileUpdate);
-      socket.disconnect();
+      socket.off('workspace:change', handleWorkspaceChange);
       socketRef.current = null;
+      disconnectRealtime();
     };
   }, [demoTour, token]);
 

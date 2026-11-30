@@ -12,6 +12,7 @@ const { ensurePersonalWorkspace } = require('../utils/personalWorkspace');
 const companyRoleService = require('../server/services/companyRoleService');
 const { cappedMemberLimit, resolveMemberLimit } = require('../utils/companyLimits');
 const { sendError } = require('../utils/httpErrors');
+const realtimeBus = require('../utils/realtimeBus');
 
 /**
  * @swagger
@@ -123,6 +124,8 @@ router.post('/create', authenticateToken, permissionMatrix.requirePermission('co
             type: 'project_created',
             action: `Created company workspace: ${name}`
         });
+
+        realtimeBus.emitProjectUpdate?.(req.userId, { type: 'workspace:created', companyId: String(company._id) });
         
         res.json({
             success: true,
@@ -1029,7 +1032,7 @@ router.put('/:companyId/members/:userId/role', authenticateToken, permissionMatr
 // Update company settings
 router.put('/:companyId/settings', authenticateToken, permissionMatrix.requirePermission('company', 'update'), async (req, res) => {
     try {
-        const { allowMemberInvites, requireApproval, defaultRole, autoDeploy, selfHeal } = req.body;
+        const { allowMemberInvites, requireApproval, defaultRole, autoDeploy, autoDeployOnMerge, selfHeal } = req.body;
         
         const company = await Company.findById(req.params.companyId);
         
@@ -1047,10 +1050,12 @@ router.put('/:companyId/settings', authenticateToken, permissionMatrix.requirePe
         if (requireApproval !== undefined) company.settings.requireApproval = requireApproval;
         if (defaultRole !== undefined) company.settings.defaultRole = defaultRole;
         if (autoDeploy !== undefined) company.settings.autoDeploy = autoDeploy;
+        if (autoDeployOnMerge !== undefined) company.settings.autoDeployOnMerge = autoDeployOnMerge;
         if (selfHeal !== undefined) company.settings.selfHeal = selfHeal;
         
         await company.save();
         
+        realtimeBus.emitProjectUpdate?.(req.userId, { type: 'workspace:settings', companyId: String(company._id) });
         res.json({ success: true, message: 'Settings updated successfully', settings: company.settings });
     } catch (error) {
         console.error('Update settings error:', error);
@@ -1082,6 +1087,13 @@ router.put('/:companyId/settings', authenticateToken, permissionMatrix.requirePe
 // Get company limits and usage
 router.get('/:companyId/limits', authenticateToken, async (req, res) => {
     try {
+        const company = await Company.findById(req.params.companyId).select('owner members').lean();
+        if (!company) {
+            return res.status(404).json({ success: false, message: 'Company not found' });
+        }
+        const uid = String(req.userId);
+        const isMember = String(company.owner) === uid || (company.members || []).some(m => String(m.user || m.userId) === uid);
+        if (!isMember) return res.status(403).json({ success: false, message: 'Access denied' });
         const limits = await getCompanyLimits(req.params.companyId);
         
         if (!limits) {

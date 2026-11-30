@@ -2,12 +2,22 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useState, useCallback, useEffect } from 'react';
 import { useRouter } from 'next/router';
-import { authApi } from '../lib/api';
+import { authApi, apiFetch } from '../lib/api';
 import useAuthStore from '../store/authStore';
 import { rateLimit, resetRateLimit, validate, createSubmitGuard } from '../lib/security';
 import useToastStore from '../store/toastStore';
 import DevGate from '../components/DevGate';
 import BrandLogo from '../components/BrandLogo';
+
+function formatLatency(ms) {
+  if (ms == null) return '--';
+  if (ms <= 0) return '0ms';
+  if (ms < 1000) return `${ms}ms`;
+  if (ms < 60000) return `${(ms / 1000).toFixed(1)}s`;
+  const mins = Math.floor(ms / 60000);
+  const secs = Math.round((ms % 60000) / 1000);
+  return secs > 0 ? `${mins}m ${secs}s` : `${mins}m`;
+}
 
 const submitGuard = createSubmitGuard();
 
@@ -40,10 +50,9 @@ export default function SignIn() {
 
   const fetchPlatformStats = useCallback(async () => {
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || ''}/api/platform/stats`);
-      if (res.ok) {
-        const data = await res.json();
-        if (data.success) setPlatformStats(data);
+      const data = await apiFetch('/api/platform/stats', { noCache: true });
+      if (data && data.success) {
+        setPlatformStats(data);
       }
     } catch {
       // Silently fail — stats are non-critical
@@ -196,10 +205,34 @@ export default function SignIn() {
             </div>
             <div className="stats-grid">
               {[
-                { label: 'PRs merged today', value: platformStats?.prsMergedToday ?? '--', color: '#12dce5' },
-                { label: 'AI reviews', value: platformStats?.aiReviews ?? '--', color: '#03ba03' },
-                { label: 'Active sessions', value: platformStats?.activeSessions ?? '--', color: '#e5b84a' },
-                { label: 'Avg AI latency', value: platformStats?.avgAiLatencyMs != null ? `${platformStats.avgAiLatencyMs}ms` : '--', color: '#12dce5' },
+                {
+                  label: 'PRs merged today',
+                  value: platformStats != null
+                    ? (platformStats.prsMergedToday ?? 0).toLocaleString()
+                    : (statsLoading ? '…' : '--'),
+                  color: '#12dce5',
+                },
+                {
+                  label: 'AI reviews',
+                  value: platformStats != null
+                    ? (platformStats.aiReviews ?? 0).toLocaleString()
+                    : (statsLoading ? '…' : '--'),
+                  color: '#03ba03',
+                },
+                {
+                  label: 'Active sessions',
+                  value: platformStats != null
+                    ? (platformStats.activeSessions ?? 1).toLocaleString()
+                    : (statsLoading ? '…' : '--'),
+                  color: '#e5b84a',
+                },
+                {
+                  label: 'Avg AI latency',
+                  value: platformStats != null
+                    ? formatLatency(platformStats.avgAiLatencyMs)
+                    : (statsLoading ? '…' : '--'),
+                  color: '#12dce5',
+                },
               ].map((s, i) => (
                 <div key={s.label} className="stat-card" style={{ animation: 'authFadeUp 0.5s ease-out forwards', opacity: 0, animationDelay: `${i * 100}ms` }}>
                   <div className="stat-value" style={{ color: s.color }}>{s.value}</div>
@@ -325,7 +358,7 @@ export default function SignIn() {
               <div className="form-group">
                 <div className="password-row">
                   <label htmlFor="password" className="form-label">PASSWORD</label>
-                  <Link href="#" className="forgot-password">Forgot password?</Link>
+                  <Link href="/support" className="forgot-password">Forgot password?</Link>
                 </div>
                 <input
                   id="password"

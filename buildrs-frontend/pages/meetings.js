@@ -1,10 +1,11 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import Sidebar from '../components/Sidebar';
 import AuthGuard from '../components/AuthGuard';
 import useAuthStore from '../store/authStore';
-import { apiFetch, normalizeCompanies } from '../lib/api';
+import { apiFetch, normalizeCompanies, peekApiCache } from '../lib/api';
+import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 import {
   Video,
   Plus,
@@ -256,10 +257,17 @@ export default function Meetings() {
   const user = useAuthStore((s) => s.user);
   const subscription = useAuthStore((s) => s.subscription);
 
-  const [companies, setCompanies] = useState([]);
-  const [selectedCompany, setSelectedCompany] = useState(null);
-  const [meetings, setMeetings] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const cachedCompanies = normalizeCompanies(peekApiCache('/api/company/my-companies')?.companies);
+  const initialCompany = cachedCompanies[0] || null;
+  const cachedMeetings = initialCompany?._id ? peekApiCache(`/api/meetings?companyId=${initialCompany._id}`)?.meetings : null;
+
+  const [companies, setCompanies] = useState(cachedCompanies);
+  const [selectedCompany, setSelectedCompany] = useState(initialCompany);
+  const [meetings, setMeetings] = useState(() => (Array.isArray(cachedMeetings) ? cachedMeetings : []));
+  const [loading, setLoading] = useState(() => Boolean(initialCompany?._id) && !Array.isArray(cachedMeetings));
+  const hasLoadedByCompanyRef = useRef(
+    initialCompany?._id && Array.isArray(cachedMeetings) ? new Set([initialCompany._id]) : new Set()
+  );
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [clock, setClock] = useState('');
 
@@ -286,15 +294,21 @@ export default function Meetings() {
     }
   }, []);
 
-  const fetchMeetings = useCallback(async (companyId) => {
+  const fetchMeetings = useCallback(async (companyId, { forceRefresh = false } = {}) => {
     if (!companyId) { setMeetings([]); setLoading(false); return; }
+    const peeked = !forceRefresh ? peekApiCache(`/api/meetings?companyId=${companyId}`)?.meetings : null;
+    if (Array.isArray(peeked)) {
+      setMeetings(peeked);
+      hasLoadedByCompanyRef.current.add(companyId);
+    }
+    if (!hasLoadedByCompanyRef.current.has(companyId)) setLoading(true);
     try {
-      setLoading(true);
-      const res = await apiFetch(`/api/meetings?companyId=${companyId}`);
+      const res = await apiFetch(`/api/meetings?companyId=${companyId}`, forceRefresh ? { forceRefresh: true } : undefined);
+      hasLoadedByCompanyRef.current.add(companyId);
       setMeetings(res.meetings || []);
     } catch (err) {
       console.error('Failed to fetch meetings:', err);
-      setMeetings([]);
+      if (!hasLoadedByCompanyRef.current.has(companyId)) setMeetings([]);
     } finally {
       setLoading(false);
     }
@@ -308,6 +322,9 @@ export default function Meetings() {
 
   useEffect(() => {
     if (selectedCompany) fetchMeetings(selectedCompany._id);
+    return subscribeRealtimeDomain(['meetings', 'workspace'], () => {
+      if (selectedCompany?._id) fetchMeetings(selectedCompany._id, { forceRefresh: true });
+    });
   }, [selectedCompany, fetchMeetings]);
 
   const handleJoin = (meeting) => {

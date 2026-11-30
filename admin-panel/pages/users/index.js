@@ -10,6 +10,7 @@ import { adminApi } from '../../lib/api';
 import useAsync, { useDebounced } from '../../lib/useAsync';
 import { date, number, pct, relative, roleLabel } from '../../lib/format';
 import { PLAN_OPTIONS } from '../../lib/plans';
+import { useAdminRealtime } from '../../lib/realtime';
 
 const LIMIT = 10;
 
@@ -33,6 +34,11 @@ export default function UsersPage() {
     () => adminApi.users({ q: term, status, plan, sort, page, limit: LIMIT }),
     [term, status, plan, sort, page]
   );
+
+  useAdminRealtime('users', () => {
+    summary.reload();
+    list.reload();
+  });
   const s = summary.data;
   const filtered = Boolean(term || status || plan);
 

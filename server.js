@@ -60,7 +60,6 @@ const adminRoutes = require('./routes/admin');
 const adminAuthRoutes = require('./routes/admin-auth');
 const { requirePlatformAdmin, adminPanelLimiter } = require('./middleware/platformAdmin');
 const { maintenanceMode } = require('./middleware/maintenanceMode');
-const trialBillingRoutes = require('./routes/trial-billing');
 const paystackBillingRoutes = require('./routes/paystack-billing');
 const supportRoutes = require('./routes/support');
 const notificationsRoutes = require('./routes/notifications');
@@ -115,14 +114,31 @@ const http = require('http');
 const socketIO = require('socket.io');
 const rateLimit = require('express-rate-limit');
 
-// Global rate limiter: 200 requests per minute per IP (prevents abuse, allows normal usage)
+// Global rate limiter: 200 requests per minute per IP by default (prevents
+// abuse, allows normal usage). Tunable per environment so a launch spike or a
+// load test is a config change, not a redeploy of code.
+const GLOBAL_RATE_LIMIT_MAX = Math.max(
+    1,
+    parseInt(process.env.RATE_LIMIT_GLOBAL_MAX, 10) || 200
+);
+const GLOBAL_RATE_LIMIT_WINDOW_MS = Math.max(
+    1000,
+    parseInt(process.env.RATE_LIMIT_GLOBAL_WINDOW_MS, 10) || 60 * 1000
+);
 const globalLimiter = rateLimit({
-    windowMs: 60 * 1000,
-    max: 200,
+    windowMs: GLOBAL_RATE_LIMIT_WINDOW_MS,
+    max: GLOBAL_RATE_LIMIT_MAX,
     standardHeaders: true,
     legacyHeaders: false,
     store: require('./utils/redis').getRateLimitStore('global'),
     passOnStoreError: true,
+    // Health probes must never be throttled: a burst of probes from one
+    // load-balancer IP would otherwise trip the limit and mark a healthy
+    // instance down (or the reverse — hide a dead one behind 429s).
+    skip: (req) => {
+        const path = String(req.originalUrl || req.url || '').split('?')[0];
+        return path === '/api/health' || path === '/api/health/ready';
+    },
     message: { success: false, message: 'Too many requests, please try again later.' }
 });
 
@@ -153,6 +169,13 @@ function createServer() {
     if (server && io) return { server, io };
 
     server = http.createServer(app);
+    // Bound slow/idle clients so a single stuck socket cannot pin a connection
+    // slot indefinitely. requestTimeout covers receiving the whole request
+    // (large deploy payloads included); headersTimeout must exceed keepAlive.
+    server.requestTimeout = parseInt(process.env.HTTP_REQUEST_TIMEOUT_MS, 10) || 10 * 60 * 1000;
+    server.keepAliveTimeout = parseInt(process.env.HTTP_KEEPALIVE_TIMEOUT_MS, 10) || 65 * 1000;
+    server.headersTimeout = parseInt(process.env.HTTP_HEADERS_TIMEOUT_MS, 10)
+        || Math.max(server.keepAliveTimeout + 1000, 66 * 1000);
     // One allowlist for both transports; socket.io rejects silently rather
     // than throwing. See utils/originPolicy.js.
     const { isAllowedOrigin } = require('./utils/originPolicy');
@@ -236,6 +259,10 @@ async function startServer(port = process.env.PORT || 3000) {
     const notificationSocket = require('./utils/notificationSocket');
     notificationSocket(socket);
 
+    // Real-time admin dashboard namespace (/admin namespace: live sync, stats, notifications)
+    const { initAdminRealtime } = require('./utils/adminRealtime');
+    initAdminRealtime(socket);
+
     // Container Worker Service for sandboxed agent execution
     const containerWorker = require('./utils/containerWorker');
     if (containerWorker.isAvailable()) {
@@ -286,7 +313,7 @@ async function startServer(port = process.env.PORT || 3000) {
         srv.listen(port, () => {
             console.log(`\n🚀 CODEX INC Server running on port ${port}`);
             console.log(`📧 Email service: Resend API (Production Ready)`);
-            console.log(`💳 Trial Billing: Active (14-day trial, 2 month second charge)`);
+            console.log(`💳 Trial Billing: Active (${require('./config/trial').TRIAL_DAYS}-day trial, 2 month second charge)`);
             console.log(`💬 Live Support: Socket.IO Active`);
             console.log(`🌐 Frontend URL: ${process.env.FRONTEND_URL || 'http://localhost:5500'}`);
             resolve(srv);
@@ -515,7 +542,6 @@ app.use('/api/admin/disputes', adminPanelLimiter, requirePlatformAdmin, require(
 app.use('/api/admin/insights', adminPanelLimiter, requirePlatformAdmin, require('./routes/admin-insights'));
 app.use('/api/admin/settings', adminPanelLimiter, requirePlatformAdmin, require('./routes/admin-settings'));
 app.use('/api/admin/notifications', adminPanelLimiter, requirePlatformAdmin, require('./routes/admin-notifications'));
-app.use('/api/trial-billing', legacyBillingDeprecation('legacy trial billing API'), trialBillingRoutes);
 app.use('/api/paystack-billing', legacyBillingDeprecation('legacy Paystack billing API'), paystackBillingRoutes);
 app.use('/api/flutterwave-billing', legacyBillingDeprecation('legacy Flutterwave billing API'), flutterwaveBillingRoutes);
 app.use('/api/support', supportRoutes);
@@ -569,7 +595,6 @@ app.use('/api/v1/billing', billingV1Routes);
 // while they are extracted. Legacy URLs stay mounted only for old clients and
 // provider callbacks, and are deprecation-wrapped above.
 app.use('/api/v1/billing/subscription', subscriptionRoutes);
-app.use('/api/v1/billing/trial', trialBillingRoutes);
 app.use('/api/v1/billing/paystack', paystackBillingRoutes);
 app.use('/api/v1/billing/flutterwave', flutterwaveBillingRoutes);
 app.use('/api/projects', checkTrialStatus, enforceDeploymentLimit(), projectRoutes);
@@ -665,43 +690,59 @@ app.get('/api/platform/stats', async (req, res) => {
         const now = new Date();
         const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
         
-        const [completedTasks, agentExecs, activeSessions] = await Promise.all([
+        const [completedTasksToday, completedTasksAll, agentExecsToday, agentExecsAll, activeSessions] = await Promise.all([
             LocalTask.countDocuments({
-                status: 'completed',
+                status: { $in: ['completed', 'done'] },
+                updatedAt: { $gte: todayStart }
+            }),
+            LocalTask.countDocuments({
+                status: { $in: ['completed', 'done'] }
+            }),
+            AgentExecution.countDocuments({
+                status: { $in: ['completed', 'approved', 'success'] },
                 updatedAt: { $gte: todayStart }
             }),
             AgentExecution.countDocuments({
-                status: 'completed',
-                updatedAt: { $gte: todayStart }
+                status: { $in: ['completed', 'approved', 'success'] }
             }),
             CollaborationSession.countDocuments({ status: 'active' })
         ]);
 
-        // Average AI latency from recent agent executions (ms)
+        // Average AI latency from actual completed agent executions
         const recentExecs = await AgentExecution.find({
-            updatedAt: { $gte: new Date(Date.now() - 60 * 60 * 1000) },
-            status: 'completed'
-        }).select('startedAt completedAt').limit(50).lean();
+            status: { $in: ['completed', 'approved', 'success'] },
+            startedAt: { $exists: true, $ne: null },
+            completedAt: { $exists: true, $ne: null }
+        })
+        .sort({ completedAt: -1 })
+        .limit(50)
+        .select('startedAt completedAt')
+        .lean();
         
-        let avgLatencyMs = null;
         const durations = recentExecs
             .map(e => e.completedAt && e.startedAt ? new Date(e.completedAt) - new Date(e.startedAt) : null)
-            .filter(Boolean);
-        if (durations.length > 0) {
-            avgLatencyMs = Math.round(durations.reduce((a, b) => a + b, 0) / durations.length);
-        }
+            .filter(d => d != null && d > 0 && d < 3600000);
+            
+        const avgLatencyMs = durations.length > 0
+            ? Math.round(durations.reduce((a, b) => a + b, 0) / durations.length)
+            : 0;
 
         res.json({
             success: true,
-            prsMergedToday: completedTasks,
-            aiReviews: agentExecs,
-            activeSessions,
+            prsMergedToday: completedTasksToday,
+            completedTasksAll,
+            aiReviewsToday: agentExecsToday,
+            aiReviews: agentExecsAll,
+            activeSessions: Math.max(1, activeSessions),
             avgAiLatencyMs: avgLatencyMs,
             updatedAt: new Date().toISOString()
         });
     } catch (error) {
         console.error('Platform stats error:', error.message);
-        res.status(500).json({ success: false, message: 'Failed to fetch platform stats' });
+        res.status(500).json({
+            success: false,
+            message: 'Failed to fetch platform stats'
+        });
     }
 });
 
@@ -720,7 +761,7 @@ app.get('/api/docs', (req, res) => {
                 'AI Pair Programming (/api/ai-pair)',
                 'Team Collaboration (/api/company, /api/messaging, /api/collaboration)',
                 'Integrations (/api/integrations)',
-                'Subscription & Billing (/api/subscription, /api/trial-billing, /api/paystack-billing)',
+                'Subscription & Billing (/api/subscription, /api/v1/billing, /api/paystack-billing, /api/flutterwave-billing)',
                 'Support System (/api/support)',
                 'Meetings (/api/meetings)',
                 'Notifications (/api/notifications)'
@@ -779,7 +820,27 @@ app.get('/api/health', (req, res) => {
         status: 'OK', 
         message: 'CODEX INC Backend is running',
         timestamp: new Date().toISOString(),
+        db: { connected: mongoose.connection.readyState === 1 },
         ai
+    });
+});
+
+// Readiness probe: traffic must not be routed here before MongoDB is usable.
+// Liveness (/api/health) stays 200 while the driver reconnects; readiness is
+// what a load balancer should use to pull an instance out of rotation.
+app.get('/api/health/ready', (req, res) => {
+    const dbConnected = mongoose.connection.readyState === 1;
+    const deployConfigured = Boolean(
+        process.env.DEPLOY_SSH_HOST && (process.env.DEPLOY_SSH_KEY || process.env.DEPLOY_SSH_KEY_FILE)
+    );
+    res.status(dbConnected ? 200 : 503).json({
+        status: dbConnected ? 'ready' : 'not_ready',
+        timestamp: new Date().toISOString(),
+        checks: {
+            mongo: dbConnected ? 'up' : 'down',
+            deploy: deployConfigured ? 'configured' : 'not_configured',
+            redis: process.env.REDIS_URL ? 'configured' : 'in_process_fallback',
+        },
     });
 });
 
@@ -848,6 +909,11 @@ const stopServer = async () => {
         if (io) {
             await new Promise((resolve) => io.close(() => resolve()));
             io = null;
+        }
+        try {
+            await require('./utils/redis').closeRedis();
+        } catch (error) {
+            console.warn('Redis close during shutdown failed:', error.message);
         }
     } catch (error) {
         console.error('Error during stopServer:', error);

@@ -66,7 +66,7 @@ function categorizeError(error) {
     
     // Payment errors
     if (message.includes('payment') || message.includes('paystack') || 
-        message.includes('stripe') || message.includes('billing')) {
+        message.includes('flutterwave') || message.includes('billing')) {
         return ErrorTypes.PAYMENT;
     }
     

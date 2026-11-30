@@ -10,6 +10,7 @@ import useAsync from '../../../lib/useAsync';
 import useSession from '../../../store/session';
 import { dateTime, interval, money, providerName } from '../../../lib/format';
 import { toast } from '../../../store/toast';
+import { useAdminRealtime } from '../../../lib/realtime';
 
 const BANNERS = {
   successful: { icon: CheckCircle2, tone: 'text-[#56e5a9]', title: 'Payment successful', text: 'The subscription payment completed successfully' },
@@ -28,6 +29,12 @@ export default function TransactionDetail() {
   const admin = useSession((s) => s.admin);
   const { data: t, error, reload, setData } = useAsync(() => adminApi.transaction(id), [id], { enabled: Boolean(id) });
   const [refundOpen, setRefundOpen] = useState(false);
+
+  useAdminRealtime('finance', (event) => {
+    if (!event?.payload?.id || String(event.payload.id) === String(id)) {
+      reload();
+    }
+  }, [id]);
   const [invoiceOpen, setInvoiceOpen] = useState(false);
   const isSuper = admin?.role === 'super_admin';
   const banner = t && (BANNERS[t.status] || BANNERS.pending);

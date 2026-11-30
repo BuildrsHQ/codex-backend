@@ -11,6 +11,7 @@ import useAsync from '../../lib/useAsync';
 import useSession from '../../store/session';
 import { date, dateTime, interval, money, number, relative, roleLabel } from '../../lib/format';
 import { toast } from '../../store/toast';
+import { useAdminRealtime } from '../../lib/realtime';
 
 function ConfirmModal({ open, onClose, title, body, confirmLabel, danger, onConfirm, children, disabled }) {
   const [busy, setBusy] = useState(false);
@@ -46,6 +47,13 @@ export default function UserDetail() {
   const me = useSession((s) => s.admin);
   const { data: user, error, reload, setData } = useAsync(() => adminApi.user(id), [id], { enabled: Boolean(id) });
   const [modal, setModal] = useState(null);
+
+  useAdminRealtime('users', (event) => {
+    // If specific to a user id, only reload if it matches this user or was a general user event
+    if (!event?.payload?.id || String(event.payload.id) === String(id)) {
+      reload();
+    }
+  }, [id]);
   const [reason, setReason] = useState('');
 
   const self = user && me && user.id === me.id;

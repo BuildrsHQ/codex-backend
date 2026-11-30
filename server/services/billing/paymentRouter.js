@@ -1,9 +1,8 @@
 /**
  * Phase 3 — paymentRouter: route by user country/currency.
  * The docs/regionalPricing.json gateway map wins (decisions 3.5/3.6);
- * Stripe is retired as a rail (kept as a getAdapter case for legacy reads).
+ * only Paystack and Flutterwave rails are supported.
  */
-const { StripeAdapter } = require('./adapters/stripe');
 const { PaystackAdapter } = require('./adapters/paystack');
 const { FlutterwaveAdapter } = require('./adapters/flutterwave');
 
@@ -32,20 +31,17 @@ function routeProvider({ country, currency } = {}) {
       return adapterForRail(table.fallback_rail || 'paystack');
     }
     const unlisted = table.unlisted_fallback || {};
-    return adapterForRail(unlisted.rail || table.gateways.USD || 'paystack');
+    return adapterForRail(unlisted.rail || table.gateways.USD || 'flutterwave');
   } catch {
-    // Unreadable table must not take checkout down: legacy behavior.
     if (AFRICAN_CURRENCIES.has(cur) || AFRICAN_COUNTRIES.has(cty)) {
       return 'paystack';
     }
-    return 'stripe';
+    return 'flutterwave';
   }
 }
 
 function getAdapter(name) {
   switch (name) {
-    case 'stripe':
-      return new StripeAdapter();
     case 'paystack':
       return new PaystackAdapter();
     case 'flutterwave':

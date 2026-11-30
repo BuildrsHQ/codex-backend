@@ -32,7 +32,9 @@ import {
 } from '../../components/DashboardIcons';
 import ModelSelect, { readModelPreference, saveModelPreference } from '../../components/ModelSelect';
 import { useCurrentCompany } from '../../hooks/useCurrentCompany';
-import { agentApi, apiFetch, projectApi } from '../../lib/api';
+import { agentApi, apiFetch, peekApiCache, projectApi } from '../../lib/api';
+import useProjectRealtime from '../../lib/useProjectRealtime';
+import { subscribeRealtimeDomain } from '../../lib/realtimeClient';
 import useAuthStore from '../../store/authStore';
 
 const STATUS_LABELS = {
@@ -172,10 +174,15 @@ export default function TaskDetails() {
   const subscription = useAuthStore((state) => state.subscription);
   const { selectedCompany } = useCurrentCompany();
   const taskId = typeof router.query.id === 'string' ? router.query.id : '';
-  const [task, setTask] = useState(null);
-  const [projects, setProjects] = useState([]);
+  const cachedTask = taskId ? peekApiCache(`/api/projects/tasks/${taskId}`)?.task : null;
+  const cachedProjects = peekApiCache('/api/projects')?.projects;
+  const [task, setTask] = useState(() => (
+    cachedTask ? { ...cachedTask, id: String(cachedTask.id || cachedTask._id) } : null
+  ));
+  const [projects, setProjects] = useState(() => (Array.isArray(cachedProjects) ? cachedProjects : []));
   const [specs, setSpecs] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !cachedTask);
+  const hasLoadedTaskRef = useRef(Boolean(cachedTask));
   const [error, setError] = useState('');
   const [projectsError, setProjectsError] = useState('');
   const [specsError, setSpecsError] = useState('');
@@ -192,18 +199,21 @@ export default function TaskDetails() {
   const [criteriaError, setCriteriaError] = useState('');
   const loadSequence = useRef(0);
 
-  const loadTask = useCallback(async () => {
+  const loadTask = useCallback(async ({ silent = false } = {}) => {
     if (!taskId) return;
     const sequence = ++loadSequence.current;
-    setLoading(true);
+    if (!silent && !hasLoadedTaskRef.current) {
+      setLoading(true);
+    }
     setError('');
     setProjectsError('');
     try {
-      const taskResult = await projectApi.getTask(taskId);
+      const taskResult = await projectApi.getTask(taskId, silent ? { forceRefresh: true } : undefined);
       if (taskResult.success === false || !taskResult.task) {
         throw new Error(taskResult.message || 'Task not found.');
       }
       if (sequence !== loadSequence.current) return;
+      hasLoadedTaskRef.current = true;
       setTask({ ...taskResult.task, id: String(taskResult.task.id || taskResult.task._id) });
       try {
         const projectResult = await projectApi.list();
@@ -216,7 +226,9 @@ export default function TaskDetails() {
         setProjectsError(projectError.message || 'Could not load project details.');
       }
     } catch (loadError) {
-      if (sequence === loadSequence.current) setError(loadError.message || 'Could not load this task.');
+      if (sequence === loadSequence.current && !hasLoadedTaskRef.current) {
+        setError(loadError.message || 'Could not load this task.');
+      }
     } finally {
       if (sequence === loadSequence.current) setLoading(false);
     }
@@ -225,6 +237,54 @@ export default function TaskDetails() {
   useEffect(() => {
     if (router.isReady) loadTask();
   }, [router.isReady, loadTask]);
+
+  useProjectRealtime({
+    onAgentStatus: (payload) => {
+      if (!taskId) return;
+      const normalizedStatus = payload.status === 'awaiting_review' ? 'awaiting_approval' : payload.status;
+      setTask((current) => {
+        if (!current) return current;
+        const matches = (current.agentSessionId && String(current.agentSessionId) === String(payload.executionId))
+          || (payload.taskId && String(current.id) === String(payload.taskId));
+        if (!matches) return current;
+        return {
+          ...current,
+          ...(normalizedStatus === 'approved' || normalizedStatus === 'completed' ? { status: 'done' } : {}),
+          agentExecution: {
+            ...current.agentExecution,
+            status: normalizedStatus,
+            error: normalizedStatus === 'failed' ? (payload.summary || current.agentExecution?.error || '') : '',
+          },
+        };
+      });
+      loadTask({ silent: true });
+    },
+    onAgentProgress: (payload) => {
+      if (!payload || payload.ephemeral || !payload.message) return;
+      setTask((current) => {
+        if (!current || String(current.agentSessionId) !== String(payload.executionId)) return current;
+        const prevLogs = current.agentExecution?.logs || [];
+        return {
+          ...current,
+          agentExecution: {
+            ...current.agentExecution,
+            logs: [...prevLogs, { timestamp: payload.timestamp || new Date().toISOString(), message: payload.message }].slice(-30),
+          },
+        };
+      });
+    },
+    onProjectUpdate: (payload) => {
+      if (!taskId || (payload?.taskId && String(payload.taskId) !== String(taskId))) return;
+      loadTask({ silent: true });
+    },
+  });
+
+  useEffect(() => {
+    if (!taskId) return undefined;
+    return subscribeRealtimeDomain(['tasks', 'agents', 'specs'], () => {
+      loadTask({ silent: true });
+    });
+  }, [taskId, loadTask]);
 
   useEffect(() => {
     setModelChoice(readModelPreference());
@@ -528,7 +588,7 @@ export default function TaskDetails() {
               <div className="std-alert std-alert-error tsk-detail-alert" role="alert">
                 <AgentCoreGlyph className="h-4 w-4 flex-shrink-0" />
                 <span className="flex-1">Agent execution failed: {task.agentExecution.error || 'No failure details were saved.'}</span>
-                {task.agentSessionId && <Link href={`/ai-pair?executionId=${task.agentSessionId}`} className="text-xs underline">Open run logs</Link>}
+                {task.agentSessionId && <Link href={`/ai-agents?executionId=${task.agentSessionId}`} className="text-xs underline">Open run logs</Link>}
                 <button type="button" className="text-xs underline whitespace-nowrap" onClick={openDelegateModal} disabled={delegating || task.status === 'blocked'}>
                   {delegating ? 'Retrying…' : 'Retry agent'}
                 </button>
@@ -722,7 +782,7 @@ export default function TaskDetails() {
                         <span className="tsk-participant-avatar is-agent"><AgentCoreGlyph className="w-3.5 h-3.5" /></span>
                         <span><strong>Buildrs Agent</strong><small>{task.agentExecution?.status || 'Assigned'}</small></span>
                       </div>}
-                      {task.agentSessionId && <Link className="tsk-open-session" href={`/ai-pair?executionId=${task.agentSessionId}`}>Open agent session <ExternalLink className="w-3.5 h-3.5" /></Link>}
+                      {task.agentSessionId && <Link className="tsk-open-session" href={`/ai-agents?executionId=${task.agentSessionId}`}>Open agent session <ExternalLink className="w-3.5 h-3.5" /></Link>}
                     </section>
 
                     <section className="tsk-detail-panel tsk-task-timestamps">
