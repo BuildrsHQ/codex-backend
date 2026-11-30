@@ -95,7 +95,6 @@ export default function Sidebar({
   const tierLabel = tierDisplayLabel(subscription, user?.subscription?.tier);
   const tierDetail = tierDisplayDetail(subscription, user?.subscription?.tier);
   const isTrial = isTrialing(subscription);
-  const isPaid = tierSlug !== 'developer';
 
   return (
     <>
@@ -199,7 +198,6 @@ export default function Sidebar({
                       router.push('/billing');
                     }}
                   >
-                    {isPaid && <Sparkles className="sidebar-tier-icon" />}
                     <span>{tierLabel}</span>
                   </button>
                 )}
