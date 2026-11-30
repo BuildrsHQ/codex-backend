@@ -15,7 +15,6 @@ const screens = [
   { id: 'memory', label: 'Team Memory', route: '/team-memory?tour=1', duration: 8000 },
   { id: 'deploy', label: 'Deploy', route: '/deploy?tour=1', duration: 8000 },
   { id: 'billing', label: 'Billing & Plans', route: '/billing?tour=1', duration: 8000 },
-  { id: 'audit', label: 'Audit Report', route: '/audit?tour=1', duration: 8000 },
   { id: 'support', label: 'Support Center', route: '/support?tour=1', duration: 8000 },
   { id: 'settings', label: 'Settings', route: '/settings?tab=profile&tour=1', duration: 8000 },
 ];

@@ -62,7 +62,7 @@ const NAV_SECTIONS = [
     label: 'MANAGE',
     items: [
       { href: '/billing', label: 'Billing & Plans', icon: Plug2 },
-      { href: '/audit', label: 'Audit Report', icon: ShieldCheck },
+      { href: '/audit', label: 'Audit Report', icon: ShieldCheck, disabled: true },
       { href: '/notifications', label: 'Notifications', icon: Bell },
       { href: '/support', label: 'Support Center', icon: LifeBuoy },
       { href: '/settings', label: 'Settings', icon: Settings },

@@ -435,7 +435,7 @@ export default function Dashboard() {
                     <section className="flex min-h-[210px] flex-col rounded-xl border border-white/[0.08] bg-[#101d2c]/90 p-5">
                       <div className="mb-4 flex items-center justify-between">
                         <h3 className="text-[14px] font-semibold text-white">Recent Activity</h3>
-                        <button type="button" className="text-[12px] font-medium text-[#12dce5] hover:text-[#68f7ff]" onClick={() => router.push('/audit')}>View all</button>
+                        <button type="button" className="text-[12px] font-medium text-[#12dce5]/40 cursor-not-allowed" disabled title="Coming soon">View all</button>
                       </div>
                       <div className="flex flex-1 flex-col items-center justify-center rounded-lg border border-white/[0.05] bg-[#0a0d15]/60 px-4 text-center">
                         <Activity className="mb-2 h-5 w-5 text-[#748194]" strokeWidth={1.5} />
@@ -863,7 +863,7 @@ export default function Dashboard() {
                     <section className="rounded-xl border border-white/[0.08] bg-[#101d2c]/90 p-5 flex flex-col">
                       <div className="flex items-center justify-between mb-3.5">
                         <h3 className="text-[14px] font-semibold text-white">Recent Activity</h3>
-                        <button type="button" className="text-[12px] font-medium text-[#12dce5] hover:text-[#68f7ff]" onClick={() => router.push('/audit')}>
+                        <button type="button" className="text-[12px] font-medium text-[#12dce5]/40 cursor-not-allowed" disabled title="Coming soon">
                           View all
                         </button>
                       </div>
