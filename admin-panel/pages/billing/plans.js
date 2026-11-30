@@ -5,6 +5,7 @@ import { Card, CardTitle, Delta, EmptyState, ErrorState, FilterSelect, PageHeade
 import { adminApi } from '../../lib/api';
 import useAsync, { useDebounced } from '../../lib/useAsync';
 import { money, moneyWhole, number } from '../../lib/format';
+import { useAdminRealtime } from '../../lib/realtime';
 
 function Price({ minor, currency, per }) {
   if (minor === null || minor === undefined) return <><p className="text-white">Custom</p><p className="text-[14px] text-figma-text-soft">Contact sales</p></>;
@@ -18,6 +19,10 @@ export default function ManagePlans() {
   const term = useDebounced(q.trim(), 200);
   const { data, error, loading, reload } = useAsync(() => adminApi.plans({ q: term, status, cycle }), [term, status, cycle]);
   const st = data?.stats;
+
+  useAdminRealtime('billing', () => {
+    reload();
+  });
 
   return (
     <Shell title="Manage Plans">

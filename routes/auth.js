@@ -29,6 +29,7 @@ const { enqueueEmailJob } = require('../utils/emailJobWorker');
 const { getSettings: getPlatformSettings } = require('../utils/platformSettings');
 const { validatePassword } = require('../utils/passwordPolicy');
 const { notifyAdmins } = require('../utils/adminNotifications');
+const { broadcastAdminSync } = require('../utils/adminRealtime');
 
 // Keep uploads in memory so the storage helper can choose R2 or the local
 // uploads directory (tests/development) without changing the route.
@@ -217,6 +218,7 @@ router.post('/signup', signupLimiter, async (req, res) => {
             link: `/users/${user._id}`,
             dedupeKey: `user-signup:${user._id}`,
         }).catch(() => {});
+        broadcastAdminSync('users', { id: user._id });
 
         res.status(201).json({
             success: true,

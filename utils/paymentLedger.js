@@ -6,6 +6,7 @@
 const mongoose = require('mongoose');
 const { nextSequence } = require('../models/Counter');
 const { notifyAdmins } = require('./adminNotifications');
+const { broadcastAdminSync } = require('./adminRealtime');
 
 const SUCCESS_EVENTS = {
     paystack: new Set(['charge.success']),
@@ -198,8 +199,15 @@ async function recordFromWebhook(normalized) {
     const kind = classify(normalized);
     if (!kind) return { recorded: false, reason: 'not a payment event' };
     try {
-        if (kind === 'refund') return await recordRefundEvent(normalized);
-        return await recordCharge(normalized, kind);
+        let result;
+        if (kind === 'refund') result = await recordRefundEvent(normalized);
+        else result = await recordCharge(normalized, kind);
+        if (result && result.recorded) {
+            broadcastAdminSync('finance', { action: kind });
+            broadcastAdminSync('billing', { action: kind });
+            broadcastAdminSync('overview', { action: kind });
+        }
+        return result;
     } catch (error) {
         if (error && error.code === 11000) return { recorded: false, reason: 'duplicate event' };
         console.error('[payment-ledger] record failed:', error.message);

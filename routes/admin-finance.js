@@ -15,6 +15,7 @@ const finance = require('../utils/admin/financeService');
 const { route } = require('../utils/admin/http');
 const { requireRole } = require('../middleware/platformAdmin');
 const { recordAdminAction } = require('../utils/adminAudit');
+const { broadcastAdminSync } = require('../utils/adminRealtime');
 
 const router = express.Router();
 
@@ -34,6 +35,8 @@ router.post('/transactions/:id/refund', requireRole('super_admin'), route(async 
         details: { reference: result.payment.reference, amountMinor: result.refund.amountMinor, currency: result.payment.currency, reason },
         req,
     });
+    broadcastAdminSync('finance', { id: req.params.id, action: 'refund' });
+    broadcastAdminSync('overview', { action: 'refund' });
     return { refund: result.refund, transaction: await finance.getTransaction(req.params.id) };
 }, 'Could not process the refund'));
 
@@ -48,6 +51,8 @@ router.post('/withdrawals', requireRole('super_admin'), route(async (req) => {
             details: { provider: result.withdrawal.provider, amountMinor: result.withdrawal.amountMinor, currency: result.withdrawal.currency, status: result.withdrawal.status },
             req,
         });
+        broadcastAdminSync('finance', { reference: result.withdrawal.reference, action: 'withdrawal' });
+        broadcastAdminSync('overview', { action: 'withdrawal' });
     }
     return result;
 }, 'Could not create the withdrawal'));

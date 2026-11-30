@@ -20,6 +20,7 @@ const {
     DAY_MS,
     FREE_TIER,
 } = require('../utils/subscriptionLifecycle');
+const { broadcastAdminSync } = require('../utils/adminRealtime');
 
 // Tiers that can be purchased (everything except the free developer tier)
 const PAID_TIERS = TIERS.filter((t) => t !== 'developer');
@@ -491,6 +492,9 @@ router.post('/cancel', authenticateToken, async (req, res) => {
         }
 
         await subscription.save();
+        broadcastAdminSync('billing', { action: 'cancel', userId: req.userId });
+        broadcastAdminSync('users', { id: req.userId });
+        broadcastAdminSync('overview', { action: 'subscription.cancel' });
 
         const next = describeState(subscription);
         res.json({
@@ -562,6 +566,12 @@ router.post('/resume', authenticateToken, async (req, res) => {
             } catch (entErr) {
                 console.warn('Could not mirror resume to entitlement:', entErr.message);
             }
+        }
+
+        if (hadPending) {
+            broadcastAdminSync('billing', { action: 'resume', userId: req.userId });
+            broadcastAdminSync('users', { id: req.userId });
+            broadcastAdminSync('overview', { action: 'subscription.resume' });
         }
 
         res.json({
@@ -665,6 +675,9 @@ router.post('/change-plan', authenticateToken, async (req, res) => {
         }
 
         await subscription.save();
+        broadcastAdminSync('billing', { action: 'change-plan', userId: req.userId });
+        broadcastAdminSync('users', { id: req.userId });
+        broadcastAdminSync('overview', { action: 'subscription.change-plan' });
 
         const next = describeState(subscription);
         res.json({

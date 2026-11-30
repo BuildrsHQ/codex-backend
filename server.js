@@ -235,6 +235,10 @@ async function startServer(port = process.env.PORT || 3000) {
     const notificationSocket = require('./utils/notificationSocket');
     notificationSocket(socket);
 
+    // Real-time admin dashboard namespace (/admin namespace: live sync, stats, notifications)
+    const { initAdminRealtime } = require('./utils/adminRealtime');
+    initAdminRealtime(socket);
+
     // Container Worker Service for sandboxed agent execution
     const containerWorker = require('./utils/containerWorker');
     if (containerWorker.isAvailable()) {

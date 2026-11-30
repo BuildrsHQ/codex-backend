@@ -12,6 +12,7 @@ import { adminApi } from '../../lib/api';
 import useAsync, { useDebounced } from '../../lib/useAsync';
 import useSession from '../../store/session';
 import { MONTH_LABELS, compact, dateTime, interval, money, moneyWhole, number, pct } from '../../lib/format';
+import { useAdminRealtime } from '../../lib/realtime';
 
 const STATUS_OPTIONS = [
   { value: '', label: 'All Status' },
@@ -75,6 +76,12 @@ export default function FinancePage() {
   const [freshGateways, setFreshGateways] = useState(false);
   const gateways = useAsync(() => adminApi.gateways(freshGateways), [freshGateways]);
   const tx = useAsync(() => adminApi.transactions({ q: term, status, page, limit: 10 }), [term, status, page]);
+
+  useAdminRealtime('finance', () => {
+    summary.reload();
+    revenue.reload();
+    tx.reload();
+  });
 
   const s = summary.data;
   const g = gateways.data;

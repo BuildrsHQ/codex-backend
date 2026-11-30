@@ -8,6 +8,7 @@ import AiModelsTab from '../components/settings/AiModelsTab';
 import { adminApi } from '../lib/api';
 import useAsync from '../lib/useAsync';
 import useSession from '../store/session';
+import { useAdminRealtime } from '../lib/realtime';
 
 const TABS = [
   { id: 'general', label: 'General' },
@@ -23,6 +24,10 @@ export default function SettingsPage() {
   const needsView = tab === 'general' || tab === 'security';
   const { data: view, error, reload, setData } = useAsync(() => adminApi.settings(), [], { enabled: needsView });
   const canEdit = admin?.role === 'super_admin';
+
+  useAdminRealtime('settings', () => {
+    if (needsView) reload();
+  }, [needsView]);
 
   const go = (id) => router.replace({ pathname: '/settings', query: id === 'general' ? {} : { tab: id } }, undefined, { shallow: true, scroll: false });
 
