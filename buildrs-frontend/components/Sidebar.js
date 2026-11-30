@@ -1,6 +1,7 @@
 import Link from 'next/link';
+import { useRouter } from 'next/router';
 import { usePathname } from 'next/navigation';
-import { tierDisplayLabel, tierDisplayDetail } from '../lib/tier';
+import { tierDisplayLabel, tierDisplayDetail, resolveTier, isTrialing } from '../lib/tier';
 import {
   LayoutDashboard,
   CheckSquare,
@@ -20,6 +21,7 @@ import {
   Figma,
   Bell,
   GitPullRequest,
+  ChevronRight,
 } from 'lucide-react';
 import { getAvatarUrl } from '../lib/utils';
 import WorkspaceGlobalHeader from './WorkspaceGlobalHeader';
@@ -84,9 +86,16 @@ export default function Sidebar({
   onBranchSelect,
   branchError,
 }) {
+  const router = useRouter();
   // usePathname() can be null on the first render of a dynamic route; the
   // nav highlighting below calls string methods on it, so default it.
   const pathname = usePathname() || '';
+
+  const tierSlug = resolveTier(subscription, user?.subscription?.tier) || 'developer';
+  const tierLabel = tierDisplayLabel(subscription, user?.subscription?.tier);
+  const tierDetail = tierDisplayDetail(subscription, user?.subscription?.tier);
+  const isTrial = isTrialing(subscription);
+  const isPaid = tierSlug !== 'developer';
 
   return (
     <>
@@ -152,28 +161,53 @@ export default function Sidebar({
           ))}
         </nav>
 
-        <div className="sidebar-user border-t border-white/5 pt-3 mt-auto">
-          <div className="sidebar-user-info">
-            <img
-              id="sidebarAvatar"
-              className="sidebar-user-avatar"
-              src={getAvatarUrl(user, user?.fullName || user?.name || 'User')}
-              alt={user?.fullName || user?.name}
-            />
+        <div className="sidebar-user">
+          <Link
+            href="/profile"
+            className="sidebar-user-card"
+            title="View profile & account settings"
+          >
+            <div className="sidebar-avatar-wrap">
+              <img
+                id="sidebarAvatar"
+                className="sidebar-user-avatar"
+                src={getAvatarUrl(user, user?.fullName || user?.name || 'User')}
+                alt={user?.fullName || user?.name || 'User'}
+              />
+              <span className="sidebar-user-status-dot" title="Online" />
+            </div>
+
             <div className="sidebar-user-details">
-              <div id="sidebarName" className="sidebar-user-name">
-                {user?.fullName || user?.name || 'Loading...'}
+              <div className="sidebar-user-name-row">
+                <span id="sidebarName" className="sidebar-user-name">
+                  {user?.fullName || user?.name || 'Loading...'}
+                </span>
               </div>
-              <div id="sidebarRole" className="sidebar-user-role text-zinc-400 text-xs">
-                {Array.isArray(user?.role) ? user.role.join(', ') : (user?.role || 'Member')}
+              <div className="sidebar-user-meta-row">
+                <span id="sidebarRole" className="sidebar-user-role">
+                  {Array.isArray(user?.role) ? user.role.join(', ') : (user?.role || 'Member')}
+                </span>
+                {tierLabel && tierLabel !== '—' && (
+                  <button
+                    type="button"
+                    id="subscriptionBadge"
+                    className={`sidebar-tier-badge sidebar-tier-${isTrial ? 'trial' : tierSlug}`}
+                    title={tierDetail || `Plan: ${tierLabel}`}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      router.push('/billing');
+                    }}
+                  >
+                    {isPaid && <Sparkles className="sidebar-tier-icon" />}
+                    <span>{tierLabel}</span>
+                  </button>
+                )}
               </div>
             </div>
-          </div>
-          {tierDisplayLabel(subscription, user?.subscription?.tier) && (
-            <div id="subscriptionBadge" className="sidebar-badge" title={tierDisplayDetail(subscription, user?.subscription?.tier)}>
-              {tierDisplayLabel(subscription, user?.subscription?.tier)}
-            </div>
-          )}
+
+            <ChevronRight className="sidebar-user-chevron" />
+          </Link>
         </div>
       </aside>
     </>
