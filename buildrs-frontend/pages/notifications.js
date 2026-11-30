@@ -9,6 +9,7 @@ import Sidebar from '../components/Sidebar';
 import AuthGuard from '../components/AuthGuard';
 import useAuthStore from '../store/authStore';
 import useToastStore from '../store/toastStore';
+import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 import {
   useNotificationStore,
   notificationApi,
@@ -131,6 +132,19 @@ export default function Notifications() {
     })();
     return () => { cancelled = true; };
   }, [filter, fetchPage]);
+
+  useEffect(() => {
+    return subscribeRealtimeDomain(['notifications'], () => {
+      fetchPage(0, filterRef.current).then((res) => {
+        if (!res?.success) return;
+        const rows = res.notifications || [];
+        setList(rows);
+        fetchedRef.current = rows.length;
+        setTotal(res.total ?? rows.length);
+        setFilteredTotal(res.filteredTotal ?? rows.length);
+      }).catch(() => {});
+    });
+  }, [fetchPage]);
 
   // Live socket arrivals (prepended to the shared store) join the page list
   // when they match the active filter.

@@ -6,7 +6,8 @@ import { authApi } from '../lib/api';
 
 export default function VerifySuccess() {
   const router = useRouter();
-  const token = useAuthStore((s) => s.token);
+  const storeToken = useAuthStore((s) => s.token);
+  const token = storeToken || (typeof window !== 'undefined' ? localStorage.getItem('authToken') : null);
 
   useEffect(() => {
     const redirect = async () => {

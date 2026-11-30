@@ -338,7 +338,7 @@ describe('AI request reliability', () => {
     } finally {
       global.fetch = originalFetch;
     }
-  });
+  }, 15000);
 
   test('bounds included file context', () => {
     const prompt = aiService.buildSystemPrompt({

@@ -136,7 +136,9 @@ router.post('/initialize', authenticateToken, async (req, res) => {
             return res.status(404).json({ success: false, message: 'User not found' });
         }
 
-        const frontendUrl = String(process.env.FRONTEND_URL || '').replace(/\/+$/, '');
+        const frontendUrl = String(
+            process.env.FRONTEND_URL || (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:5500')
+        ).replace(/\/+$/, '');
         if (!frontendUrl) {
             return res.status(503).json({ success: false, message: 'Payment provider is not configured yet.' });
         }

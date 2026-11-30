@@ -902,7 +902,7 @@ export default function ProjectDetails({ projectId, onBack, onCreateTask }) {
               <div className="mt-4 rounded-lg border border-white/[0.06] bg-[#0a0d15] p-3">
                 <div className="mb-2 flex items-center justify-between">
                   <p className="text-[11px] font-medium text-[#909cad]">Recent workspace files</p>
-                  <Link href="/editor" className="text-[11px] font-medium text-[#12dce5] hover:text-[#68f7ff]">
+                  <Link href={`/editor?projectId=${encodeURIComponent(projectId)}`} className="text-[11px] font-medium text-[#12dce5] hover:text-[#68f7ff]">
                     Open editor
                   </Link>
                 </div>
@@ -935,7 +935,7 @@ export default function ProjectDetails({ projectId, onBack, onCreateTask }) {
                     {liveDeployments} live{buildingDeployments > 0 ? ` · ${buildingDeployments} building` : ''}
                   </span>
                 )}
-                <Link href="/deploy" className="text-[11px] font-medium text-[#12dce5] hover:text-[#68f7ff]">
+                <Link href={`/deploy?projectId=${encodeURIComponent(projectId)}`} className="text-[11px] font-medium text-[#12dce5] hover:text-[#68f7ff]">
                   Manage
                 </Link>
               </div>
@@ -947,7 +947,7 @@ export default function ProjectDetails({ projectId, onBack, onCreateTask }) {
                   No deployments found for this project yet.
                 </p>
                 <Link
-                  href="/deploy"
+                  href={`/deploy?projectId=${encodeURIComponent(projectId)}&action=new`}
                   className="mt-2.5 inline-flex items-center gap-1.5 text-[12px] font-medium text-[#12dce5] hover:text-[#68f7ff]"
                 >
                   Deploy project <ExternalLink className="h-3 w-3" />
@@ -999,7 +999,7 @@ export default function ProjectDetails({ projectId, onBack, onCreateTask }) {
                   );
                 })}
                 {deployments.length > 4 && (
-                  <Link href="/deploy" className="block text-center text-[11px] font-medium text-[#9aaeba] hover:text-[#12dce5]">
+                  <Link href={`/deploy?projectId=${encodeURIComponent(projectId)}`} className="block text-center text-[11px] font-medium text-[#9aaeba] hover:text-[#12dce5]">
                     View all {deployments.length} deployments
                   </Link>
                 )}
@@ -1048,7 +1048,7 @@ export default function ProjectDetails({ projectId, onBack, onCreateTask }) {
                     {runningAgentsCount} running
                   </span>
                 )}
-                <Link href="/ai-agents" className="text-[11px] font-medium text-[#12dce5] hover:text-[#68f7ff]">
+                <Link href={`/ai-agents?projectId=${encodeURIComponent(projectId)}`} className="text-[11px] font-medium text-[#12dce5] hover:text-[#68f7ff]">
                   All runs
                 </Link>
               </div>

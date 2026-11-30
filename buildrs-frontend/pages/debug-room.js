@@ -32,6 +32,7 @@ import Sidebar from '../components/Sidebar';
 import AuthGuard from '../components/AuthGuard';
 import useAuthStore from '../store/authStore';
 import { apiFetch, isDemoTourActive } from '../lib/api';
+import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 
 const TABS = [
   { id: 'code', label: 'Code' },
@@ -1110,6 +1111,21 @@ export default function DebugRoomPage() {
     setDraft(activeRoom.investigation || { problem: '', reproduction: '', workingTheory: '', nextStep: '' });
     setEditing(false);
   }, [activeRoom?.id]);
+
+  useEffect(() => {
+    return subscribeRealtimeDomain(['debug-rooms', 'workspace'], () => {
+      loadRooms();
+      if (roomParam) {
+        apiFetch(`/api/debug-rooms/${encodeURIComponent(roomParam)}`, { noCache: true })
+          .then((result) => {
+            if (result?.room) {
+              setActiveRoom((prev) => (prev && prev.id === result.room.id ? result.room : prev));
+            }
+          })
+          .catch(() => {});
+      }
+    });
+  }, [loadRooms, roomParam]);
 
   useEffect(() => {
     if (!roomParam) return undefined;

@@ -15,11 +15,18 @@ export default function VerifyEmail() {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    const stored = sessionStorage.getItem('userEmail');
+    if (!router.isReady) return;
+    const queryEmail = typeof router.query.email === 'string' ? router.query.email.trim() : null;
+    if (queryEmail) {
+      try {
+        sessionStorage.setItem('userEmail', queryEmail);
+      } catch {}
+    }
+    const stored = (typeof window !== 'undefined' ? sessionStorage.getItem('userEmail') : null) || queryEmail;
     if (!stored) {
       router.replace('/signup');
     }
-  }, [router]);
+  }, [router, router.isReady, router.query.email]);
 
   const onChange = (idx, value) => {
     const next = [...inputs];

@@ -172,8 +172,20 @@ export default function Standup() {
         if (normalizedCompanies.length > 0) setSelectedCompany((prev) => prev || normalizedCompanies[0]._id);
       }
 
-      const stored = JSON.parse(localStorage.getItem('pastStandups') || '[]');
       const targetCompanyId = selectedCompany || normalizedCompanies[0]?._id || '';
+      const userId = user?._id || user?.id || null;
+      let stored = [];
+      if (typeof window !== 'undefined') {
+        try {
+          window.localStorage.removeItem('pastStandups'); // purge legacy unscoped key
+          if (userId) {
+            const key = `pastStandups:${userId}:${targetCompanyId || 'default'}`;
+            stored = JSON.parse(window.localStorage.getItem(key) || '[]');
+          }
+        } catch (_) {
+          stored = [];
+        }
+      }
 
       if (!targetCompanyId) {
         setPastStandups(dedupeStandups(stored));
@@ -195,7 +207,7 @@ export default function Standup() {
     } finally {
       setLoading(false);
     }
-  }, [selectedCompany]);
+  }, [selectedCompany, user]);
 
   useEffect(() => {
     loadData();
@@ -342,7 +354,12 @@ export default function Standup() {
 
       const updated = dedupeStandups([created, ...pastStandups]);
       setPastStandups(updated);
-      localStorage.setItem('pastStandups', JSON.stringify(updated));
+      if (typeof window !== 'undefined' && userId) {
+        try {
+          const key = `pastStandups:${userId}:${selectedCompany || 'default'}`;
+          window.localStorage.setItem(key, JSON.stringify(updated.slice(0, 50)));
+        } catch (_) { /* ignore */ }
+      }
 
       setYesterday('');
       setToday('');

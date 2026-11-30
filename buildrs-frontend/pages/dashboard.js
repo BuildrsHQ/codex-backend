@@ -101,6 +101,13 @@ export default function Dashboard() {
     setHasHydrated(true);
   }, []);
 
+  useEffect(() => {
+    if (router.isReady) {
+      loadOverview({ forceRefresh: true });
+      loadProjects({ forceRefresh: true });
+    }
+  }, [router.isReady, loadOverview, loadProjects]);
+
   const hasActiveDevelopment = Boolean(overview?.activeDevelopment);
   useEffect(() => {
     const ms = hasActiveDevelopment ? 2000 : 15000;

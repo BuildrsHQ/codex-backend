@@ -507,6 +507,11 @@ export default function Editor() {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
   const subscription = useAuthStore((s) => s.subscription);
+  const userId = user?._id || user?.id || null;
+  const userIdRef = useRef(userId);
+  userIdRef.current = userId;
+  const prevUserIdRef = useRef(userId);
+  const sessionBootedForUserRef = useRef(null);
 
   const [files, setFiles] = useState([]);
   // Files/folders the user created while a GitHub repo is selected — kept out
@@ -838,16 +843,26 @@ export default function Editor() {
     setSelectedProject(project);
     setSelectedRepo(repo);
     try {
-      editorDrafts.saveSession({
-        contents: {},
-        parked: {},
-        openFiles: [],
-        selectedKey: null,
-        repo,
-        projectId: project?._id || project?.id || null,
-      });
+      if (userIdRef.current) {
+        editorDrafts.saveSession({
+          contents: {},
+          parked: {},
+          openFiles: [],
+          selectedKey: null,
+          repo,
+          projectId: project?._id || project?.id || null,
+        }, userIdRef.current);
+      }
     } catch (_) { /* ignore */ }
   }, [resetEditorScopeState, selectedProject, selectedRepo]);
+
+  useEffect(() => {
+    if (prevUserIdRef.current && prevUserIdRef.current !== userId) {
+      resetEditorScopeState();
+      sessionBootedForUserRef.current = null;
+    }
+    prevUserIdRef.current = userId;
+  }, [userId, resetEditorScopeState]);
 
   useEffect(() => {
     if (!workspaceId) return;
@@ -1097,7 +1112,11 @@ export default function Editor() {
     if (persistTimerRef.current) clearTimeout(persistTimerRef.current);
     persistTimerRef.current = setTimeout(() => {
       persistTimerRef.current = null;
-      try { editorDrafts.saveSession(buildSessionRef.current()); } catch (_) { /* ignore */ }
+      try {
+        if (userIdRef.current) {
+          editorDrafts.saveSession(buildSessionRef.current(), userIdRef.current);
+        }
+      } catch (_) { /* ignore */ }
     }, 400);
   }
 
@@ -1149,9 +1168,13 @@ export default function Editor() {
   }), []);
 
   // Restore the previous editor session (tabs, buffers, drafts, repo/project)
-  // from localStorage before any data fetch resolves.
+  // from localStorage scoped to the authenticated user.
   useEffect(() => {
-    const boot = editorDrafts.loadSession();
+    if (!userId) return;
+    if (sessionBootedForUserRef.current === userId) return;
+    sessionBootedForUserRef.current = userId;
+
+    const boot = editorDrafts.loadSession(userId);
     if (!boot) return;
     Object.entries(boot.contents || {}).forEach(([k, e]) => {
       if (!e || typeof e.c !== 'string') return;
@@ -1170,8 +1193,7 @@ export default function Editor() {
     } else {
       pendingRestoreRef.current = { selectedKey: boot.selectedKey || null, projectId: boot.projectId || null };
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [userId]);
 
   // Persist on unmount and when the tab is hidden so navigating away never
   // loses work (beforeunload catches hard refresh/close too).
@@ -1179,7 +1201,9 @@ export default function Editor() {
     const flush = () => {
       try {
         if (persistTimerRef.current) { clearTimeout(persistTimerRef.current); persistTimerRef.current = null; }
-        editorDrafts.saveSession(buildSessionRef.current());
+        if (userIdRef.current) {
+          editorDrafts.saveSession(buildSessionRef.current(), userIdRef.current);
+        }
       } catch (_) { /* ignore */ }
     };
     const onVisibility = () => { if (document.visibilityState === 'hidden') flush(); };
@@ -1238,8 +1262,8 @@ export default function Editor() {
   // A direct /editor?projectId=... link selects that project once the list
   // resolves. Without this, deep links silently opened the previous session or
   // an empty workspace.
-  const directProjectId = router.isReady && typeof router.query.projectId === 'string'
-    ? router.query.projectId
+  const directProjectId = router.isReady
+    ? (typeof router.query.projectId === 'string' ? router.query.projectId : (typeof router.query.project === 'string' ? router.query.project : null))
     : null;
   useEffect(() => {
     if (!directProjectId || !projects.length) return;

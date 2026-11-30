@@ -551,6 +551,17 @@ router.post('/resume', authenticateToken, async (req, res) => {
                 subscription.status = 'active';
             }
             await subscription.save();
+
+            try {
+                const entitlementService = require('../server/services/billing/entitlementService');
+                const ent = await entitlementService.getOrCreateEntitlement(req.userId);
+                if (ent && ent.cancelAtPeriodEnd) {
+                    ent.cancelAtPeriodEnd = false;
+                    await ent.save();
+                }
+            } catch (entErr) {
+                console.warn('Could not mirror resume to entitlement:', entErr.message);
+            }
         }
 
         res.json({

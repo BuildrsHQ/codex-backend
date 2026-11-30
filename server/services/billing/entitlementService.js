@@ -158,7 +158,7 @@ async function provisionManualEnterprise({
  */
 async function mirrorToSubscription(
     userId,
-    { plan, status, provider, customerId, interval, currency, amountMinor, currentPeriodEnd } = {}
+    { plan, status, provider, customerId, interval, currency, amountMinor, currentPeriodEnd, cancelAtPeriodEnd } = {}
 ) {
     try {
         const Subscription = require('../../../models/Subscription');
@@ -179,6 +179,14 @@ async function mirrorToSubscription(
         }
         if (status) update.status = status;
         if (customerId) update.customerId = String(customerId);
+        if (cancelAtPeriodEnd !== undefined) {
+            update.cancelAtPeriodEnd = !!cancelAtPeriodEnd;
+            if (cancelAtPeriodEnd) {
+                update.cancelledAt = new Date();
+            } else {
+                update.cancelledAt = undefined;
+            }
+        }
         if (Object.keys(update).length === 0) return null;
         if (provider) update.paymentProvider = provider;
         if (interval || currency || amountMinor != null) {
@@ -336,6 +344,7 @@ async function markCancelled(userId, { atPeriodEnd = true } = {}) {
   await mirrorToSubscription(userId, {
     status: atPeriodEnd ? undefined : 'cancelled',
     provider: entitlement.provider,
+    cancelAtPeriodEnd: !!atPeriodEnd,
   });
   return entitlement;
 }

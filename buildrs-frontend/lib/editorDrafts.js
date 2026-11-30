@@ -7,8 +7,12 @@
 // so those buffers live in memory only and reload from the server/GitHub on
 // return.
 //
+// Cross-user isolation: all sessions are strictly scoped by userId. Sessions
+// without a matching userId are rejected and purged to prevent any cross-user leaks.
+//
 // Session shape:
 // {
+//   userId,
 //   contents: { [fileKey]: { c, o, n, p, s, g? } },  // open tab buffers
 //   parked:   { [fileKey]: { c, o, n, p, s, g? } },   // saved-but-closed GitHub edits
 //   openFiles: [{ _id, name, path, source, language, sha }],
@@ -17,9 +21,22 @@
 //   c = buffer content, o = last locally saved content (dirty = c !== o),
 //   n/p = name/path, s = 'gh' | 'db', g = last-known GitHub remote content.
 
-const KEY = 'buildrs-editor-session-v1';
+const LEGACY_KEY = 'buildrs-editor-session-v1';
+const KEY_PREFIX = 'buildrs-editor-session-v2:';
 const MAX_ENTRY_CHARS = 1_500_000;
 const MAX_TOTAL_CHARS = 5_000_000;
+
+// Clean up legacy unscoped session key to prevent cross-user leakage
+if (typeof window !== 'undefined') {
+  try {
+    window.localStorage.removeItem(LEGACY_KEY);
+  } catch (_) { /* ignore */ }
+}
+
+function getStorageKey(userId) {
+  if (!userId) return null;
+  return `${KEY_PREFIX}${String(userId)}`;
+}
 
 // Plaintext localStorage must never hold credentials. Filenames are matched on
 // their basename; a small over-inclusion (e.g. a directory literally named
@@ -78,13 +95,20 @@ function prune(contents) {
   return kept;
 }
 
-export function loadSession() {
+export function loadSession(userId) {
   try {
-    if (typeof window === 'undefined') return null;
-    const raw = window.localStorage.getItem(KEY);
+    if (typeof window === 'undefined' || !userId) return null;
+    const key = getStorageKey(userId);
+    if (!key) return null;
+    const raw = window.localStorage.getItem(key);
     if (!raw) return null;
     const session = JSON.parse(raw);
     if (!session || typeof session !== 'object') return null;
+    // Strict isolation guard: verify session ownership
+    if (session.userId && String(session.userId) !== String(userId)) {
+      window.localStorage.removeItem(key);
+      return null;
+    }
     session.contents = prune(session.contents);
     session.parked = prune(session.parked);
     return session;
@@ -93,24 +117,53 @@ export function loadSession() {
   }
 }
 
-export function saveSession(session) {
+export function saveSession(session, userId) {
   try {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || !userId) return;
+    const key = getStorageKey(userId);
+    if (!key) return;
     if (!session) {
-      window.localStorage.removeItem(KEY);
+      window.localStorage.removeItem(key);
       return;
     }
+    session.userId = String(userId);
     session.contents = prune(session.contents);
     session.parked = prune(session.parked);
     session.updatedAt = Date.now();
-    window.localStorage.setItem(KEY, JSON.stringify(session));
+    window.localStorage.setItem(key, JSON.stringify(session));
   } catch (_) {
     // Quota/privacy mode — losing the local mirror is non-fatal; the server
     // copy of saved files still exists.
     try {
-      window.localStorage.removeItem(KEY);
+      const key = getStorageKey(userId);
+      if (key) window.localStorage.removeItem(key);
     } catch (__) { /* ignore */ }
   }
 }
 
-export default { loadSession, saveSession };
+export function clearSession(userId) {
+  try {
+    if (typeof window === 'undefined') return;
+    const key = getStorageKey(userId);
+    if (key) window.localStorage.removeItem(key);
+    window.localStorage.removeItem(LEGACY_KEY);
+  } catch (_) { /* ignore */ }
+}
+
+export function clearAllSessions() {
+  try {
+    if (typeof window === 'undefined') return;
+    window.localStorage.removeItem(LEGACY_KEY);
+    const doomed = [];
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const key = window.localStorage.key(i);
+      if (key && (key.startsWith(KEY_PREFIX) || key.startsWith('buildrs-editor-session'))) {
+        doomed.push(key);
+      }
+    }
+    doomed.forEach((k) => window.localStorage.removeItem(k));
+  } catch (_) { /* ignore */ }
+}
+
+const editorDrafts = { loadSession, saveSession, clearSession, clearAllSessions };
+export default editorDrafts;

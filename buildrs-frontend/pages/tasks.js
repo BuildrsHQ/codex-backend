@@ -747,7 +747,7 @@ export default function Tasks() {
                                                     ? 'Retry agent'
                                                     : 'Delegate to AI Agent'}
                                             </button>
-                                            {task.agentSessionId && <button type="button" className="btn-workspace btn-secondary" onClick={() => window.location.assign(`/ai-pair?executionId=${task.agentSessionId}`)}><ExternalLink className="w-4 h-4" /> Open session</button>}
+                                            {task.agentSessionId && <button type="button" className="btn-workspace btn-secondary" onClick={() => router.push(`/ai-agents?session=${task.agentSessionId}`)}><ExternalLink className="w-4 h-4" /> Open session</button>}
                                             {contextSavingId === task.id && <span className="self-center text-xs text-[#9aaeba]">Saving context</span>}
                                           </div>
                                           {!(task.specIds || []).length && <p className="mt-3 text-xs text-[#e5b84a]">Attach a spec to give this run an explicit contract and automated checks.</p>}

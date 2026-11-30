@@ -370,7 +370,10 @@ class AgentSocketHandler {
       || (execution.logs || []).some((entry) => /error|fail/i.test(String(entry?.message || '')));
     try {
       if (!this.executions.has(String(execution._id))) return;
-      const freshStatus = await AgentExecution.findById(execution._id).select('status').lean();
+      const qStatus = AgentExecution.findById(execution._id);
+      const freshStatus = qStatus && typeof qStatus.select === 'function'
+        ? await qStatus.select('status').lean()
+        : await qStatus;
       if (['cancelled', 'rejected'].includes(freshStatus?.status)) return;
       execution.status = 'running';
       if (!options.keepLogs) {
@@ -547,7 +550,10 @@ class AgentSocketHandler {
         setMetaValue(execution, 'attemptsUsed', result.attemptsUsed);
         execution.logs.push({ timestamp: new Date(), message });
         if (!this.executions.has(String(execution._id))) return;
-        const freshPlan = await AgentExecution.findById(execution._id).select('status').lean();
+        const qPlan = AgentExecution.findById(execution._id);
+        const freshPlan = qPlan && typeof qPlan.select === 'function'
+          ? await qPlan.select('status').lean()
+          : await qPlan;
         if (['cancelled', 'rejected'].includes(freshPlan?.status)) { await refundCredit(); return; }
         await execution.save();
         await refundCredit();
@@ -642,7 +648,10 @@ class AgentSocketHandler {
       setMetaValue(execution, 'planOnly', false);
       setMetaValue(execution, 'attemptsUsed', result.attemptsUsed);
       if (!this.executions.has(String(execution._id))) return;
-      const freshMid = await AgentExecution.findById(execution._id).select('status').lean();
+      const qMid = AgentExecution.findById(execution._id);
+      const freshMid = qMid && typeof qMid.select === 'function'
+        ? await qMid.select('status').lean()
+        : await qMid;
       if (['cancelled', 'rejected'].includes(freshMid?.status)) return;
       await execution.save();
       await this.syncTaskExecution(taskId, socket.userId, 'awaiting_approval', {
@@ -724,7 +733,7 @@ class AgentSocketHandler {
     const creditsCharged = Number(metaValue(execution, 'creditsCharged') || 0);
     const creditRefunded = Boolean(metaValue(execution, 'creditRefunded'));
     if (!creditRefunded && creditsCharged > 0) {
-      const refund = await CreditPoolService.refundCredits(socket.userId, creditsCharged).catch(() => null);
+      const refund = await CreditPoolService['refundCredits'](socket.userId, creditsCharged).catch(() => null);
       if (refund?.success) {
         await AgentExecution.updateOne({ _id: execution._id }, { $set: { 'metadata.creditRefunded': true } }).catch(() => {});
       }

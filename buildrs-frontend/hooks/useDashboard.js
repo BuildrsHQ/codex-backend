@@ -289,12 +289,12 @@ export function useDashboard(userId) {
     }
   }, [isCurrentUser, saveCache]);
 
-  const loadProjects = useCallback(async () => {
+  const loadProjects = useCallback(async (options = {}) => {
     try {
       const collected = [];
 
       try {
-        const localData = await projectApi.list({ noCache: true });
+        const localData = await projectApi.list({ noCache: true, ...options });
         if (localData.success && localData.projects) {
           collected.push(
             ...localData.projects.map((project) => ({
@@ -377,9 +377,9 @@ export function useDashboard(userId) {
     }
   }, [isCurrentUser, saveCache]);
 
-  const loadTasks = useCallback(async () => {
+  const loadTasks = useCallback(async (options = {}) => {
     try {
-      const data = await projectApi.listTasks({ noCache: true });
+      const data = await projectApi.listTasks({ noCache: true, ...options });
       if (isCurrentUser()) {
         const nextTasks = data.success ? (data.tasks || []) : [];
         setTasks(nextTasks);
@@ -480,8 +480,13 @@ export function useDashboard(userId) {
 
     const offRealtime = subscribeRealtimeDomain(
       ['projects', 'tasks', 'deployments', 'agents', 'specs', 'notifications', 'workspace', 'dashboard'],
-      () => refreshAll({ forceRefresh: true }),
-      { debounceMs: 80 }
+      () => {
+        loadOverview({ forceRefresh: true });
+        loadStats({ forceRefresh: true });
+        loadProjects({ forceRefresh: true });
+        loadTasks({ forceRefresh: true });
+      },
+      { debounceMs: 60 }
     );
 
     // Patch Active Development in memory on frame 0 as agent tokens/events arrive.
@@ -489,7 +494,6 @@ export function useDashboard(userId) {
       if (!mounted.current || !progress?.executionId || !progress?.message) return;
       const execId = String(progress.executionId);
       const phase = String(progress.phase || '').toLowerCase();
-      if (phase.includes('thinking') && phase !== 'stream') return;
 
       setOverview((prev) => {
         if (!prev || prev.isEmpty) return prev;
@@ -517,7 +521,9 @@ export function useDashboard(userId) {
               ? 60
               : phase.includes('plan')
                 ? 38
-                : currentDev.progressPercent;
+                : (phase.includes('thinking') || phase.includes('research'))
+                  ? 18
+                  : currentDev.progressPercent;
 
         return {
           ...prev,

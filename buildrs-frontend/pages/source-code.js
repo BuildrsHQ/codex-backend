@@ -5,6 +5,7 @@ import Sidebar from '../components/Sidebar';
 import AuthGuard from '../components/AuthGuard';
 import useAuthStore from '../store/authStore';
 import { apiFetch } from '../lib/api';
+import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 import {
   AlertCircle,
   ArrowDown,
@@ -335,9 +336,16 @@ export default function GitAndPullRequests() {
         const fromQuery = typeof window !== 'undefined'
           ? new URLSearchParams(window.location.search).get('repo')
           : null;
-        const stored = typeof window !== 'undefined' ? localStorage.getItem(REPO_STORAGE_KEY) : null;
+        const userId = user?._id || user?.id || null;
+        let stored = null;
+        if (typeof window !== 'undefined') {
+          try {
+            window.localStorage.removeItem(REPO_STORAGE_KEY);
+            if (userId) stored = window.localStorage.getItem(`${REPO_STORAGE_KEY}:${userId}`);
+          } catch (_) { /* ignore */ }
+        }
         const next = list.find((repo) => repo.fullName === fromQuery)
-          || list.find((repo) => repo.fullName === stored)
+          || (stored ? list.find((repo) => repo.fullName === stored) : null)
           || list[0];
         setActiveRepoFullName((current) => (
           current && list.some((repo) => repo.fullName === current) ? current : next.fullName
@@ -348,7 +356,7 @@ export default function GitAndPullRequests() {
     } finally {
       setReposLoading(false);
     }
-  }, []);
+  }, [user]);
 
   useEffect(() => {
     loadRepos();
@@ -365,6 +373,19 @@ export default function GitAndPullRequests() {
       });
     return () => { cancelled = true; };
   }, []);
+
+  useEffect(() => {
+    return subscribeRealtimeDomain(['workspace', 'projects', 'tasks', 'agents'], () => {
+      apiFetch('/api/projects', { forceRefresh: true })
+        .then((data) => {
+          if (data?.success) setProjects(data.projects || []);
+        })
+        .catch(() => {});
+      if (activeRepo) {
+        loadRepoData(activeRepo, { forceRefresh: true });
+      }
+    });
+  }, [activeRepo, loadRepoData]);
 
   const activeProject = useMemo(() => {
     if (!activeRepo) return null;
@@ -383,8 +404,13 @@ export default function GitAndPullRequests() {
   useEffect(() => {
     if (!activeRepo) return;
     setSelectedBranch(activeRepo.defaultBranch || 'main');
-    if (typeof window !== 'undefined') localStorage.setItem(REPO_STORAGE_KEY, activeRepo.fullName);
-  }, [activeRepo]);
+    const userId = user?._id || user?.id || null;
+    if (typeof window !== 'undefined' && userId) {
+      try {
+        localStorage.setItem(`${REPO_STORAGE_KEY}:${userId}`, activeRepo.fullName);
+      } catch (_) { /* ignore */ }
+    }
+  }, [activeRepo, user]);
 
   const loadRepoData = useCallback(async (repo, { forceRefresh = false } = {}) => {
     if (!repo) return;

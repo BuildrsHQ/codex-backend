@@ -1,5 +1,6 @@
 import { isTokenExpired, rateLimit, sanitizeInput } from './security';
 import { getDemoApiResponse, isDemoTourActive } from './demoFixtures';
+import { purgeUserDataFromClientStorage } from './storageCleanup';
 export { isDemoTourActive };
 
 // Normalize the API origin: strip trailing slashes and a trailing `/api` so an
@@ -285,6 +286,18 @@ function invalidateForMutation(path) {
   } else if (scope === '/api/v1/specs') {
     invalidateApiCache('/api/projects');
     invalidateApiCache('/api/dashboard');
+  } else if (scope === '/api/company') {
+    invalidateApiCache('/api/dashboard');
+    invalidateApiCache('/api/audit-logs');
+    invalidateApiCache('/api/ai-context');
+  } else if (scope === '/api/standup' || scope === '/api/meetings') {
+    invalidateApiCache('/api/dashboard');
+  } else if (scope === '/api/mcp') {
+    invalidateApiCache('/api/dashboard');
+  } else if (scope === '/api/v1/billing' || scope === '/api/subscription' || scope === '/api/paystack-billing') {
+    invalidateApiCache('/api/dashboard');
+  } else if (scope === '/api/debug-rooms' || scope === '/api/v1/rooms') {
+    invalidateApiCache('/api/dashboard');
   }
   if (typeof window !== 'undefined') {
     try {
@@ -316,12 +329,7 @@ export async function apiFetch(path, options = {}) {
   if (token && isTokenExpired(token)) {
     if (typeof window !== 'undefined') {
       clearApiCache();
-      localStorage.removeItem('authToken');
-      localStorage.removeItem('user');
-      localStorage.removeItem('subscription');
-      localStorage.removeItem('auth-storage');
-      localStorage.removeItem('supportAgent');
-      localStorage.removeItem('supportAgentToken');
+      purgeUserDataFromClientStorage();
       window.location.href = '/sign_in';
     }
     throw new Error('Session expired');
@@ -404,12 +412,7 @@ export async function apiFetch(path, options = {}) {
         if (res.status === 401) {
           if (typeof window !== 'undefined' && !options.returnErrorData) {
             clearApiCache();
-            localStorage.removeItem('authToken');
-            localStorage.removeItem('user');
-            localStorage.removeItem('subscription');
-            localStorage.removeItem('auth-storage');
-            localStorage.removeItem('supportAgent');
-            localStorage.removeItem('supportAgentToken');
+            purgeUserDataFromClientStorage();
             window.location.href = '/sign_in';
           }
           const error = new Error(data.message || 'Unauthorized');

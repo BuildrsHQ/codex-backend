@@ -11,6 +11,7 @@ import FigmaLibrary from '../components/figma/FigmaLibrary';
 import useAuthStore from '../store/authStore';
 import { apiFetch, figmaApi, invalidateApiCache } from '../lib/api';
 import { figmaHelper } from '../lib/figmaHelper';
+import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 
 const STEPS = [
   { number: '01', title: 'Connect Figma', description: 'Authorize Buildrs to read your designs.' },
@@ -124,6 +125,12 @@ export default function FigmaPage() {
 
   useEffect(() => {
     loadStatus();
+  }, [loadStatus]);
+
+  useEffect(() => {
+    return subscribeRealtimeDomain(['integrations', 'workspace'], () => {
+      loadStatus({ silent: true, refreshFiles: true });
+    });
   }, [loadStatus]);
 
   // OAuth callback lands on /figma?connected=1: bypass any stale state, load live files,

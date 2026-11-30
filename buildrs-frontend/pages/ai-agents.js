@@ -224,7 +224,7 @@ function terminalRows(execution) {
       metadata: null,
     }));
   return source
-    .filter((entry) => Boolean(entry.message) && !String(entry.type || '').toLowerCase().includes('thinking'))
+    .filter((entry) => Boolean(entry.message))
     .sort((a, b) => new Date(a.timestamp || 0) - new Date(b.timestamp || 0));
 }
 
@@ -1697,7 +1697,7 @@ function AiAgentsPage() {
   const userId = user?._id || user?.id || user?.userId || null;
 
   const view = router.query.view;
-  const sessionId = router.query.session;
+  const sessionId = router.query.session || router.query.executionId || router.query.id;
 
   const [hasHydrated, setHasHydrated] = useState(false);
   const [tab, setTab] = useState('terminal');
@@ -1865,7 +1865,7 @@ function AiAgentsPage() {
       const meta = progress.metadata || null;
       const ts = progress.timestamp || new Date().toISOString();
 
-      if (progress.phase === 'stream' || ['writing_file', 'planning', 'generation'].includes(progress.phase)) {
+      if (progress.phase === 'stream' || ['writing_file', 'planning', 'generation', 'thinking', 'research'].includes(progress.phase)) {
         setLiveStreamById((prev) => {
           const prior = prev[id] || {};
           return {

@@ -34,6 +34,8 @@ export function dispatchDomainSync(domain, payload = {}) {
   }
 }
 
+export const broadcastDomainSync = dispatchDomainSync;
+
 function dispatchCollabEvent(eventName, payload) {
   const set = eventListeners.get(eventName);
   if (set && set.size > 0) {
@@ -142,6 +144,7 @@ function attachSocketHandlers(socket) {
     'deployment:update',
     'agent:execution-status',
     'agent:progress',
+    'agent:status',
     'agent:subagent:spawned',
     'agent:subagent:progress',
     'agent:subagent:complete',
@@ -241,12 +244,23 @@ function matchesDomain(targetDomains, incomingDomain) {
     const key = String(d).toLowerCase();
     return normalized === key
       || normalized.includes(key)
-      || (key === 'projects' && normalized.startsWith('/api/projects'))
-      || (key === 'tasks' && normalized.startsWith('/api/projects'))
-      || (key === 'deployments' && normalized.startsWith('/api/deployments'))
-      || (key === 'agents' && normalized.startsWith('/api/v1/agent'))
-      || (key === 'specs' && normalized.startsWith('/api/v1/specs'))
-      || (key === 'dashboard' && normalized.startsWith('/api/dashboard'));
+      || (key === 'projects' && (normalized.startsWith('/api/projects') || normalized.includes('project')))
+      || (key === 'tasks' && (normalized.startsWith('/api/projects') || normalized.includes('task')))
+      || (key === 'deployments' && (normalized.startsWith('/api/deployments') || normalized.includes('deploy')))
+      || (key === 'agents' && (normalized.startsWith('/api/v1/agent') || normalized.includes('agent')))
+      || (key === 'specs' && (normalized.startsWith('/api/v1/specs') || normalized.includes('spec')))
+      || (key === 'dashboard' && (normalized.startsWith('/api/dashboard') || normalized.includes('dash') || normalized.startsWith('/api/projects') || normalized.startsWith('/api/deployments') || normalized.startsWith('/api/v1/agent')))
+      || (key === 'teams' && (normalized.startsWith('/api/company') || normalized.includes('team') || normalized.includes('member') || normalized.includes('invitation')))
+      || (key === 'workspace' && (normalized.startsWith('/api/company') || normalized.includes('workspace')))
+      || (key === 'team-memory' && (normalized.startsWith('/api/ai-context') || normalized.includes('memory')))
+      || (key === 'debug-rooms' && (normalized.startsWith('/api/debug-rooms') || normalized.startsWith('/api/v1/rooms') || normalized.includes('room')))
+      || (key === 'integrations' && (normalized.startsWith('/api/integrations') || normalized.startsWith('/api/figma') || normalized.startsWith('/api/github') || normalized.includes('integration')))
+      || (key === 'billing' && (normalized.startsWith('/api/v1/billing') || normalized.startsWith('/api/subscription') || normalized.startsWith('/api/paystack-billing') || normalized.includes('billing') || normalized.includes('subscription')))
+      || (key === 'notifications' && (normalized.startsWith('/api/notifications') || normalized.includes('notification')))
+      || (key === 'audit' && (normalized.startsWith('/api/audit-logs') || normalized.includes('audit')))
+      || (key === 'mcp' && (normalized.startsWith('/api/mcp') || normalized.includes('mcp')))
+      || (key === 'meetings' && (normalized.startsWith('/api/meetings') || normalized.includes('meeting')))
+      || (key === 'standup' && (normalized.startsWith('/api/standup') || normalized.includes('standup')));
   });
 }
 

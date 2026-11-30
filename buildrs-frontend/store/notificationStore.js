@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { io } from 'socket.io-client';
 import { apiFetch, SOCKET_URL } from '../lib/api';
 import useToastStore from '../store/toastStore';
+import { dispatchDomainSync } from '../lib/realtimeClient';
 import {
   playNotificationSound,
   unlockAudio,
@@ -169,13 +170,8 @@ function handleIncoming(notification) {
   if (notification.priority === 'high' && !alreadySeen) {
     useToastStore.getState().addToast(notification.message || notification.title, 'info', 6000);
   }
-  if (typeof window !== 'undefined') {
-    try {
-      window.dispatchEvent(new CustomEvent('buildrs:domain-sync', { detail: { domain: 'dashboard', payload: notification, at: Date.now() } }));
-    } catch {
-      // ignore if CustomEvent unavailable
-    }
-  }
+  dispatchDomainSync('notifications', notification);
+  dispatchDomainSync('dashboard', notification);
 }
 
 async function refreshCount() {
@@ -260,6 +256,7 @@ export async function markAsRead(id) {
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem('buildrs:notification-read-at', String(Date.now()));
     }
+    dispatchDomainSync('notifications', { action: 'read', id });
   }
 }
 
@@ -271,6 +268,7 @@ export async function markAllAsRead() {
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem('buildrs:notification-read-at', String(Date.now()));
     }
+    dispatchDomainSync('notifications', { action: 'read-all' });
   }
 }
 
@@ -282,6 +280,7 @@ export async function markAsUnread(id) {
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem('buildrs:notification-read-at', String(Date.now()));
     }
+    dispatchDomainSync('notifications', { action: 'unread', id });
   }
 }
 
@@ -292,6 +291,8 @@ export async function deleteNotification(id) {
     await notificationApi.remove(id);
   } catch {
     refreshCount();
+  } finally {
+    dispatchDomainSync('notifications', { action: 'delete', id });
   }
 }
 
@@ -309,6 +310,8 @@ export async function deleteNotifications(ids) {
   } catch {
     refreshCount();
     return null;
+  } finally {
+    dispatchDomainSync('notifications', { action: 'delete-many', ids: unique });
   }
 }
 
@@ -318,5 +321,8 @@ export async function clearReadNotifications() {
     await notificationApi.clearRead();
   } catch {
     refreshCount();
+  } finally {
+    dispatchDomainSync('notifications', { action: 'clear-read' });
   }
 }
+
