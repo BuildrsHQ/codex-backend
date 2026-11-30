@@ -293,7 +293,7 @@ export default function Dashboard() {
                     <button
                       type="button"
                       className="ov-btn-outline"
-                      onClick={() => router.push('/ai-pair')}
+                      onClick={() => router.push('/ai-agents')}
                     >
                       <AgentCoreGlyph className="h-3.5 w-3.5" />
                       <span>Delegate to AI</span>

@@ -124,7 +124,7 @@ router.get('/model-config', authenticateToken, async (req, res, next) => {
 
         const requestedFast = process.env.AI_FAST_PROVIDER;
         const fastEntry = (requestedFast && providers.find((provider) => provider.key === requestedFast))
-            || providers.find((provider) => provider.key === 'groq')
+            || providers.find((provider) => provider.models?.some((m) => m.includes('haiku')))
             || defaultEntry;
         const fastModel = describeModel(
             fastEntry,

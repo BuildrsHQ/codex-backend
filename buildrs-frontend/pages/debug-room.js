@@ -220,7 +220,7 @@ function AiModelConfig({ config, loading, error }) {
               ? (privacy.model ? `Local route: ${privacy.providerName} · ${privacy.model}` : 'Route sensitive tasks to local models')
               : 'Connect Ollama or LM Studio to route sensitive tasks locally'}
           </p>
-          <Link href="/ai-pair" className="dbgr-link">Configure &rarr;</Link>
+          <Link href="/ai-agents" className="dbgr-link">Configure &rarr;</Link>
         </div>
       </div>
     </section>
@@ -769,7 +769,7 @@ function ChatTab({ room, draft, setDraft, onSend, sending }) {
     <section className="dbgr-panel dbgr-chat-panel">
       <div className="dbgr-panel-head">
         <h2 className="dbgr-panel-title">Room Chat</h2>
-        <Link href={`/ai-pair?room=${encodeURIComponent(room.roomId)}`} className="dbgr-btn dbgr-btn-outline dbgr-btn-tiny">
+        <Link href={`/ai-agents?room=${encodeURIComponent(room.roomId)}`} className="dbgr-btn dbgr-btn-outline dbgr-btn-tiny">
           <Sparkles className="h-3.5 w-3.5" /> Ask AI about this context
         </Link>
       </div>

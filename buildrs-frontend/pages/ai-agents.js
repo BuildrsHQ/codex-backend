@@ -723,24 +723,90 @@ function SessionRow({ execution, onOpen, nowMs }) {
   );
 }
 
+export function formatModelName(modelId) {
+  if (!modelId) return 'Claude Sonnet 3.5';
+  if (
+    modelId.includes('claude-sonnet-5.5') ||
+    modelId.includes('claude-3-5-sonnet') ||
+    modelId.includes('claude-sonnet-5')
+  ) {
+    return 'Claude Sonnet 3.5';
+  }
+  if (
+    modelId.includes('claude-haiku-5.5') ||
+    modelId.includes('claude-3-5-haiku') ||
+    modelId.includes('claude-haiku')
+  ) {
+    return 'Claude Haiku 3.5';
+  }
+  if (
+    modelId.includes('claude-3-opus') ||
+    modelId.includes('claude-fable') ||
+    modelId.includes('opus')
+  ) {
+    return 'Claude Opus 3';
+  }
+  if (modelId.includes('llama')) return 'Llama 3.3 70B';
+  if (modelId.includes('deepseek')) return 'DeepSeek V3';
+  if (modelId.includes('gemini')) return 'Gemini 2.0 Flash';
+  const parts = modelId.split('/');
+  const name = parts[parts.length - 1];
+  return name.replace(/[-_]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+export function getModelRoleDescription(modelId) {
+  if (!modelId) return 'Balanced coding and multi-file reasoning engine.';
+  if (modelId.includes('sonnet')) return 'Recommended · Optimal balance of precision, architecture, and coding synthesis.';
+  if (modelId.includes('haiku')) return 'Ultra-fast inference · Best for quick diffs, linting checks, and AST tweaks.';
+  if (modelId.includes('opus') || modelId.includes('fable')) return 'Deep reasoning · Complex structural refactors and large multi-repo analysis.';
+  if (modelId.includes('ollama') || modelId.includes('lm-studio')) return 'Local BYOM · 100% private, on-device execution with zero external data transfer.';
+  return 'General purpose reasoning and code generation model.';
+}
+
+export function getModelRoleBadge(modelId) {
+  if (!modelId) return { label: 'Recommended', color: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/30' };
+  if (modelId.includes('sonnet')) return { label: 'Recommended', color: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/30' };
+  if (modelId.includes('haiku')) return { label: 'Fast & Efficient', color: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' };
+  if (modelId.includes('opus') || modelId.includes('fable')) return { label: 'Deep Reasoning', color: 'bg-purple-500/15 text-purple-400 border-purple-500/30' };
+  return { label: 'Standard', color: 'bg-slate-700/30 text-slate-300 border-slate-600/30' };
+}
+
 function ModelPicker({ current, onClose, onSave }) {
   const [providers, setProviders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [draft, setDraft] = useState(current);
+  const [activeCategory, setActiveCategory] = useState('all');
 
   useEffect(() => {
     let active = true;
     (async () => {
       try {
-        // Hard timeout so the provider picker never hangs the UI if the
-        // backend is slow or unreachable.
         const data = await Promise.race([
           apiFetch('/api/ai-pair/providers'),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('Provider request timed out')), 8000))
+          new Promise((_, reject) => setTimeout(() => reject(new Error('Provider request timed out')), 8000)),
         ]);
         if (!active) return;
-        setProviders(data.providers || []);
+        // Purge any groq provider or models completely
+        const cleanProviders = (data.providers || [])
+          .filter((p) => p.key !== 'groq')
+          .map((p) => ({
+            ...p,
+            models: (p.models || [p.model])
+              .filter(Boolean)
+              .filter((m) => !m.toLowerCase().includes('groq')),
+          }))
+          .filter((p) => p.models.length > 0);
+
+        setProviders(cleanProviders);
+
+        // Sanitize draft if stale or groq
+        const firstValid = cleanProviders[0]?.models[0]
+          ? { provider: cleanProviders[0].key, model: cleanProviders[0].models[0] }
+          : null;
+        if (!draft || draft.provider === 'groq' || draft.model?.toLowerCase().includes('groq')) {
+          setDraft(firstValid);
+        }
       } catch (err) {
         if (active) setError(err.message || 'Could not load AI models');
       } finally {
@@ -750,187 +816,226 @@ function ModelPicker({ current, onClose, onSave }) {
     return () => { active = false; };
   }, []);
 
+  const hasLocal = providers.some((p) => p.type === 'local');
+
+  const filteredProviders = useMemo(() => {
+    if (activeCategory === 'cloud') return providers.filter((p) => p.type === 'cloud' || !p.type);
+    if (activeCategory === 'local') return providers.filter((p) => p.type === 'local');
+    return providers;
+  }, [providers, activeCategory]);
+
   return (
-    <div className={s.pickerBackdrop} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <div className={s.picker} role="dialog" aria-modal="true" aria-label="Change AI model">
-        <div className={s.panelHead} style={{ padding: 0 }}>
+    <div
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4 backdrop-blur-md"
+      role="presentation"
+      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <div
+        className="relative flex flex-col w-full max-w-2xl max-h-[85vh] rounded-2xl border border-[#1b2b3e] bg-[#080d16] text-[#e8f3f7] shadow-[0_16px_50px_rgba(0,0,0,0.85)] overflow-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="model-picker-title"
+      >
+        {/* Modal Header */}
+        <div className="flex items-start justify-between border-b border-white/[0.08] px-6 py-5 bg-[#0a111c]">
           <div>
-            <h2 className={s.pickerTitle}>Change AI Model</h2>
-            <p className={s.pickerSub}>The model is used for new sessions and retained runs.</p>
+            <div className="flex items-center gap-2 mb-1">
+              <span className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-[#12dce5] font-semibold">
+                AI MODEL REGISTRY
+              </span>
+            </div>
+            <h2 id="model-picker-title" className="text-xl font-bold text-white tracking-tight">
+              Change AI Model
+            </h2>
+            <p className="text-[13px] text-slate-400 mt-1">
+              Select the active LLM engine for agent planning, code writing, and automated task execution.
+            </p>
           </div>
-          <button type="button" className={s.button} onClick={onClose} aria-label="Close model picker" style={{ height: 34, padding: '0 10px' }}>
-            <X size={15} />
+          <button
+            type="button"
+            className="flex items-center justify-center w-8 h-8 rounded-lg border border-slate-700/50 bg-slate-800/40 text-slate-400 hover:text-white hover:border-slate-600 transition cursor-pointer"
+            onClick={onClose}
+            aria-label="Close model picker"
+          >
+            <X size={16} />
           </button>
         </div>
-        {error && <p className={s.alert}>{error}</p>}
-        {loading ? (
-          <div className={s.stateBlock}><Loader2 size={22} className={s.spinner} /></div>
-        ) : (
-          providers.map((provider) => {
-            const models = provider.models || [provider.model];
-            return (
-              <div key={provider.key} className={s.providerGroup}>
-                <p className={s.providerName}>{provider.name || provider.key}</p>
-                {models.filter(Boolean).map((model) => {
-                  const selected = draft?.provider === provider.key && draft?.model === model;
-                  return (
-                    <button
-                      key={`${provider.key}-${model}`}
-                      type="button"
-                      className={`${s.modelOption} ${selected ? s.modelOptionActive : ''}`}
-                      onClick={() => setDraft({ provider: provider.key, model })}
-                    >
-                      <span style={{ flex: 1 }}>{model}</span>
-                      {selected && <CheckCircle2 size={15} color="#12dce5" />}
-                    </button>
-                  );
-                })}
-              </div>
-            );
-          })
+
+        {/* Filter Pills */}
+        <div className="flex items-center gap-2 px-6 py-3 border-b border-white/[0.05] bg-[#070c14]">
+          <button
+            type="button"
+            className={`px-3 py-1 rounded-md text-xs font-medium transition cursor-pointer ${
+              activeCategory === 'all'
+                ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/40'
+                : 'text-slate-400 hover:text-white border border-transparent'
+            }`}
+            onClick={() => setActiveCategory('all')}
+          >
+            All Available Models
+          </button>
+          <button
+            type="button"
+            className={`px-3 py-1 rounded-md text-xs font-medium transition cursor-pointer ${
+              activeCategory === 'cloud'
+                ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/40'
+                : 'text-slate-400 hover:text-white border border-transparent'
+            }`}
+            onClick={() => setActiveCategory('cloud')}
+          >
+            Cloud Models (OpenRouter)
+          </button>
+          {hasLocal && (
+            <button
+              type="button"
+              className={`px-3 py-1 rounded-md text-xs font-medium transition cursor-pointer ${
+                activeCategory === 'local'
+                  ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/40'
+                  : 'text-slate-400 hover:text-white border border-transparent'
+              }`}
+              onClick={() => setActiveCategory('local')}
+            >
+              Local Models (BYOM)
+            </button>
+          )}
+        </div>
+
+        {/* Error Alert */}
+        {error && (
+          <div className="mx-6 mt-4 p-3 rounded-lg border border-red-500/30 bg-red-950/20 text-red-400 text-xs flex items-center gap-2">
+            <AlertCircle size={15} />
+            <span>{error}</span>
+          </div>
         )}
-        {!loading && !error && !providers.length && <p className={s.muted}>No AI providers are configured.</p>}
-        <div className={s.formActions}>
-          <button type="button" className={s.button} onClick={onClose}>Cancel</button>
-          <button type="button" className={s.buttonPrimary} disabled={!draft} onClick={() => draft && onSave(draft)}>Use model</button>
+
+        {/* Model Cards List */}
+        <div className="flex-1 overflow-y-auto px-6 py-4 space-y-5">
+          {loading ? (
+            <div className="flex flex-col items-center justify-center py-16 gap-3 text-slate-400">
+              <Loader2 size={24} className="animate-spin text-cyan-400" />
+              <p className="text-xs">Fetching verified models from provider registry…</p>
+            </div>
+          ) : filteredProviders.length === 0 ? (
+            <div className="py-12 text-center text-slate-400 text-sm">
+              No matching AI models found.
+            </div>
+          ) : (
+            filteredProviders.map((provider) => {
+              const models = provider.models || [provider.model];
+              const isLocal = provider.type === 'local';
+              return (
+                <div key={provider.key} className="space-y-2.5">
+                  <div className="flex items-center justify-between pb-1 border-b border-white/[0.04]">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                        {provider.name || provider.key}
+                      </span>
+                      <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full border ${
+                        isLocal
+                          ? 'border-emerald-500/30 bg-emerald-950/30 text-emerald-400'
+                          : 'border-cyan-500/30 bg-cyan-950/30 text-cyan-400'
+                      }`}>
+                        {isLocal ? 'Local / Private' : 'Cloud / High Performance'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    {models.filter(Boolean).map((model) => {
+                      const isSelected = draft?.provider === provider.key && draft?.model === model;
+                      const badge = getModelRoleBadge(model);
+                      const friendlyName = formatModelName(model);
+                      const desc = getModelRoleDescription(model);
+
+                      return (
+                        <div
+                          key={`${provider.key}-${model}`}
+                          className={`relative flex items-start gap-3.5 p-3.5 rounded-xl border cursor-pointer transition-all ${
+                            isSelected
+                              ? 'border-cyan-400/60 bg-[#091b29] shadow-[0_0_20px_rgba(18,220,229,0.12)]'
+                              : 'border-[#141f2d] bg-[#070c14] hover:border-slate-700 hover:bg-[#09111b]'
+                          }`}
+                          onClick={() => setDraft({ provider: provider.key, model })}
+                        >
+                          {/* Radio Selector */}
+                          <div className="mt-0.5 flex-shrink-0">
+                            <span
+                              className={`flex items-center justify-center w-4 h-4 rounded-full border transition ${
+                                isSelected
+                                  ? 'border-cyan-400 bg-cyan-400 text-slate-950'
+                                  : 'border-slate-600 bg-transparent'
+                              }`}
+                            >
+                              {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-slate-950" />}
+                            </span>
+                          </div>
+
+                          {/* Content */}
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                              <div className="flex items-center gap-2">
+                                <h3 className="text-sm font-semibold text-white tracking-tight">
+                                  {friendlyName}
+                                </h3>
+                                <code className="text-[10.5px] font-mono text-cyan-400/90 bg-cyan-950/30 px-1.5 py-0.5 rounded border border-cyan-800/30 truncate max-w-[200px] sm:max-w-none">
+                                  {model}
+                                </code>
+                              </div>
+                              <span className={`text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-md border ${badge.color}`}>
+                                {badge.label}
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                              {desc}
+                            </p>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Modal Footer */}
+        <div className="flex items-center justify-between border-t border-white/[0.08] px-6 py-4 bg-[#0a111c]">
+          <div className="min-w-0">
+            {draft ? (
+              <p className="text-xs text-slate-300 truncate">
+                <span className="text-slate-500">Selected: </span>
+                <span className="font-semibold text-white">{formatModelName(draft.model)}</span>
+                <span className="text-slate-500 font-mono text-[11px] ml-1.5">({draft.model})</span>
+              </p>
+            ) : (
+              <p className="text-xs text-slate-500">No model chosen</p>
+            )}
+          </div>
+          <div className="flex items-center gap-2.5 flex-shrink-0">
+            <button
+              type="button"
+              className="px-4 py-2 rounded-lg border border-slate-700/60 bg-transparent text-slate-300 hover:text-white hover:border-slate-600 text-xs font-semibold transition cursor-pointer"
+              onClick={onClose}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="px-4 py-2 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-slate-950 text-xs font-bold transition shadow-[0_0_15px_rgba(18,220,229,0.3)] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              disabled={!draft}
+              onClick={() => draft && onSave(draft)}
+            >
+              Apply Model
+            </button>
+          </div>
         </div>
       </div>
     </div>
   );
 }
 
-function StartSession({ initialTitle, model, company, companies, onBack, onStarted, onOpenModelPicker }) {
-  const [name, setName] = useState(initialTitle || '');
-  const [prompt, setPrompt] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
-  const workspaceList = Array.isArray(companies) && companies.length > 0 ? companies : (company ? [company] : []);
-  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState(company?._id || '');
-
-  const submit = async (event) => {
-    event.preventDefault();
-    setError('');
-    if (!name.trim()) {
-      setError('Give the session a name so you can find it later.');
-      return;
-    }
-    if (!prompt.trim()) {
-      setError('Describe what you want the agent to build or fix.');
-      return;
-    }
-    setSubmitting(true);
-    try {
-      const payload = {
-        taskTitle: name.trim(),
-        summary: prompt.trim(),
-      };
-      if (model?.provider && model?.model) {
-        payload.provider = model.provider;
-        payload.model = model.model;
-      }
-      const chosenId = selectedWorkspaceId || company?._id;
-      if (chosenId) payload.workspaceId = chosenId;
-      const data = await agentApi.delegate(payload);
-      const execution = data.execution || {};
-      await onStarted(execution._id || execution.id);
-    } catch (err) {
-      setError(err.message || 'The session could not be started.');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  return (
-    <>
-      <button type="button" className={s.backLink} onClick={onBack}>
-        <ArrowLeft size={18} /> Back to overview
-      </button>
-      <h1 className={s.detailTitle}>Start your first Session</h1>
-      <p className={s.subtitle}>Give your agent a clear task. You can review every change before merging.</p>
-
-      <form className={s.formCard} onSubmit={submit}>
-        <h2 className={s.formTitle}>Session details</h2>
-        <p className={s.formSub}>The agent works on a new branch. Nothing is merged without your approval.</p>
-        {error && <p className={s.alert}>{error}</p>}
-
-        <label className={s.field}>
-          <span className={s.fieldLabel}>Session name</span>
-          <input
-            className={s.input}
-            value={name}
-            maxLength={150}
-            onChange={(event) => setName(event.target.value)}
-            placeholder="e.g. Add API rate limiting"
-            autoFocus
-          />
-          <p className={s.counter}>{name.length}/150</p>
-        </label>
-
-        <label className={s.field}>
-          <span className={s.fieldLabel}>What do you want to build or fix?</span>
-          <textarea
-            className={s.textarea}
-            value={prompt}
-            maxLength={4000}
-            onChange={(event) => setPrompt(event.target.value)}
-            placeholder="Describe the goal, expected behavior, and any requirements..."
-          />
-          <p className={s.counter}>{prompt.length}/4000</p>
-        </label>
-
-        <div className={s.fieldRow}>
-          <div className={s.field}>
-            <span className={s.fieldLabel}>Repository / Workspace</span>
-            {workspaceList.length > 1 ? (
-              <select
-                className={s.select}
-                value={selectedWorkspaceId}
-                onChange={(e) => setSelectedWorkspaceId(e.target.value)}
-              >
-                <option value="">Personal workspace</option>
-                {workspaceList.map((ws) => (
-                  <option key={ws._id} value={ws._id}>{ws.name}</option>
-                ))}
-              </select>
-            ) : (
-              <div className={s.input} style={{ color: '#9ab0ba' }}>
-                {workspaceList[0]?.name || 'Personal workspace'}
-              </div>
-            )}
-            <p className={s.hint}>The agent reads the codebase in this workspace.</p>
-          </div>
-          <div className={s.field}>
-            <span className={s.fieldLabel}>Base branch</span>
-            <div className={s.input} style={{ color: '#9ab0ba' }}>main</div>
-            <p className={s.hint}>Sessions start from main and never merge on their own.</p>
-          </div>
-        </div>
-
-        <div className={s.field}>
-          <span className={s.fieldLabel}>AI Model</span>
-          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-            <div className={s.input} style={{ flex: 1, minWidth: 220, color: '#dcebf1' }}>
-              {model ? model.model : 'Provider default'}
-            </div>
-            <button type="button" className={`${s.button} ${s.buttonSmall}`} onClick={onOpenModelPicker}>
-              <Settings2 size={14} /> Change
-            </button>
-          </div>
-        </div>
-
-        <div className={s.formActions}>
-          <button type="button" className={s.button} onClick={onBack} disabled={submitting}>Cancel</button>
-          <button type="submit" className={s.buttonPrimary} disabled={submitting}>
-            {submitting ? <Loader2 size={16} className={s.spinner} /> : null}
-            {submitting ? 'Starting…' : 'Begin Session'}
-          </button>
-        </div>
-      </form>
-    </>
-  );
-}
-
-function SessionDetail({ execution, liveStream = null, nowMs, tab, onTab, onBack, onTweak, onRefresh, onSubmitTweak, onNewSession, onOpenModelPicker, selectedModel, busy, notice, error, onApprove, onReject, onCancel, onRetry }) {
+function SessionDetail({ execution, liveStream = null, nowMs, tab, onTab, onBack, onTweak, onRefresh, onSubmitTweak, onOpenModelPicker, selectedModel, busy, notice, error, onApprove, onReject, onCancel, onRetry }) {
   const [confirmReject, setConfirmReject] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [instruction, setInstruction] = useState('');
@@ -1037,11 +1142,6 @@ function SessionDetail({ execution, liveStream = null, nowMs, tab, onTab, onBack
           {execution.status === 'failed' && (
             <button type="button" className={s.buttonPrimary} onClick={onRetry} disabled={busy}>
               {busy ? <Loader2 size={16} className={s.spinner} /> : <RefreshCw size={15} />} Retry
-            </button>
-          )}
-          {!reviewable && (merged || rejected || cancelled) && (
-            <button type="button" className={s.buttonPrimary} onClick={onNewSession}>
-              <Sparkles size={15} /> Start New Session
             </button>
           )}
           {!running && !reviewable && !merged && !rejected && !cancelled && execution.status !== 'failed' && (
@@ -1407,11 +1507,11 @@ function SessionDetail({ execution, liveStream = null, nowMs, tab, onTab, onBack
                   : reviewable
                     ? 'Ask agent or type @ to mention a subagent'
                     : merged
-                      ? 'Session complete — start a new session to continue.'
+                      ? 'Session merged and complete.'
                       : cancelled
-                        ? 'Session stopped — start a new session to try again.'
+                        ? 'Session stopped.'
                         : rejected
-                          ? 'Session rejected — start a new session to try again.'
+                          ? 'Session rejected.'
                           : execution.status === 'failed'
                             ? 'Describe the fix you want and retry…'
                             : 'Ask agent or type @ to mention a subagent'
@@ -1436,16 +1536,7 @@ function SessionDetail({ execution, liveStream = null, nowMs, tab, onTab, onBack
                 {busy ? <Loader2 size={15} className={s.spinner} /> : 'Execute'}
                 {!busy && <span aria-hidden="true">↑</span>}
               </button>
-            ) : (
-              <button
-                type="button"
-                className={s.buttonPrimary}
-                onClick={onNewSession}
-                disabled={running || busy}
-              >
-                <Sparkles size={14} /> New Session
-              </button>
-            )}
+            ) : null}
           </form>
         </div>
         </>
@@ -1907,10 +1998,44 @@ function AiAgentsPage() {
   useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(MODEL_PREFERENCE_KEY) || 'null');
-      if (saved?.provider && saved?.model) setModel(saved);
+      if (
+        saved?.provider &&
+        saved?.model &&
+        saved.provider !== 'groq' &&
+        !saved.model.toLowerCase().includes('groq') &&
+        saved.model !== 'openai/gpt-oss-120b'
+      ) {
+        setModel(saved);
+      } else {
+        localStorage.removeItem(MODEL_PREFERENCE_KEY);
+      }
     } catch {
-      // ignore malformed preference
+      localStorage.removeItem(MODEL_PREFERENCE_KEY);
     }
+  }, []);
+
+  useEffect(() => {
+    apiFetch('/api/ai-pair/providers')
+      .then((data) => {
+        const clean = (data?.providers || [])
+          .filter((p) => p.key !== 'groq')
+          .flatMap((p) => (p.models || [p.model]).map((m) => ({ provider: p.key, model: m })))
+          .filter((item) => item.model && !item.model.toLowerCase().includes('groq'));
+        if (clean.length) {
+          setModel((prev) => {
+            if (
+              !prev ||
+              prev.provider === 'groq' ||
+              prev.model?.toLowerCase().includes('groq') ||
+              prev.model === 'openai/gpt-oss-120b'
+            ) {
+              return clean[0];
+            }
+            return prev;
+          });
+        }
+      })
+      .catch(() => {});
   }, []);
 
   // Deep links such as /ai-agents?session=ID&tab=diff must open that tab, not
@@ -2070,7 +2195,13 @@ function AiAgentsPage() {
   }, []);
 
   const currentModelLabel = model?.model || 'Provider default';
-  const isSessionView = Boolean(view === 'start' || sessionId);
+  const isSessionView = Boolean(sessionId);
+
+  useEffect(() => {
+    if (router.query.view === 'start') {
+      router.replace('/ai-agents');
+    }
+  }, [router.query.view, router]);
 
   if (!hasHydrated && !isSessionView) {
     return (
@@ -2083,26 +2214,6 @@ function AiAgentsPage() {
   }
 
   const body = (() => {
-    if (view === 'start') {
-      return (
-        <div className={s.page}>
-          <StartSession
-            initialTitle={typeof router.query.title === 'string' ? router.query.title : ''}
-            model={model}
-            company={selectedCompany}
-            companies={companies}
-            onBack={() => router.push('/ai-agents')}
-            onStarted={async (id) => {
-              setActionError('');
-              await refreshSessions();
-              if (id) router.replace({ pathname: '/ai-agents', query: { session: id } });
-            }}
-            onOpenModelPicker={() => setShowModelPicker(true)}
-          />
-        </div>
-      );
-    }
-
     if (sessionId) {
       if (!session && loadingSessions) {
         return (
@@ -2157,7 +2268,6 @@ function AiAgentsPage() {
             onRefresh={() => refreshSessions()}
             onRetry={retrySession}
             onSubmitTweak={submitTweak}
-            onNewSession={() => router.push('/ai-agents?view=start')}
             onOpenModelPicker={() => setShowModelPicker(true)}
             selectedModel={model}
             busy={busy}
@@ -2259,14 +2369,6 @@ function AiAgentsPage() {
             >
               <Settings2 className="h-3.5 w-3.5 text-[#a4edf0]" />
               <span>Change AI Model</span>
-            </button>
-            <button
-              type="button"
-              className="ov-btn-primary"
-              onClick={() => router.push('/ai-agents?view=start')}
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>Start new session</span>
             </button>
           </div>
         </header>
@@ -2530,38 +2632,20 @@ function AiAgentsPage() {
               <div className={s.sectionHead}>
                 <div>
                   <h2 className={s.sectionTitle}>AI Agent Sessions</h2>
-                  <p className={s.sectionCount}>Your work will appear here once you start a session.</p>
+                  <p className={s.sectionCount}>Sessions appear here when tasks are delegated to AI agents.</p>
                 </div>
               </div>
 
               <div className={s.emptyCard}>
                 <div className={s.emptyIcon}><Terminal size={26} /></div>
-                <h2 className={s.emptyTitle}>Your first task starts here</h2>
+                <h2 className={s.emptyTitle}>No Active Agent Sessions</h2>
                 <p className={s.emptyText}>
-                  Describe what you want to build or fix. Your agent will plan the work, make changes,
-                  and run checks—all in a session you can follow.
+                  AI agent sessions are automatically created when you delegate tasks from the Tasks board.
+                  Delegate a task to have an agent plan, write code, and run checks.
                 </p>
-                <button type="button" className={s.buttonPrimary} onClick={() => router.push('/ai-agents?view=start')}>
-                  Start first session
+                <button type="button" className={s.buttonPrimary} onClick={() => router.push('/tasks')}>
+                  Go to Tasks
                 </button>
-                <p className={s.examplesLabel}>Not sure where to start? Try a task like:</p>
-                <div className={s.examples}>
-                  {[
-                    { title: 'Fix a bug', text: 'Describe an issue to investigate' },
-                    { title: 'Build a feature', text: 'Turn a clear request into changes' },
-                    { title: 'Refactor a module', text: 'Improve existing structure' },
-                  ].map((example) => (
-                    <button
-                      key={example.title}
-                      type="button"
-                      className={s.exampleCard}
-                      onClick={() => router.push({ pathname: '/ai-agents', query: { view: 'start', title: example.title } })}
-                    >
-                      <p className={s.exampleTitle}>{example.title}</p>
-                      <p className={s.exampleText}>{example.text}</p>
-                    </button>
-                  ))}
-                </div>
               </div>
             </>
           )}

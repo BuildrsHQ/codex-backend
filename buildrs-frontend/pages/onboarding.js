@@ -212,7 +212,7 @@ export default function Onboarding() {
         return;
       }
       setAuth(token, res.user);
-      if (nextAction === 'agent') router.replace('/ai-pair');
+      if (nextAction === 'agent') router.replace('/ai-agents');
       else if (nextAction === 'specs') router.replace('/specs');
       else router.replace('/dashboard?newProject=1');
     } catch (err) {

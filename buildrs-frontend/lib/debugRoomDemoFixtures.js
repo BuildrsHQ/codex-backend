@@ -312,13 +312,14 @@ export function getDebugRoomDemoResponse(pathname, method, rawBody) {
   if (pathname === '/api/ai-pair/model-config' && method === 'GET') {
     // Mirrors the shape and real model identifiers returned by the backend so
     // the demo tour doesn't display invented model names.
-    const groq = { provider: 'groq', providerName: 'Groq (Fast Inference)', model: 'openai/gpt-oss-120b', type: 'cloud' };
+    const defaultModel = { provider: 'openrouter', providerName: 'OpenRouter (Claude)', model: 'anthropic/claude-sonnet-5.5', type: 'cloud' };
+    const fastModel = { provider: 'openrouter', providerName: 'OpenRouter (Claude)', model: 'anthropic/claude-haiku-5.5', type: 'cloud' };
     return {
       success: true,
-      defaultModel: groq,
-      fastModel: groq,
+      defaultModel,
+      fastModel,
       privacy: { available: false, enabled: false, provider: null, providerName: null, model: null },
-      providers: [groq],
+      providers: [defaultModel],
     };
   }
 

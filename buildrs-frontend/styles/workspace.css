@@ -20842,6 +20842,7 @@
   width: 100%;
   max-width: none;
   margin: 0;
+  padding-bottom: 3rem;
 }
 
 .notif-head {
@@ -20849,32 +20850,32 @@
 }
 
 .notif-crumb {
-  font-family: var(--figma-font-mono);
+  font-family: var(--figma-font-mono, monospace);
   font-size: 11px;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
   color: #12dce5;
-  margin-bottom: 0.4rem;
+  font-weight: 600;
+  margin-bottom: 0.45rem;
 }
 
-/* Scoped to the page header: `.notif-title` is also the dropdown row title,
-   and an unscoped 1.75rem heading rule blew those rows up. */
 .notif-head .notif-title {
-  font-size: 1.75rem;
+  font-size: 2rem;
   font-weight: 700;
-  letter-spacing: -0.02em;
-  color: #fff;
-  line-height: 1.1;
+  letter-spacing: -0.025em;
+  color: #ffffff;
+  line-height: 1.15;
 }
 
 .notif-subtitle {
-  color: var(--figma-text-faint);
-  font-size: 0.9rem;
-  margin-top: 0.4rem;
+  color: #8492a6;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  margin-top: 0.45rem;
 }
 
 .notif-muted {
-  color: var(--figma-text-faint);
+  color: #8492a6;
   font-size: 0.85rem;
 }
 
@@ -20884,195 +20885,164 @@
   justify-content: space-between;
   gap: 1rem;
   flex-wrap: wrap;
-  margin-bottom: 1rem;
+  margin-bottom: 1.25rem;
 }
 
 .notif-filters {
   display: flex;
-  gap: 0.5rem;
+  gap: 0.45rem;
+  align-items: center;
   flex-wrap: wrap;
 }
 
 .notif-filter-btn {
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
-  padding: 0.5rem 1rem;
-  border-radius: 10px;
+  gap: 0.5rem;
+  padding: 0.45rem 1rem;
+  border-radius: 8px;
   border: 1px solid transparent;
-  background: rgba(255, 255, 255, 0.04);
-  color: var(--figma-text-muted);
+  background: transparent;
+  color: #8492a6;
   font-size: 0.85rem;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.notif-filter-btn:hover {
+  color: #ffffff;
 }
 
 .notif-filter-btn.active {
-  border-color: rgba(18, 220, 229, 0.5);
-  background: rgba(18, 220, 229, 0.1);
-  color: #12dce5;
+  border-color: rgba(18, 220, 229, 0.4);
+  background: #091724;
+  color: #ffffff;
 }
 
 .notif-count-badge {
-  min-width: 20px;
-  height: 20px;
-  padding: 0 5px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 6px;
   border-radius: 6px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--figma-text-muted);
+  background: #101924;
+  border: 1px solid #1a2736;
+  color: #8492a6;
   font-size: 0.72rem;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .notif-filter-btn.active .notif-count-badge {
-  background: rgba(18, 220, 229, 0.18);
+  background: rgba(18, 220, 229, 0.15);
+  border-color: rgba(18, 220, 229, 0.35);
   color: #12dce5;
 }
 
 .notif-actions {
   display: flex;
-  gap: 0.6rem;
+  gap: 0.65rem;
+  align-items: center;
   flex-wrap: wrap;
 }
 
 .notif-action-btn {
   display: inline-flex;
   align-items: center;
-  gap: 0.55rem;
-  padding: 0.55rem 1rem;
-  border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: #0a0d15;
-  color: #fff;
+  gap: 0.6rem;
+  padding: 0.5rem 0.95rem;
+  border-radius: 8px;
+  border: 1px solid #162334;
+  background: #070c14;
+  color: #e2e8f0;
   font-size: 0.85rem;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
+  transition: all 0.15s ease;
 }
 
 .notif-action-btn:hover:not(:disabled) {
-  border-color: rgba(18, 220, 229, 0.45);
+  border-color: #24364e;
+  color: #ffffff;
 }
 
 .notif-action-btn:disabled {
-  opacity: 0.45;
+  opacity: 0.4;
   cursor: not-allowed;
 }
 
-.notif-action-icon {
-  width: 18px;
-  height: 18px;
-  color: #12dce5;
+.notif-action-danger:hover:not(:disabled) {
+  border-color: rgba(239, 68, 68, 0.5);
+  color: #fca5a5;
 }
 
-.notif-action-icon.checked {
-  color: #12dce5;
+.notif-custom-checkbox {
+  width: 17px;
+  height: 17px;
+  border-radius: 4px;
+  border: 1.5px solid #12dce5;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
 }
 
-.notif-action-danger {
-  color: #ec8f8f;
+.notif-custom-checkbox.checked {
+  background: #12dce5;
+  border-color: #12dce5;
+  color: #060a10;
 }
 
-.notif-action-danger .notif-action-icon {
-  color: #ec8f8f;
+.notif-check-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 .notif-rows {
   display: flex;
   flex-direction: column;
-  gap: 0.85rem;
+  gap: 0.75rem;
 }
 
 .notif-row-card {
   display: flex;
   align-items: center;
-  gap: 1rem;
-  padding: 1.1rem 1.25rem;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding: 1.15rem 1.5rem;
   border-radius: 12px;
-  background: #090e16;
-  border: 1px solid #1a2735;
+  background: #060b13;
+  border: 1px solid #141f2d;
   cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
 }
 
 .notif-row-card:hover {
-  border-color: rgba(18, 220, 229, 0.3);
+  border-color: #1d2d42;
+  background: #080e18;
 }
 
-.notif-row-selected {
-  border-color: rgba(18, 220, 229, 0.55);
-  background: rgba(18, 220, 229, 0.04);
+.notif-row-card.selected {
+  border-color: rgba(18, 220, 229, 0.45);
+  background: rgba(18, 220, 229, 0.035);
 }
 
-/* Urgent rows (failures, expiring trial) carry a red edge + tag so they are
-   never mistaken for routine activity. */
-.notif-row-urgent {
-  border-color: rgba(236, 20, 20, 0.4);
-  background: rgba(236, 20, 20, 0.045);
-  box-shadow: inset 3px 0 0 #ec1414;
-}
-
-.notif-row-urgent:hover {
-  border-color: rgba(236, 20, 20, 0.62);
-}
-
-.notif-row-urgent .notif-row-title {
-  color: #ffd7d7;
-}
-
-.notif-urgent-tag {
-  padding: 0.1rem 0.45rem;
-  border: 1px solid rgba(236, 20, 20, 0.45);
-  border-radius: 999px;
-  background: rgba(236, 20, 20, 0.1);
-  color: #ff8f8f;
-  font-size: 0.58rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
-/* Server-owned rows (the trial reminder) — visible, not dismissible. */
-.notif-row-note {
+.notif-row-left {
   display: flex;
   align-items: center;
-  gap: 0.35rem;
-  margin-top: 0.45rem;
-  color: #8b98a8;
-  font-size: 0.72rem;
-}
-
-.notif-row-note-icon {
-  width: 11px;
-  height: 11px;
-  flex: 0 0 auto;
-  color: #e5b84a;
-}
-
-.notif-lock-icon {
-  color: #e5b84a;
-}
-
-.notif-lock-inline {
-  margin-left: 0.3rem;
-  color: #e5b84a;
-  vertical-align: -1px;
-}
-
-.notif-check {
-  background: none;
-  border: none;
-  padding: 0;
-  color: rgba(255, 255, 255, 0.45);
-  cursor: pointer;
-  flex-shrink: 0;
-  display: inline-flex;
-}
-
-.notif-check.checked {
-  color: #12dce5;
+  gap: 1.15rem;
+  flex: 1;
+  min-width: 0;
 }
 
 .notif-row-main {
@@ -21081,47 +21051,48 @@
 }
 
 .notif-row-title {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  color: #fff;
+  color: #ffffff;
   font-size: 0.95rem;
   font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
 }
 
 .notif-row-message {
-  color: var(--figma-text-faint);
+  color: #8492a6;
   font-size: 0.85rem;
-  margin-top: 0.3rem;
+  margin-top: 0.35rem;
+  line-height: 1.45;
 }
 
-.notif-unread-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #12dce5;
-  flex-shrink: 0;
-  box-shadow: 0 0 8px rgba(18, 220, 229, 0.7);
+.notif-row-note {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.45rem;
+  color: #8b98a8;
+  font-size: 0.75rem;
 }
 
 .notif-row-side {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 0.7rem;
+  gap: 0.75rem;
   flex-shrink: 0;
 }
 
 .notif-row-time {
-  color: var(--figma-text-faint);
-  font-size: 0.82rem;
+  color: #707e94;
+  font-size: 0.8rem;
+  font-weight: 400;
   white-space: nowrap;
 }
 
 .notif-row-actions {
   display: flex;
   align-items: center;
-  gap: 0.9rem;
+  gap: 1rem;
 }
 
 .notif-text-btn {
@@ -21130,9 +21101,10 @@
   padding: 0;
   color: #12dce5;
   font-size: 0.85rem;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
+  transition: color 0.15s ease;
 }
 
 .notif-text-btn:hover {
@@ -21140,90 +21112,94 @@
 }
 
 .notif-open-btn {
-  padding: 0.45rem 1.4rem;
-  border-radius: 9px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: transparent;
+  padding: 0.4rem 1.35rem;
+  border-radius: 8px;
+  border: 1px solid #1a2c3f;
+  background: #07131e;
   color: #12dce5;
   font-size: 0.85rem;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
+  transition: all 0.15s ease;
 }
 
 .notif-open-btn:hover {
-  border-color: rgba(18, 220, 229, 0.5);
-  background: rgba(18, 220, 229, 0.06);
+  border-color: rgba(18, 220, 229, 0.45);
+  background: rgba(18, 220, 229, 0.08);
 }
 
 .notif-empty-card {
-  min-height: 560px;
+  min-height: 520px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.6rem;
   text-align: center;
   padding: 3rem 1.5rem;
   border-radius: 16px;
-  background: #090e16;
-  border: 1px solid #1a2735;
-  color: var(--figma-text-faint);
+  background: #060b13;
+  border: 1px solid #141f2d;
 }
 
 .notif-empty-icon {
-  width: 72px;
-  height: 72px;
-  border-radius: 16px;
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  color: #c7d2dd;
-  margin-bottom: 0.75rem;
+  background: #09111b;
+  border: 1px solid #162334;
+  color: #8492a6;
+  margin-bottom: 1.25rem;
 }
 
 .notif-empty-eyebrow {
-  font-family: var(--figma-font-mono);
-  font-size: 10px;
-  letter-spacing: 0.18em;
+  font-family: var(--figma-font-mono, monospace);
+  font-size: 11px;
+  letter-spacing: 0.2em;
   text-transform: uppercase;
-  color: var(--figma-text-faint);
+  color: #64748b;
+  font-weight: 600;
+  margin-bottom: 0.5rem;
 }
 
 .notif-empty-title {
   font-size: 1.35rem;
   font-weight: 700;
-  color: #fff;
+  color: #ffffff;
+  letter-spacing: -0.015em;
+  margin-bottom: 0.45rem;
 }
 
 .notif-load-more-wrap {
   display: flex;
   justify-content: center;
-  margin-top: 1.25rem;
+  margin-top: 1.5rem;
 }
 
 .notif-load-more-btn {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.6rem 1.4rem;
-  border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: transparent;
+  padding: 0.55rem 1.5rem;
+  border-radius: 8px;
+  border: 1px solid #18283a;
+  background: #070c14;
   color: #c7d2dd;
   font-size: 0.85rem;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
+  transition: all 0.15s ease;
 }
 
 .notif-load-more-btn:hover:not(:disabled) {
-  border-color: rgba(18, 220, 229, 0.5);
+  border-color: rgba(18, 220, 229, 0.4);
   color: #12dce5;
 }
 
 .notif-foot {
-  margin-top: 1.25rem;
+  margin-top: 2rem;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
@@ -21241,10 +21217,11 @@
   background: none;
   border: none;
   padding: 0;
-  color: var(--figma-text-muted);
+  color: #8492a6;
   font-size: 0.82rem;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
+  transition: color 0.15s ease;
 }
 
 .notif-prefs-toggle:hover {
@@ -21252,33 +21229,42 @@
 }
 
 .notif-prefs-card {
-  padding: 1rem 1.15rem;
-  border: 1px solid #1a2735;
+  padding: 1.25rem;
+  border: 1px solid #141f2d;
   border-radius: 12px;
-  background: #090e16;
+  background: #060b13;
   display: flex;
   flex-direction: column;
-  gap: 0.7rem;
+  gap: 0.85rem;
 }
 
 .notif-prefs-title {
-  font-size: 0.85rem;
-  font-weight: 700;
-  color: #fff;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: #ffffff;
 }
 
 @media (max-width: 768px) {
   .notif-row-card {
-    flex-wrap: wrap;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1rem;
+  }
+
+  .notif-row-left {
+    width: 100%;
   }
 
   .notif-row-side {
     width: 100%;
-    align-items: flex-start;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
   }
 
   .notif-empty-card {
-    min-height: 380px;
+    min-height: 400px;
+    padding: 2.5rem 1rem;
   }
 }
 

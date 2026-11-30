@@ -198,7 +198,7 @@ export function getDemoApiResponse(path, options = {}) {
       data: {
         workspace: { name: 'Acme Studio', branch: 'main' },
         isEmpty: false,
-        needsAttention: [{ id: 'demo-task-progress', title: 'Review project progress fix', href: '/ai-pair', severity: 'medium' }],
+        needsAttention: [{ id: 'demo-task-progress', title: 'Review project progress fix', href: '/ai-agents', severity: 'medium' }],
         activeDevelopment: {
           taskCode: 'BUILD-24',
           taskTitle: 'Fix project progress calculation',
@@ -313,13 +313,23 @@ export function getDemoApiResponse(path, options = {}) {
   }
   if (pathname === '/api/ai-pair/providers') {
     // Mirrors the real GET /api/ai-pair/providers payload: cloud providers are
-    // pinned to one model, local providers list the models their bridge reports.
+    // pinned to real models, local providers list the models their bridge reports.
     return success({
       providers: [
-        { key: 'groq', name: 'Groq', model: 'llama-3.3-70b-versatile', type: 'cloud' },
-        { key: 'gemini', name: 'Gemini', model: 'gemini-2.0-flash', type: 'cloud' },
+        {
+          key: 'openrouter',
+          name: 'OpenRouter (Claude)',
+          model: 'anthropic/claude-sonnet-5.5',
+          models: [
+            'anthropic/claude-sonnet-5.5',
+            'anthropic/claude-haiku-5.5',
+            'anthropic/claude-3-opus',
+          ],
+          type: 'cloud',
+        },
       ],
-      defaultProvider: 'groq',
+      defaultProvider: 'openrouter',
+      cloudAllowed: true,
     });
   }
   if (pathname === '/api/v1/agent/delegate' || pathname === '/api/v1/agent/approve' || pathname === '/api/v1/agent/reject' || pathname === '/api/v1/agent/tweak') {

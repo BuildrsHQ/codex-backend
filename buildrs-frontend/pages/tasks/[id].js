@@ -588,7 +588,7 @@ export default function TaskDetails() {
               <div className="std-alert std-alert-error tsk-detail-alert" role="alert">
                 <AgentCoreGlyph className="h-4 w-4 flex-shrink-0" />
                 <span className="flex-1">Agent execution failed: {task.agentExecution.error || 'No failure details were saved.'}</span>
-                {task.agentSessionId && <Link href={`/ai-pair?executionId=${task.agentSessionId}`} className="text-xs underline">Open run logs</Link>}
+                {task.agentSessionId && <Link href={`/ai-agents?executionId=${task.agentSessionId}`} className="text-xs underline">Open run logs</Link>}
                 <button type="button" className="text-xs underline whitespace-nowrap" onClick={openDelegateModal} disabled={delegating || task.status === 'blocked'}>
                   {delegating ? 'Retrying…' : 'Retry agent'}
                 </button>
@@ -782,7 +782,7 @@ export default function TaskDetails() {
                         <span className="tsk-participant-avatar is-agent"><AgentCoreGlyph className="w-3.5 h-3.5" /></span>
                         <span><strong>Buildrs Agent</strong><small>{task.agentExecution?.status || 'Assigned'}</small></span>
                       </div>}
-                      {task.agentSessionId && <Link className="tsk-open-session" href={`/ai-pair?executionId=${task.agentSessionId}`}>Open agent session <ExternalLink className="w-3.5 h-3.5" /></Link>}
+                      {task.agentSessionId && <Link className="tsk-open-session" href={`/ai-agents?executionId=${task.agentSessionId}`}>Open agent session <ExternalLink className="w-3.5 h-3.5" /></Link>}
                     </section>
 
                     <section className="tsk-detail-panel tsk-task-timestamps">
