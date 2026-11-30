@@ -11,7 +11,6 @@ import {
   Settings,
   ShieldCheck,
   Rocket,
-  Server,
   FolderKanban,
   Edit3,
   FileText,
@@ -20,7 +19,6 @@ import {
   LifeBuoy,
   Figma,
   Bell,
-  GitPullRequest,
   ChevronRight,
 } from 'lucide-react';
 import { getAvatarUrl } from '../lib/utils';
@@ -44,7 +42,6 @@ const NAV_SECTIONS = [
       { href: '/figma', label: 'Figma', icon: Figma },
       { href: '/ai-agents', label: 'AI Agent', icon: Sparkles },
       { href: '/specs', label: 'Specs', icon: FileText },
-      { href: '/mcp', label: 'MCP Server', icon: Server },
     ],
   },
   {
@@ -58,7 +55,6 @@ const NAV_SECTIONS = [
   {
     label: 'SHIP',
     items: [
-      { href: '/source-code', label: 'Git & PRs', icon: GitPullRequest },
       { href: '/deploy', label: 'Deploy', icon: Rocket },
     ],
   },
