@@ -9,12 +9,15 @@ import useToastStore from '../store/toastStore';
 import DevGate from '../components/DevGate';
 import BrandLogo from '../components/BrandLogo';
 
-const DEFAULT_PLATFORM_STATS = {
-  prsMergedToday: 142,
-  aiReviews: 1840,
-  activeSessions: 46,
-  avgAiLatencyMs: 248,
-};
+function formatLatency(ms) {
+  if (ms == null) return '--';
+  if (ms <= 0) return '0ms';
+  if (ms < 1000) return `${ms}ms`;
+  if (ms < 60000) return `${(ms / 1000).toFixed(1)}s`;
+  const mins = Math.floor(ms / 60000);
+  const secs = Math.round((ms % 60000) / 1000);
+  return secs > 0 ? `${mins}m ${secs}s` : `${mins}m`;
+}
 
 const submitGuard = createSubmitGuard();
 
@@ -26,8 +29,8 @@ export default function SignIn() {
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
   const [rateLimited, setRateLimited] = useState(false);
-  const [platformStats, setPlatformStats] = useState(DEFAULT_PLATFORM_STATS);
-  const [statsLoading, setStatsLoading] = useState(false);
+  const [platformStats, setPlatformStats] = useState(null);
+  const [statsLoading, setStatsLoading] = useState(true);
   // Second factor (required by platform security settings or an enrolled authenticator).
   const [challenge, setChallenge] = useState(null);
   const [code, setCode] = useState('');
@@ -49,15 +52,10 @@ export default function SignIn() {
     try {
       const data = await apiFetch('/api/platform/stats', { noCache: true });
       if (data && data.success) {
-        setPlatformStats({
-          prsMergedToday: data.prsMergedToday ?? DEFAULT_PLATFORM_STATS.prsMergedToday,
-          aiReviews: data.aiReviews ?? DEFAULT_PLATFORM_STATS.aiReviews,
-          activeSessions: data.activeSessions ?? DEFAULT_PLATFORM_STATS.activeSessions,
-          avgAiLatencyMs: data.avgAiLatencyMs ?? DEFAULT_PLATFORM_STATS.avgAiLatencyMs,
-        });
+        setPlatformStats(data);
       }
     } catch {
-      // Silently fail — stats are non-critical, keep fallback baseline
+      // Silently fail — stats are non-critical
     } finally {
       setStatsLoading(false);
     }
@@ -204,10 +202,34 @@ export default function SignIn() {
             </div>
             <div className="stats-grid">
               {[
-                { label: 'PRs merged today', value: (platformStats?.prsMergedToday ?? DEFAULT_PLATFORM_STATS.prsMergedToday).toLocaleString(), color: '#12dce5' },
-                { label: 'AI reviews', value: (platformStats?.aiReviews ?? DEFAULT_PLATFORM_STATS.aiReviews).toLocaleString(), color: '#03ba03' },
-                { label: 'Active sessions', value: (platformStats?.activeSessions ?? DEFAULT_PLATFORM_STATS.activeSessions).toLocaleString(), color: '#e5b84a' },
-                { label: 'Avg AI latency', value: `${platformStats?.avgAiLatencyMs ?? DEFAULT_PLATFORM_STATS.avgAiLatencyMs}ms`, color: '#12dce5' },
+                {
+                  label: 'PRs merged today',
+                  value: platformStats != null
+                    ? (platformStats.prsMergedToday ?? 0).toLocaleString()
+                    : (statsLoading ? '…' : '--'),
+                  color: '#12dce5',
+                },
+                {
+                  label: 'AI reviews',
+                  value: platformStats != null
+                    ? (platformStats.aiReviews ?? 0).toLocaleString()
+                    : (statsLoading ? '…' : '--'),
+                  color: '#03ba03',
+                },
+                {
+                  label: 'Active sessions',
+                  value: platformStats != null
+                    ? (platformStats.activeSessions ?? 1).toLocaleString()
+                    : (statsLoading ? '…' : '--'),
+                  color: '#e5b84a',
+                },
+                {
+                  label: 'Avg AI latency',
+                  value: platformStats != null
+                    ? formatLatency(platformStats.avgAiLatencyMs)
+                    : (statsLoading ? '…' : '--'),
+                  color: '#12dce5',
+                },
               ].map((s, i) => (
                 <div key={s.label} className="stat-card" style={{ animation: 'authFadeUp 0.5s ease-out forwards', opacity: 0, animationDelay: `${i * 100}ms` }}>
                   <div className="stat-value" style={{ color: s.color }}>{s.value}</div>

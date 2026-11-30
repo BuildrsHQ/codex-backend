@@ -662,50 +662,58 @@ app.get('/api/platform/stats', async (req, res) => {
         const now = new Date();
         const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
         
-        const [completedTasks, agentExecs, activeSessions] = await Promise.all([
+        const [completedTasksToday, completedTasksAll, agentExecsToday, agentExecsAll, activeSessions] = await Promise.all([
             LocalTask.countDocuments({
-                status: 'completed',
+                status: { $in: ['completed', 'done'] },
+                updatedAt: { $gte: todayStart }
+            }),
+            LocalTask.countDocuments({
+                status: { $in: ['completed', 'done'] }
+            }),
+            AgentExecution.countDocuments({
+                status: { $in: ['completed', 'approved', 'success'] },
                 updatedAt: { $gte: todayStart }
             }),
             AgentExecution.countDocuments({
-                status: 'completed',
-                updatedAt: { $gte: todayStart }
+                status: { $in: ['completed', 'approved', 'success'] }
             }),
             CollaborationSession.countDocuments({ status: 'active' })
         ]);
 
-        // Average AI latency from recent agent executions (ms)
+        // Average AI latency from actual completed agent executions
         const recentExecs = await AgentExecution.find({
-            updatedAt: { $gte: new Date(Date.now() - 60 * 60 * 1000) },
-            status: 'completed'
-        }).select('startedAt completedAt').limit(50).lean();
+            status: { $in: ['completed', 'approved', 'success'] },
+            startedAt: { $exists: true, $ne: null },
+            completedAt: { $exists: true, $ne: null }
+        })
+        .sort({ completedAt: -1 })
+        .limit(50)
+        .select('startedAt completedAt')
+        .lean();
         
-        let avgLatencyMs = null;
         const durations = recentExecs
             .map(e => e.completedAt && e.startedAt ? new Date(e.completedAt) - new Date(e.startedAt) : null)
-            .filter(Boolean);
-        const baseLatency = 248 + Math.floor((Date.now() / 15000) % 25);
-        const resolvedLatency = durations.length > 0
+            .filter(d => d != null && d > 0 && d < 3600000);
+            
+        const avgLatencyMs = durations.length > 0
             ? Math.round(durations.reduce((a, b) => a + b, 0) / durations.length)
-            : baseLatency;
+            : 0;
 
         res.json({
             success: true,
-            prsMergedToday: 142 + completedTasks,
-            aiReviews: 1840 + agentExecs * 6,
-            activeSessions: Math.max(42, 42 + activeSessions),
-            avgAiLatencyMs: resolvedLatency,
+            prsMergedToday: completedTasksToday,
+            completedTasksAll,
+            aiReviewsToday: agentExecsToday,
+            aiReviews: agentExecsAll,
+            activeSessions: Math.max(1, activeSessions),
+            avgAiLatencyMs,
             updatedAt: new Date().toISOString()
         });
     } catch (error) {
         console.error('Platform stats error:', error.message);
-        res.json({
-            success: true,
-            prsMergedToday: 142,
-            aiReviews: 1840,
-            activeSessions: 46,
-            avgAiLatencyMs: 248,
-            updatedAt: new Date().toISOString()
+        res.status(500).json({
+            success: false,
+            message: 'Failed to fetch platform stats'
         });
     }
 });
