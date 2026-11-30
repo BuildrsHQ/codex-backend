@@ -271,7 +271,7 @@ export default function Messaging() {
                 <p className="dash-empty-title">Loading workspace...</p>
               </div>
             ) : !hasCompany ? (
-              <NoWorkspaceEmptyState onCreateClick={() => router.push('/teams')} />
+              <NoWorkspaceEmptyState message="Workspaces are coming soon." />
             ) : !canUseChat ? (
               <div className="dash-empty" style={{ paddingTop: '4rem' }}>
                 <div className="dash-empty-ico" style={{ background: 'rgba(229,184,74,0.1)', borderColor: 'rgba(229,184,74,0.2)' }}>

@@ -167,7 +167,7 @@ export default function TeamMemory() {
 
           <div className="workspace-content">
             {!loading && companies.length === 0 ? (
-              <NoWorkspaceEmptyState onCreateClick={() => router.push('/teams')} />
+              <NoWorkspaceEmptyState message="Workspaces are coming soon." />
             ) : (
               <>
                 <div className="grid grid-cols-2 xl:grid-cols-4 gap-4" style={{ marginBottom: '1.5rem' }}>

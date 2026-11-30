@@ -656,7 +656,7 @@ export default function Standup() {
                       <span className="dash-kpi-meta">{selectedTasks.length} linked to this standup</span>
                     </div>
                   </div>
-                  <div className="dash-kpi dash-kpi-orange dash-kpi-link" onClick={() => { window.location.href = '/teams'; }}>
+                  <div className="dash-kpi dash-kpi-orange">
                     <div className="dash-kpi-head">
                       <span className="dash-kpi-eyebrow">Workspaces</span>
                       <span className="dash-kpi-ico"><Building2 className="w-4 h-4" /></span>
