@@ -48,6 +48,10 @@ const BUILD_QUEUE_TIMEOUT_MS = parseInt(process.env.DEPLOY_QUEUE_TIMEOUT_MS, 10)
 const SLOT_LEASE_MS = 10 * 60 * 1000;
 const BUILD_CACHE_KEEP = process.env.DEPLOY_BUILD_CACHE_KEEP || '10GB';
 const HEALTH_TIMEOUT_MS = parseInt(process.env.DEPLOY_HEALTH_TIMEOUT_MS, 10) || 60000;
+// A single file write is a small base64 pipe, so it does not need the whole
+// deploy timeout. Bounding it keeps a dead SSH link from burning 15 minutes
+// per file in the tarball fallback path.
+const UPLOAD_FILE_TIMEOUT_MS = parseInt(process.env.DEPLOY_UPLOAD_TIMEOUT_MS, 10) || 2 * 60 * 1000;
 const CANARY_OBSERVE_MS = parseInt(process.env.DEPLOY_CANARY_OBSERVE_MS, 10) || 30000;
 const HEALTH_PATHS = ['/health', '/'];
 const PROBE_B64 = Buffer.from(
@@ -662,7 +666,7 @@ function sshArgs(command) {
 // Run a command over SSH. Uses spawn (not exec) so a long docker build can
 // stream its output without Node buffering the whole log or enforcing
 // exec's maxBuffer, which used to kill large builds with ENOMEM/ERR_CHILD.
-function sshExec(command, input = null, onData = null) {
+function sshExec(command, input = null, onData = null, timeoutMs = DEPLOY_TIMEOUT_MS) {
   return new Promise((resolve, reject) => {
     if (!SSH_HOST) return reject(new Error('DEPLOY_SSH_HOST env not set'));
 
@@ -688,7 +692,7 @@ function sshExec(command, input = null, onData = null) {
       settled = true;
       try { proc.kill('SIGKILL'); } catch (_) {}
       reject(new Error('SSH command killed: timeout exceeded'));
-    }, DEPLOY_TIMEOUT_MS);
+    }, timeoutMs);
 
     proc.stdin.on('error', () => {});
     proc.stdout.on('data', (data) => {
@@ -1988,9 +1992,27 @@ async function deployProjectInternal(subdomain, sanitizedSubdomain, files, hooks
     const tarPath = createTarballSync(fileEntries);
     try {
       // Stream the archive to the VPS instead of base64-encoding the whole
-      // tarball into memory (which failed for large repositories).
-      await sshUploadFile(tarPath, `${deploymentDir}/deploy.tar.gz`);
-      await sshExec(`cd '${deploymentDir}' && tar --no-same-owner -xzf deploy.tar.gz && rm deploy.tar.gz`);
+      // tarball into memory (which failed for large repositories). A single
+      // SSH connection can be reset by the network or sshd rate limiting;
+      // retry once with a fresh connection before paying for the per-file
+      // fallback (one SSH process per file).
+      let lastErr = null;
+      for (let attempt = 1; attempt <= 2; attempt += 1) {
+        try {
+          await sshUploadFile(tarPath, `${deploymentDir}/deploy.tar.gz`);
+          await sshExec(`cd '${deploymentDir}' && tar --no-same-owner -xzf deploy.tar.gz && rm deploy.tar.gz`);
+          lastErr = null;
+          break;
+        } catch (uploadErr) {
+          lastErr = uploadErr;
+          if (attempt === 1) {
+            console.warn(`[deploy] tarball upload failed (${uploadErr.message}); retrying once`);
+            emitLog(`Upload connection reset; retrying...\n`);
+            await sleep(1500);
+          }
+        }
+      }
+      if (lastErr) throw lastErr;
     } finally {
       try { fs.rmSync(tarPath, { force: true }); } catch (_) {}
     }
@@ -2113,8 +2135,8 @@ async function writeRemoteFile(remotePath, content, isBase64 = false) {
   const parentDir = remotePath.includes('/')
     ? remotePath.slice(0, remotePath.lastIndexOf('/'))
     : '.';
-  await sshExec(`mkdir -p ${shq(parentDir)}`);
-  await sshExec(`cat | base64 -d > ${shq(remotePath)}`, encoded);
+  await sshExec(`mkdir -p ${shq(parentDir)}`, null, null, UPLOAD_FILE_TIMEOUT_MS);
+  await sshExec(`cat | base64 -d > ${shq(remotePath)}`, encoded, null, UPLOAD_FILE_TIMEOUT_MS);
 }
 
 // Single-quote a value for the remote shell. sshExec wraps the whole command

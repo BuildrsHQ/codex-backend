@@ -4,6 +4,7 @@ const Deployment = require('../models/Deployment');
 const LocalProject = require('../models/LocalProject');
 const TeamProject = require('../models/TeamProject');
 const depService = require('./deploymentService');
+const { withSlot } = require('./deployQueue');
 const { toEnvObject } = require('./deployEnv');
 const deployConfig = require('./deployConfig');
 const { validateDeployFiles, backfillFileContent, repoRefFromProject, limits: deployLimits } = require('./deployContent');
@@ -46,7 +47,7 @@ function scheduleSelfHeal(deploymentId) {
  * The caller owns the deployment document; this function only mutates and
  * saves it (plus the container on the deploy host).
  */
-async function redeployDeployment({
+async function redeployDeploymentInternal({
   deployment,
   userId,
   workspaceId = null,
@@ -68,6 +69,9 @@ async function redeployDeployment({
   let buildLogs = '';
   let rtLogBuffer = '';
   let rtLogTimer = null;
+  // Once the terminal state is being written, late step callbacks must not
+  // persist over it.
+  let finished = false;
   const emitUpdate = (payload) => emitDeploymentUpdate(userId, { deploymentId: deployment._id, ...payload });
   const flushRtLogs = () => {
     rtLogTimer = null;
@@ -97,6 +101,7 @@ async function redeployDeployment({
       if (!rtLogTimer) rtLogTimer = setTimeout(flushRtLogs, 120);
     },
     onStep({ name, status, detail }) {
+      if (finished) return;
       let step = steps.find((item) => item.name === name);
       if (!step) {
         step = { name, status: 'pending' };
@@ -108,9 +113,22 @@ async function redeployDeployment({
       if (status === 'done' || status === 'failed') step.finishedAt = new Date();
       if (name === 'deploy' && status === 'running') deployment.status = 'deploying';
       deployment.steps = steps;
-      deployment.save().catch((error) => {
+      // A deployment document cannot be save()d concurrently: Mongoose throws
+      // "Can't save() the same doc multiple times in parallel" and the step
+      // timeline is lost. Write progress with an atomic update scoped to
+      // non-terminal rows instead, so it never races the final save either.
+      try {
+        if (typeof Deployment.updateOne === 'function') {
+          Deployment.updateOne(
+            { _id: deployment._id, status: { $nin: ['success', 'failed', 'stopped'] } },
+            { $set: { status: deployment.status, steps } }
+          ).catch((error) => {
+            console.error('[agent-auto-deploy] could not persist deployment progress:', error.message);
+          });
+        }
+      } catch (error) {
         console.error('[agent-auto-deploy] could not persist deployment progress:', error.message);
-      });
+      }
       emitState();
     },
   };
@@ -209,6 +227,7 @@ async function redeployDeployment({
     deployment.steps = steps;
     deployment.buildLogs = depService.capLogTail(buildLogs);
     deployment.runtimeLogs = String(result.runtimeLogs || '').slice(-200000);
+    finished = true;
     await deployment.save();
     if (rtLogTimer) { clearTimeout(rtLogTimer); rtLogTimer = null; }
     rtLogBuffer = '';
@@ -234,6 +253,7 @@ async function redeployDeployment({
     });
     return { success: true, deployment };
   } catch (error) {
+    finished = true;
     deployment.status = 'failed';
     deployment.errorMessage = String(error.message || 'Redeployment failed').slice(0, 1000);
     deployment.fault = error.fault || fallbackFault || 'platform';
@@ -277,6 +297,26 @@ async function redeployDeployment({
     if (scheduleOnFailure) scheduleSelfHeal(deployment._id);
     throw error;
   }
+}
+
+// Serialize redeploys per deployment across every API instance. The self-heal
+// worker, an approved agent merge, and a manual redeploy can otherwise race on
+// the same document/container. The lease exceeds the deploy timeout so a live
+// redeploy is never stolen mid-build; a crashed holder frees it on expiry.
+function redeployLockName(subdomain) {
+  return `redeploy:${String(subdomain || '').toLowerCase().replace(/[^a-z0-9-]/g, '-')}`;
+}
+
+async function redeployDeployment(args = {}) {
+  const { deployment } = args;
+  if (!deployment) throw new Error('A deployment is required to redeploy.');
+  const leaseMs = Math.max(
+    10 * 60 * 1000,
+    (parseInt(process.env.DEPLOY_TIMEOUT_MS, 10) || 900000) + 5 * 60 * 1000
+  );
+  return withSlot(redeployLockName(deployment.subdomain), { max: 1, leaseMs }, () => (
+    redeployDeploymentInternal(args)
+  ));
 }
 
 async function resolveDeployContextForMerge({ execution, workspaceId }) {

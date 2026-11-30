@@ -28,6 +28,11 @@ const PROBE_TIMEOUT_MS = parseInt(process.env.DEPLOY_MONITOR_TIMEOUT_MS, 10) || 
 const DOWN_AFTER = parseInt(process.env.DEPLOY_MONITOR_DOWN_AFTER, 10) || 3;
 const BATCH_SIZE = 50;
 const PROBE_CONCURRENCY = 10;
+// A deployment whose async build callback died (process restart, OOM) would
+// otherwise sit in building/deploying forever. updatedAt moves on every log or
+// step flush, so this only matches work that genuinely stopped progressing.
+const STALE_DEPLOY_MS = parseInt(process.env.DEPLOY_STALE_MS, 10)
+  || (parseInt(process.env.DEPLOY_TIMEOUT_MS, 10) || 900000) + 600000;
 
 const SCALE = {
   // Percent of the replica's CPU allowance (its --cpus limit).
@@ -201,6 +206,63 @@ async function runAutoscaleTick(now = Date.now()) {
   return { scaled };
 }
 
+// Recover builds whose in-process callback vanished (deploy/restart/crash).
+// Marking them failed is what makes the failure visible and lets the same
+// self-heal worker retry the deploy instead of leaving the row stuck.
+async function runStaleSweep(now = new Date()) {
+  const threshold = new Date(now.getTime() - STALE_DEPLOY_MS);
+  const stale = await Deployment.find({
+    status: { $in: ['building', 'deploying'] },
+    updatedAt: { $lte: threshold },
+  })
+    .sort({ updatedAt: 1 })
+    .limit(BATCH_SIZE)
+    .select('_id subdomain userId workspaceId')
+    .lean();
+
+  let failed = 0;
+  for (const item of stale) {
+    const updated = await Deployment.findOneAndUpdate(
+      {
+        _id: item._id,
+        status: { $in: ['building', 'deploying'] },
+        updatedAt: { $lte: threshold },
+      },
+      {
+        $set: {
+          status: 'failed',
+          fault: 'platform',
+          failureStage: 'platform',
+          errorMessage: 'The deployment was interrupted before it finished. Please retry.',
+          expiresAt: new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000),
+          'selfHeal.lastError': 'Deployment interrupted before it finished.',
+        },
+        $unset: { buildRunId: 1 },
+      },
+      { new: true }
+    ).catch((error) => {
+      console.error('[deploy-monitor] could not sweep stale deployment:', error.message);
+      return null;
+    });
+    if (!updated) continue;
+    failed += 1;
+    notifyDeploymentEvent({
+      type: 'deployment_failed',
+      deployment: {
+        _id: updated._id,
+        environment: updated.subdomain,
+        company: updated.workspaceId || null,
+      },
+      userId: updated.userId,
+      detail: `${updated.subdomain}.buildrshq.dev was interrupted before it finished. Retrying automatically.`,
+    });
+    try {
+      await require('./deploymentSelfHeal').schedule(updated._id);
+    } catch (_) { /* self-heal module may be unavailable in tests */ }
+  }
+  return { failed };
+}
+
 let timer = null;
 let activeTick = null;
 
@@ -213,6 +275,7 @@ function startDeployMonitor() {
   const tick = () => {
     if (activeTick) return;
     activeTick = withLeadership('deploy-monitor', INTERVAL_MS * 2, async () => {
+      await runStaleSweep();
       await runUptimeTick();
       await runAutoscaleTick();
     })
@@ -232,6 +295,7 @@ async function stopDeployMonitor() {
 module.exports = {
   startDeployMonitor,
   stopDeployMonitor,
+  runStaleSweep,
   runUptimeTick,
   runAutoscaleTick,
   nextMonitorState,

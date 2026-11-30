@@ -114,14 +114,31 @@ const http = require('http');
 const socketIO = require('socket.io');
 const rateLimit = require('express-rate-limit');
 
-// Global rate limiter: 200 requests per minute per IP (prevents abuse, allows normal usage)
+// Global rate limiter: 200 requests per minute per IP by default (prevents
+// abuse, allows normal usage). Tunable per environment so a launch spike or a
+// load test is a config change, not a redeploy of code.
+const GLOBAL_RATE_LIMIT_MAX = Math.max(
+    1,
+    parseInt(process.env.RATE_LIMIT_GLOBAL_MAX, 10) || 200
+);
+const GLOBAL_RATE_LIMIT_WINDOW_MS = Math.max(
+    1000,
+    parseInt(process.env.RATE_LIMIT_GLOBAL_WINDOW_MS, 10) || 60 * 1000
+);
 const globalLimiter = rateLimit({
-    windowMs: 60 * 1000,
-    max: 200,
+    windowMs: GLOBAL_RATE_LIMIT_WINDOW_MS,
+    max: GLOBAL_RATE_LIMIT_MAX,
     standardHeaders: true,
     legacyHeaders: false,
     store: require('./utils/redis').getRateLimitStore('global'),
     passOnStoreError: true,
+    // Health probes must never be throttled: a burst of probes from one
+    // load-balancer IP would otherwise trip the limit and mark a healthy
+    // instance down (or the reverse — hide a dead one behind 429s).
+    skip: (req) => {
+        const path = String(req.originalUrl || req.url || '').split('?')[0];
+        return path === '/api/health' || path === '/api/health/ready';
+    },
     message: { success: false, message: 'Too many requests, please try again later.' }
 });
 
@@ -152,6 +169,13 @@ function createServer() {
     if (server && io) return { server, io };
 
     server = http.createServer(app);
+    // Bound slow/idle clients so a single stuck socket cannot pin a connection
+    // slot indefinitely. requestTimeout covers receiving the whole request
+    // (large deploy payloads included); headersTimeout must exceed keepAlive.
+    server.requestTimeout = parseInt(process.env.HTTP_REQUEST_TIMEOUT_MS, 10) || 10 * 60 * 1000;
+    server.keepAliveTimeout = parseInt(process.env.HTTP_KEEPALIVE_TIMEOUT_MS, 10) || 65 * 1000;
+    server.headersTimeout = parseInt(process.env.HTTP_HEADERS_TIMEOUT_MS, 10)
+        || Math.max(server.keepAliveTimeout + 1000, 66 * 1000);
     // One allowlist for both transports; socket.io rejects silently rather
     // than throwing. See utils/originPolicy.js.
     const { isAllowedOrigin } = require('./utils/originPolicy');
@@ -710,7 +734,7 @@ app.get('/api/platform/stats', async (req, res) => {
             aiReviewsToday: agentExecsToday,
             aiReviews: agentExecsAll,
             activeSessions: Math.max(1, activeSessions),
-            avgAiLatencyMs,
+            avgAiLatencyMs: avgLatencyMs,
             updatedAt: new Date().toISOString()
         });
     } catch (error) {
@@ -796,7 +820,27 @@ app.get('/api/health', (req, res) => {
         status: 'OK', 
         message: 'CODEX INC Backend is running',
         timestamp: new Date().toISOString(),
+        db: { connected: mongoose.connection.readyState === 1 },
         ai
+    });
+});
+
+// Readiness probe: traffic must not be routed here before MongoDB is usable.
+// Liveness (/api/health) stays 200 while the driver reconnects; readiness is
+// what a load balancer should use to pull an instance out of rotation.
+app.get('/api/health/ready', (req, res) => {
+    const dbConnected = mongoose.connection.readyState === 1;
+    const deployConfigured = Boolean(
+        process.env.DEPLOY_SSH_HOST && (process.env.DEPLOY_SSH_KEY || process.env.DEPLOY_SSH_KEY_FILE)
+    );
+    res.status(dbConnected ? 200 : 503).json({
+        status: dbConnected ? 'ready' : 'not_ready',
+        timestamp: new Date().toISOString(),
+        checks: {
+            mongo: dbConnected ? 'up' : 'down',
+            deploy: deployConfigured ? 'configured' : 'not_configured',
+            redis: process.env.REDIS_URL ? 'configured' : 'in_process_fallback',
+        },
     });
 });
 
@@ -865,6 +909,11 @@ const stopServer = async () => {
         if (io) {
             await new Promise((resolve) => io.close(() => resolve()));
             io = null;
+        }
+        try {
+            await require('./utils/redis').closeRedis();
+        } catch (error) {
+            console.warn('Redis close during shutdown failed:', error.message);
         }
     } catch (error) {
         console.error('Error during stopServer:', error);

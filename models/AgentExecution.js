@@ -95,6 +95,10 @@ agentExecutionSchema.index({ userId: 1, sessionId: 1, status: 1 });
 agentExecutionSchema.index({ createdAt: -1 });
 // Stale-run reaper scans running executions by age once a minute.
 agentExecutionSchema.index({ status: 1, updatedAt: 1 });
+// Project list aggregates runs by project and by task (newest first). Without
+// these the $or is a collection scan once executions accumulate.
+agentExecutionSchema.index({ projectId: 1, createdAt: -1 });
+agentExecutionSchema.index({ taskId: 1, createdAt: -1 });
 
 // Every status change is pushed to the owner's live sessions. Covers saves,
 // findOneAndUpdate and updateOne, so no call site has to remember to emit.

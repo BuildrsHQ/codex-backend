@@ -26,6 +26,7 @@ const { redeployDeployment } = require('./agentAutoDeploy');
 const { detectRuntime } = require('./deploymentService');
 const { normalizeEnv, toObject } = require('./deployEnv');
 const { isProviderOutageError } = require('./aiResilience');
+const { isSlotError } = require('./deployQueue');
 const { notifyDeploymentEvent } = require('./notificationTriggers');
 const realtimeBus = require('./realtimeBus');
 
@@ -1517,6 +1518,33 @@ async function processDeployment(deploymentId) {
     );
   } catch (error) {
     logError(`attempt ${attempts} for ${deployment.subdomain} failed`, error);
+    // A manual redeploy (or another worker) already holds this deployment's
+    // redeploy lock. That is contention, not a failed repair, so requeue
+    // without spending one of the limited repair attempts.
+    if (isSlotError(error) && error.code === 'SLOT_BUSY') {
+      const nextAttemptAt = new Date(Date.now() + 2 * 60 * 1000);
+      const progress = 'Another deploy is already running for this app. Retrying the repair automatically when it finishes.';
+      await Deployment.updateOne(
+        { _id: deployment._id, 'selfHeal.status': 'running' },
+        {
+          $set: {
+            'selfHeal.status': 'pending',
+            'selfHeal.nextAttemptAt': nextAttemptAt,
+            'selfHeal.lastError': progress,
+            'selfHeal.progress': progress,
+          },
+          $inc: { 'selfHeal.attempts': -1 },
+        }
+      ).catch(() => {});
+      emitSelfHealRealtime(deployment, {
+        status: 'pending',
+        attempts: Math.max(0, attempts - 1),
+        nextAttemptAt,
+        lastError: progress,
+        progress,
+      });
+      return;
+    }
     return await markRetry(deployment, error, workspaceId);
   }
 }

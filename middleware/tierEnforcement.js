@@ -206,6 +206,9 @@ function enforceDebugRoomLimit() {
 
 function enforceDeploymentLimit() {
     return async (req, res, next) => {
+        // Reads are never gated: at the cap a user must still see their
+        // projects and deployments, only new provisioning is blocked.
+        if (req.method === 'GET' || req.method === 'HEAD') return next();
         const subscription = req.subscription;
         const maxDeployments = subscription.getMaxActiveDeployments();
         const Model = getDeployment();
