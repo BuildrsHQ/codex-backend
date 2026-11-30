@@ -134,11 +134,19 @@ jobs:
       with:
         fetch-depth: 0
 
-    # continue-on-error was removed: a leaked secret must block the merge.
     - name: Run Gitleaks secret scanner
-      uses: gitleaks/gitleaks-action@v2
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        set -euo pipefail
+        GITLEAKS_VERSION=8.28.0
+        curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" -o /tmp/gitleaks.tgz
+        tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
+        BASE="${{ github.event.pull_request.base.sha }}"
+        BEFORE="${{ github.event.before }}"
+        RANGE="HEAD~1..HEAD"
+        if [ -n "$BASE" ]; then RANGE="${BASE}..HEAD"; fi
+        if [ -z "$BASE" ] && [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ]; then RANGE="${BEFORE}..HEAD"; fi
+        echo "Scanning git range: $RANGE"
+        /tmp/gitleaks detect --source . --log-opts="$RANGE" --redact --no-banner --exit-code 1
 
     - name: Check for exposed .env files
       run: |
