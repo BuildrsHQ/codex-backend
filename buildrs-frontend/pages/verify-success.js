@@ -16,12 +16,8 @@ export default function VerifySuccess() {
       }
 
       try {
-        const res = await authApi.getMe();
-        if (res.user?.onboardingCompleted) {
-          router.replace('/dashboard');
-        } else {
-          router.replace('/onboarding');
-        }
+        await authApi.getMe();
+        router.replace('/dashboard');
       } catch {
         router.replace('/sign_in');
       }

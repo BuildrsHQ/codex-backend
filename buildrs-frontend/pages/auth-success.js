@@ -13,12 +13,8 @@ export default function AuthSuccess() {
     const handleAuthSuccess = async () => {
       if (token) {
         try {
-          const res = await authApi.getMe();
-          if (res.user?.onboardingCompleted) {
-            router.replace('/dashboard');
-          } else {
-            router.replace('/onboarding');
-          }
+          await authApi.getMe();
+          router.replace('/dashboard');
         } catch {
           router.replace('/sign_in');
         }
@@ -45,11 +41,7 @@ export default function AuthSuccess() {
         const res = await authApi.getMe();
         if (res.user) {
           setAuth(urlToken, res.user);
-          if (res.user.onboardingCompleted) {
-            router.replace('/dashboard');
-          } else {
-            router.replace('/onboarding');
-          }
+          router.replace('/dashboard');
         } else {
           localStorage.removeItem('authToken');
           router.replace('/sign_in');

@@ -2192,4 +2192,145 @@ router.post('/debug', authenticateToken, checkAILimits, permissionMatrix.require
     }
 });
 
+const axios = require('axios');
+
+const BYOM_CLOUD = {
+    anthropic: {
+        url: 'https://api.anthropic.com/v1/models',
+        headers: (apiKey) => ({ 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' })
+    },
+    openai: {
+        url: 'https://api.openai.com/v1/models',
+        headers: (apiKey) => ({ Authorization: `Bearer ${apiKey}` })
+    },
+    openrouter: {
+        url: 'https://openrouter.ai/api/v1/models',
+        headers: (apiKey) => ({ Authorization: `Bearer ${apiKey}` })
+    },
+    grok: {
+        url: 'https://api.x.ai/v1/models',
+        headers: (apiKey) => ({ Authorization: `Bearer ${apiKey}` })
+    }
+};
+
+function byomModelIds(payload) {
+    const rows = [];
+    if (Array.isArray(payload?.data)) rows.push(...payload.data);
+    if (Array.isArray(payload?.models)) rows.push(...payload.models);
+    return [...new Set(rows.map((item) => {
+        if (typeof item === 'string') return item.trim();
+        const raw = item?.id || item?.name || '';
+        return String(raw).replace(/^models\//, '').trim();
+    }).filter((name) => name && name.length <= 160))].slice(0, 24);
+}
+
+function isBlockedHost(hostname) {
+    const host = String(hostname || '').replace(/^\[|\]$/g, '').toLowerCase();
+    if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) {
+        return true;
+    }
+    if (host === '0.0.0.0' || host === '::1' || host === 'metadata.google.internal') return true;
+    const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+    if (!ipv4) return false;
+    const parts = ipv4.slice(1).map((part) => Number(part));
+    if (parts.some((part) => part > 255)) return true;
+    const [a, b] = parts;
+    if (a === 10 || a === 127 || a === 0 || a === 169 && b === 254) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    return false;
+}
+
+function localBaseUrl(raw) {
+    let url;
+    try {
+        url = new URL(String(raw || '').trim());
+    } catch {
+        return null;
+    }
+    const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+    if (!['http:', 'https:'].includes(url.protocol)) return null;
+    if (!['localhost', '127.0.0.1', '::1'].includes(host)) return null;
+    if (url.username || url.password) return null;
+    return url.origin;
+}
+
+function publicHttpsBase(raw) {
+    let url;
+    try {
+        url = new URL(String(raw || '').trim());
+    } catch {
+        return null;
+    }
+    if (url.protocol !== 'https:' || url.username || url.password) return null;
+    if (isBlockedHost(url.hostname)) return null;
+    return url.origin + url.pathname.replace(/\/+$/, '');
+}
+
+// Checks a key or a local endpoint and returns model ids. The key is not stored.
+router.post('/byom/probe', authenticateToken, async (req, res) => {
+    try {
+        const provider = String(req.body?.provider || '').trim();
+        const apiKey = typeof req.body?.apiKey === 'string' ? req.body.apiKey.trim() : '';
+        const endpoint = typeof req.body?.endpoint === 'string' ? req.body.endpoint.trim() : '';
+        let requestUrl = '';
+        let headers = { Accept: 'application/json' };
+
+        if (provider === 'gemini') {
+            if (!apiKey || apiKey.length > 500) {
+                return res.status(400).json({ success: false, message: 'Enter an API key first.' });
+            }
+            requestUrl = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}&pageSize=20`;
+        } else if (BYOM_CLOUD[provider]) {
+            if (!apiKey || apiKey.length > 500) {
+                return res.status(400).json({ success: false, message: 'Enter an API key first.' });
+            }
+            requestUrl = BYOM_CLOUD[provider].url;
+            headers = { ...headers, ...BYOM_CLOUD[provider].headers(apiKey) };
+        } else if (provider === 'custom') {
+            const base = publicHttpsBase(endpoint);
+            if (!base) {
+                return res.status(400).json({ success: false, message: 'Use an https endpoint that is not a private address.' });
+            }
+            if (apiKey && apiKey.length > 500) {
+                return res.status(400).json({ success: false, message: 'That API key is too long.' });
+            }
+            requestUrl = `${base}/models`;
+            if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+        } else if (provider === 'ollama' || provider === 'lm-studio') {
+            const origin = localBaseUrl(endpoint);
+            if (!origin) {
+                return res.status(400).json({ success: false, message: 'Local models are detected on localhost only.' });
+            }
+            requestUrl = provider === 'ollama' ? `${origin}/api/tags` : `${origin}/v1/models`;
+        } else if (provider === 'tunnel') {
+            const base = publicHttpsBase(endpoint);
+            if (!base) {
+                return res.status(400).json({ success: false, message: 'A tunnel needs a public https address.' });
+            }
+            requestUrl = base;
+        } else {
+            return res.status(400).json({ success: false, message: 'Unknown provider.' });
+        }
+
+        const response = await axios.get(requestUrl, {
+            headers,
+            timeout: 8000,
+            maxRedirects: 0,
+            validateStatus: (status) => status >= 200 && status < 300
+        });
+        const models = provider === 'tunnel' ? [] : byomModelIds(response.data);
+        if (provider !== 'tunnel' && !models.length) {
+            return res.status(400).json({ success: false, message: 'The endpoint responded, but no models were listed.' });
+        }
+        return res.json({ success: true, models });
+    } catch (error) {
+        const status = error.response?.status;
+        const message = status === 401 || status === 403
+            ? 'That key was rejected. Check it and try again.'
+            : 'Could not reach that provider.';
+        return res.status(400).json({ success: false, message });
+    }
+});
+
 module.exports = router;

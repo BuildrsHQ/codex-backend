@@ -32,11 +32,7 @@ export function useAuth() {
       const data = await authApi.signin(email, password);
       if (data.token) {
         setAuth(data.token, data.user);
-        if (data.user?.onboardingCompleted) {
-          router.push('/dashboard');
-        } else {
-          router.push('/onboarding');
-        }
+        router.push('/dashboard');
         return data;
       }
       if (data.requiresVerification) {

@@ -89,7 +89,7 @@ function NotificationRow({ notification, onOpen }) {
  * @param {boolean} [props.look] 'header' swaps in the compact button styling used
  *   by the dashboard header, so the two controls look identical.
  */
-export default function NotificationBell({ placement = 'down', look } = {}) {
+export default function NotificationBell({ placement = 'down', look, navigationLocked = false } = {}) {
   const router = useRouter();
   const items = useNotificationStore((s) => s.items);
   const count = useNotificationStore((s) => s.count);
@@ -120,7 +120,7 @@ export default function NotificationBell({ placement = 'down', look } = {}) {
   const handleOpenItem = (notification) => {
     setOpen(false);
     if (!notification.read) markAsRead(notification._id);
-    if (notification.link) router.push(notification.link);
+    if (!navigationLocked && notification.link) router.push(notification.link);
   };
 
   const handleToggleSound = () => {
@@ -233,7 +233,7 @@ export default function NotificationBell({ placement = 'down', look } = {}) {
             className="notif-panel-footer"
             onClick={() => {
               setOpen(false);
-              router.push('/notifications');
+              if (!navigationLocked) router.push('/notifications');
             }}
           >
             View all notifications
