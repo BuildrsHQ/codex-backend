@@ -28,7 +28,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 # The Next standalone server does not need npm at runtime. Remove it to shrink
 # the attack surface, and take current Debian security updates.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates \
+    && apt-get install -y --no-install-recommends ca-certificates curl \
     && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
     && rm -rf /var/lib/apt/lists/* \
     && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
