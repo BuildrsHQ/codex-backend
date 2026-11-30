@@ -1,4 +1,5 @@
 const express = require('express');
+const { TRIAL_DAYS } = require('../config/trial');
 const { sendInternalError } = require('../utils/httpErrors');
 const router = express.Router();
 const flw = require('../config/flutterwave');
@@ -93,7 +94,7 @@ function validateFlutterwaveCharge(data) {
 }
 
 /**
- * Activate a 14-day card-backed trial OR immediate paid subscription for a verified Flutterwave charge.
+ * Activate a card-backed free trial OR immediate paid subscription for a verified Flutterwave charge.
  * Shared by /verify and /webhook.
  */
 async function activateFromFlutterwaveCharge({
@@ -206,7 +207,7 @@ router.post('/initialize', authenticateToken, async (req, res) => {
                 title: 'BuildrsHQ Subscription',
                 description: mode === 'immediate'
                     ? `${checkout.tier} (${checkout.interval}) subscription`
-                    : '14-day free trial with card',
+                    : `${TRIAL_DAYS}-day free trial with card`,
                 logo: 'https://your-logo-url.com/logo.png',
             },
             payment_options: mode === 'immediate'

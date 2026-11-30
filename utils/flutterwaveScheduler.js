@@ -1,6 +1,7 @@
 const BillingSchedule = require('../models/BillingSchedule');
 const Subscription = require('../models/Subscription');
 const flw = require('../config/flutterwave');
+const { TRIAL_DAYS } = require('../config/trial');
 const { planAmountCents, normalizeBillingInterval, periodEndFrom } = require('./billingPricing');
 const { scheduleFirstCharge: createFirstChargeSchedule } = require('./firstChargeSchedule');
 const paymentLedger = require('./paymentLedger');
@@ -25,10 +26,10 @@ function resolveScheduleAmountMinor(tier, options = {}) {
 }
 
 /**
- * Schedule first charge when the 14-day trial ends
+ * Schedule first charge when the trial ends
  */
 async function scheduleFirstCharge(userId, subscriptionId, cardAddedAt, tier = 'pro', options = {}) {
-    const firstChargeTime = new Date(cardAddedAt.getTime() + (14 * 24 * 60 * 60 * 1000));
+    const firstChargeTime = new Date(cardAddedAt.getTime() + (TRIAL_DAYS * 24 * 60 * 60 * 1000));
     const billingSchedule = await createFirstChargeSchedule({
         userId,
         subscriptionId,

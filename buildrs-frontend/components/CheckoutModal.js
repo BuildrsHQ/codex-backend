@@ -98,7 +98,7 @@ function resolveGatewayPricing(plan, interval, provider, regionalPricing) {
 
 /**
  * In-page checkout supporting Paystack and Flutterwave, immediate purchase
- * or 14-day card-backed free trial (when eligible), and single-gateway auto-selection.
+ * or 7-day card-backed free trial (when eligible), and single-gateway auto-selection.
  */
 export default function CheckoutModal({ planId, interval: initialInterval, state, user, onClose, toast }) {
   const trialEligible = Boolean(
@@ -404,9 +404,9 @@ export default function CheckoutModal({ planId, interval: initialInterval, state
                       <Calendar className="w-4 h-4" aria-hidden="true" />
                     </span>
                     <span className="chk-provider-copy">
-                      <span className="chk-provider-name">14-day free trial</span>
+                      <span className="chk-provider-name">7-day free trial</span>
                       <span className="chk-provider-desc">
-                        Card check ({formatCurrency(verificationFee, activeCurrency)}) now, then {formatCurrency(total, activeCurrency)} in 14 days
+                        Card check ({formatCurrency(verificationFee, activeCurrency)}) now, then {formatCurrency(total, activeCurrency)} in 7 days
                       </span>
                     </span>
                     <span className={`chk-radio ${isTrialMode ? 'is-active' : ''}`} aria-hidden="true">
@@ -491,7 +491,7 @@ export default function CheckoutModal({ planId, interval: initialInterval, state
             </div>
             <div>
               <dt>Billing option</dt>
-              <dd>{isEnterprise ? 'Custom' : isTrialMode ? '14-day free trial' : 'Pay immediately'}</dd>
+              <dd>{isEnterprise ? 'Custom' : isTrialMode ? '7-day free trial' : 'Pay immediately'}</dd>
             </div>
             <div>
               <dt>Payment gateway</dt>
@@ -508,7 +508,7 @@ export default function CheckoutModal({ planId, interval: initialInterval, state
             {isEnterprise
               ? 'Enterprise plans are quoted by our sales team.'
               : isTrialMode
-              ? `You'll be redirected to ${PROVIDER_NAMES[activeProvider]} to authorize your card for ${formatCurrency(verificationFee, activeCurrency)}. Your full ${formatCurrency(total, activeCurrency)} charge runs after 14 days unless cancelled.`
+              ? `You'll be redirected to ${PROVIDER_NAMES[activeProvider]} to authorize your card for ${formatCurrency(verificationFee, activeCurrency)}. Your full ${formatCurrency(total, activeCurrency)} charge runs after 7 days unless cancelled.`
               : `You'll be redirected to ${PROVIDER_NAMES[activeProvider]} to complete payment securely.`}
           </p>
 

@@ -263,7 +263,7 @@ export default function SignUp() {
                   </button>
                   <button type="button" onClick={() => setPlan('pro')} className={`plan-btn ${plan === 'pro' ? 'active' : ''}`}>
                     <div className="plan-name">Pro</div>
-                    <div className="plan-sub">14-day free trial</div>
+                    <div className="plan-sub">7-day free trial</div>
                   </button>
                 </div>
               </div>

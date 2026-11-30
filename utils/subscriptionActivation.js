@@ -10,9 +10,10 @@ const {
     planAmountCents,
     resolveCheckoutPricing,
 } = require('./billingPricing');
+const { TRIAL_DAYS } = require('../config/trial');
 
 /**
- * Determine if the user is eligible to start a 14-day free trial.
+ * Determine if the user is eligible to start the free trial.
  * Only checks DB when connected so unit tests without a DB connection never hang.
  */
 async function checkTrialEligibility(userId) {
@@ -30,7 +31,7 @@ async function checkTrialEligibility(userId) {
     if (existing.trialStartedAt || existing.cardAddedAt) {
         return {
             eligible: false,
-            reason: 'You have already used your 14-day free trial on this account.',
+            reason: `You have already used your ${TRIAL_DAYS}-day free trial on this account.`,
         };
     }
     return { eligible: true };
@@ -223,8 +224,8 @@ async function activateCheckoutSubscription({
     return { subscription, idempotent: false };
     }
 
-    // 14-day card-backed trial
-    const trialEndsAt = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
+    // Card-backed trial (length from config/trial.js)
+    const trialEndsAt = new Date(now.getTime() + TRIAL_DAYS * 24 * 60 * 60 * 1000);
     subscription.status = 'trial';
     subscription.isTrialWithCard = true;
     subscription.cardAddedAt = now;

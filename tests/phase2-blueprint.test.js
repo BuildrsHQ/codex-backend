@@ -3,14 +3,14 @@ require('dotenv').config({ path: path.resolve(__dirname, '../.env.example') });
 
 describe('Phase 2 - Spec-Driven & Autonomous Workflows', () => {
   describe('Trial subscription defaults', () => {
-    test('should create a fully entitled 14-day Pro trial', () => {
+    test('should create a fully entitled Pro trial of TRIAL_DAYS', () => {
       const { createTrialSubscription } = require('../middleware/trial');
       const startedAt = new Date('2026-09-28T12:00:00.000Z');
       const subscription = createTrialSubscription('507f1f77bcf86cd799439011', startedAt);
 
       expect(subscription.tier).toBe('pro');
       expect(subscription.status).toBe('trial');
-      expect(subscription.trialEndsAt.getTime() - subscription.trialStartedAt.getTime()).toBe(14 * 24 * 60 * 60 * 1000);
+      expect(subscription.trialEndsAt.getTime() - subscription.trialStartedAt.getTime()).toBe(require('../config/trial').TRIAL_DAYS * 24 * 60 * 60 * 1000);
       expect(subscription.creditPool.monthlyLimit).toBe(20);
       expect(subscription.cloudComputeHours.monthlyLimit).toBe(10);
       expect(subscription.maxConcurrentAgentJobs).toBe(1);

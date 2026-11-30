@@ -63,7 +63,7 @@ describe('GET /api/v1/billing/providers', () => {
   });
 });
 
-describe('Paystack immediate vs 14-day trial NGN flows', () => {
+describe('Paystack immediate vs free trial NGN flows', () => {
   function loadPaystackApp() {
     jest.resetModules();
     process.env.PAYSTACK_SECRET_KEY = 'ps-test';
@@ -148,7 +148,7 @@ describe('Paystack immediate vs 14-day trial NGN flows', () => {
     expect(scheduler.scheduleRecurringCharge).toHaveBeenCalled();
   });
 
-  test('trial mode initializes ₦100 verification fee and schedules NGN charge after 14 days', async () => {
+  test('trial mode initializes ₦100 verification fee and schedules NGN charge after the trial', async () => {
     const { app, paystack, scheduler, User, Subscription } = loadPaystackApp();
     jest.spyOn(User, 'findById').mockResolvedValue({
       _id: '507f1f77bcf86cd799439011',

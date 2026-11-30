@@ -120,14 +120,14 @@ export default function PaymentSuccessModal({ state, user, variant = 'payment', 
 
         <h2 id="pay-title" className="pay-title">
           {state?.isTrialing
-            ? '14-Day Trial Started!'
+            ? '7-Day Trial Started!'
             : variant === 'upgrade'
             ? 'Upgrade Successful!'
             : 'Payment Successful!'}
         </h2>
         <p className="pay-sub">
           {state?.isTrialing
-            ? `Your card has been verified and your 14-day ${tierLabel} trial is now active. Full billing starts after your trial unless you cancel.`
+            ? `Your card has been verified and your 7-day ${tierLabel} trial is now active. Full billing starts after your trial unless you cancel.`
             : `Welcome to ${tierLabel} Tier. Your account has been upgraded and all runtime entitlements are now active on your organization cluster.`}
         </p>
 

@@ -51,7 +51,7 @@ function verifyPaystackAmountAndCurrency(data, meta) {
         return { ok: true, mode, plan, interval, currency: pricing.currency, paidMinor: pricing.amountMinor };
     }
 
-    // Card verification charge for 14-day trial
+    // Card verification charge for the free trial
     const expectedVerification = trialVerificationChargeMinor(dataCurrency);
     if (Number(data.amount) !== expectedVerification) {
         return { ok: false, reason: 'Verification charge amount mismatch' };
@@ -67,7 +67,7 @@ function verifyPaystackAmountAndCurrency(data, meta) {
 }
 
 /**
- * Activate a 14-day card-backed trial or immediate subscription from a verified Paystack charge.
+ * Activate a card-backed free trial or immediate subscription from a verified Paystack charge.
  * Shared by /verify and the charge.success webhook.
  */
 async function activateFromPaystackCharge({

@@ -1,6 +1,7 @@
 const BillingSchedule = require('../models/BillingSchedule');
 const Subscription = require('../models/Subscription');
 const paystack = require('../config/paystack');
+const { TRIAL_DAYS } = require('../config/trial');
 const { planAmountCents, normalizeBillingInterval, periodEndFrom } = require('./billingPricing');
 const { scheduleFirstCharge } = require('./firstChargeSchedule');
 const paymentLedger = require('./paymentLedger');
@@ -17,10 +18,10 @@ function resolveScheduleAmountMinor(subscription, tier, options = {}) {
 
 class PaystackScheduler {
     /**
-     * Schedule first charge (14 days after card added - when trial ends)
+     * Schedule first charge (TRIAL_DAYS after card added - when trial ends)
      */
     static async scheduleFirstCharge(userId, subscriptionId, cardAddedAt, tier = 'pro', options = {}) {
-        const scheduledFor = new Date(cardAddedAt.getTime() + (14 * 24 * 60 * 60 * 1000));
+        const scheduledFor = new Date(cardAddedAt.getTime() + (TRIAL_DAYS * 24 * 60 * 60 * 1000));
         const billingSchedule = await scheduleFirstCharge({
             userId,
             subscriptionId,

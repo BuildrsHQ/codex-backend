@@ -5,6 +5,7 @@
 // BuildrsHQ brand look (near-black + teal) with the logo present.
 
 const { renderEmail, BRAND_NAME, FRONTEND_URL } = require('./emailLayout');
+const { TRIAL_DAYS } = require('../config/trial');
 
 const DEFAULT_FROM = 'BuildrsHQ <onboarding@resend.dev>';
 
@@ -269,13 +270,13 @@ const sendTrialWelcomeEmail = async (email, fullName, trialEndsAt) => {
     const emailData = {
         from: process.env.EMAIL_FROM || DEFAULT_FROM,
         to: [email],
-        subject: 'Your 14-day BuildrsHQ trial has started',
+        subject: `Your ${TRIAL_DAYS}-day BuildrsHQ trial has started`,
         html: renderEmail({
             eyebrow: 'buildrs · plan',
             title: 'Welcome to your free trial',
             greeting: `Hi ${fullName},`,
             paragraphs: [
-                'Thanks for trying <strong>BuildrsHQ</strong>. You have 14 days to explore everything we\u2019ve built — at no cost.',
+                `Thanks for trying <strong>BuildrsHQ</strong>. You have ${TRIAL_DAYS} days to explore everything we\u2019ve built — at no cost.`,
             ],
             info: {
                 label: 'Trial ends on',
@@ -385,7 +386,7 @@ const sendTrialExpiredEmail = async (email, fullName) => {
             title: 'Your free trial has ended',
             greeting: `Hi ${fullName},`,
             paragraphs: [
-                'Your 14-day free trial is over — you\u2019re now on the <strong>Free</strong> tier with up to 3 projects and basic AI assistance.',
+                `Your ${TRIAL_DAYS}-day free trial is over — you\u2019re now on the <strong>Free</strong> tier with up to 3 projects and basic AI assistance.`,
                 'Upgrade to keep building without limits:',
             ],
             features: [

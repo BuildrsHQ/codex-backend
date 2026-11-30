@@ -1,4 +1,5 @@
 const express = require('express');
+const { TRIAL_DAYS } = require('../config/trial');
 const router = express.Router();
 const passport = require('passport');
 const jwt = require('jsonwebtoken');
@@ -192,7 +193,7 @@ router.post('/signup', signupLimiter, async (req, res) => {
             authProvider: 'local'
         });
 
-        // Create default subscription (14-day free trial on the pro tier)
+        // Create default subscription (free trial on the pro tier, see config/trial.js)
         const subscription = createTrialSubscription(user._id);
         await subscription.save();
         user.subscription = subscription._id;
@@ -228,7 +229,7 @@ router.post('/signup', signupLimiter, async (req, res) => {
             trial: {
                 tier: subscription.tier,
                 trialEndsAt: subscription.trialEndsAt,
-                daysLeft: 14
+                daysLeft: TRIAL_DAYS
             }
         });
 

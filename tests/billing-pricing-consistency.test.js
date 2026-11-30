@@ -1,5 +1,5 @@
 /**
- * Trial billing consistency: every card-backed trial waits 14 days before the
+ * Trial billing consistency: every card-backed trial waits TRIAL_DAYS before the
  * first charge, and scheduled amounts come from canonical tier + regional pricing.
  */
 const mongoose = require('mongoose');
@@ -13,7 +13,7 @@ const {
 const flutterwaveScheduler = require('../utils/flutterwaveScheduler');
 const paystackScheduler = require('../utils/paystackScheduler');
 
-const FOURTEEN_DAYS_MS = 14 * 24 * 60 * 60 * 1000;
+const TRIAL_MS = require('../config/trial').TRIAL_DAYS * 24 * 60 * 60 * 1000;
 const USER_ID = new mongoose.Types.ObjectId();
 
 afterEach(() => {
@@ -47,7 +47,7 @@ describe.each([
   ['Flutterwave', () => flutterwaveScheduler],
   ['Paystack', () => paystackScheduler],
 ])('%s first charge', (_name, getScheduler) => {
-  test('is scheduled 14 days out at the canonical plan amount', async () => {
+  test('is scheduled TRIAL_DAYS out at the canonical plan amount', async () => {
     const scheduler = getScheduler();
     const cardAddedAt = new Date('2026-10-01T00:00:00.000Z');
     jest.spyOn(BillingSchedule, 'findOne').mockResolvedValue(null);
@@ -69,7 +69,7 @@ describe.each([
     expect(inserted[0].filter).toEqual({ idempotencyKey: `first_charge:${schedule.subscriptionId}` });
     expect(schedule.idempotencyKey).toBe(`first_charge:${schedule.subscriptionId}`);
     expect(schedule.amount).toBe(12000);
-    expect(schedule.scheduledFor.getTime() - cardAddedAt.getTime()).toBe(FOURTEEN_DAYS_MS);
+    expect(schedule.scheduledFor.getTime() - cardAddedAt.getTime()).toBe(TRIAL_MS);
   });
 
   test('reuses an existing first charge even after completion', async () => {
