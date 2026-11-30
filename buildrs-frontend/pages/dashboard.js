@@ -497,7 +497,6 @@ export default function Dashboard() {
                     <section className="rounded-xl border border-white/[0.08] bg-[#101d2c]/90">
                       <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-3.5">
                         <h3 className="text-[14px] font-semibold text-white">Recent Code Activities</h3>
-                        <button type="button" className="text-[12px] font-medium text-[#12dce5] hover:text-[#68f7ff]" onClick={() => router.push('/source-code')}>View Repo</button>
                       </div>
                       <div className="m-4 flex min-h-[112px] flex-col items-center justify-center rounded-lg border border-white/[0.05] bg-[#0a0d15]/80 px-4 py-4 text-center">
                         <FileCode className="mb-2 h-5 w-5 text-[#748194]" strokeWidth={1.5} />
@@ -1024,9 +1023,6 @@ export default function Dashboard() {
                     <section className="rounded-xl border border-white/[0.08] bg-[#101d2c]/90">
                       <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-3.5">
                         <h3 className="text-[14px] font-semibold text-white">Recent Code Activities</h3>
-                        <button type="button" className="text-[12px] font-medium text-[#12dce5] hover:text-[#68f7ff]" onClick={() => router.push('/source-code')}>
-                          View Repo
-                        </button>
                       </div>
 
                       <div className="p-4">

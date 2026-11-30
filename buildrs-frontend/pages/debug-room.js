@@ -585,7 +585,6 @@ function CodeTab({ room, code, loading, error, onCopy, copyHint }) {
           <strong>{activeLine || '—'}</strong>
         </div>
         <div className="dbgr-code-context-actions">
-          <Link href="/source-code" className="dbgr-link">Browse Locally</Link>
           <Link href={`/editor?file=${encodeURIComponent(room.openFile || '')}&branch=${encodeURIComponent(room.branch || '')}`} className="dbgr-btn dbgr-btn-outline">
             Open in Code Viewer
           </Link>
@@ -668,13 +667,13 @@ function InvestigationTab({ room, editing, draft, setDraft, onEdit, onCancel, on
       key: 'pullRequest',
       label: 'Pull Request',
       empty: 'No pull request yet',
-      href: room.context?.pullRequest?.href || '/source-code',
+      href: room.context?.pullRequest?.href || '/editor',
     },
     {
       key: 'branch',
       label: 'Branch',
       empty: room.branch || 'No branch linked',
-      href: room.context?.branch?.href || '/source-code',
+      href: room.context?.branch?.href || '/editor',
     },
     {
       key: 'specification',
