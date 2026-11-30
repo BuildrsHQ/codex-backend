@@ -146,7 +146,7 @@ jobs:
         if [ -n "$BASE" ]; then RANGE="${BASE}..HEAD"; fi
         if [ -z "$BASE" ] && [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ]; then RANGE="${BEFORE}..HEAD"; fi
         echo "Scanning git range: $RANGE"
-        /tmp/gitleaks detect --source . --log-opts="$RANGE" --redact --no-banner --exit-code 1
+        /tmp/gitleaks detect --source . --log-opts="$RANGE" --config .gitleaks.toml --redact --no-banner --exit-code 1
 
     - name: Check for exposed .env files
       run: |

@@ -38,7 +38,7 @@ docker run -d --name "$REDIS" --network "$NET" "$REDIS_IMAGE" >/dev/null
 docker run -d --name "$BACKEND" --network "$NET" -p 127.0.0.1:3000:3000 \
   -e NODE_ENV=production \
   -e MONGODB_URI="mongodb://$MONGO:27017/buildrs_smoke" \
-  -e JWT_SECRET="smoke-test-jwt-secret-at-least-32-chars" \
+  -e JWT_SECRET="$(openssl rand -hex 32)" \
   -e SECRET_ENCRYPTION_KEY="$(printf 'a%.0s' $(seq 1 64))" \
   -e FRONTEND_URL="http://127.0.0.1:3001" \
   -e REDIS_URL="redis://$REDIS:6379/0" \

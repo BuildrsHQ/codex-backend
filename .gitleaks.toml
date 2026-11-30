@@ -1,0 +1,6 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Local docker smoke harness uses non-secret dummy env values"
+paths = ['''scripts/docker-smoke\.sh''']
