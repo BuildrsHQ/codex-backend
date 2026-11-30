@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 
-const REFRESH_INTERVAL_MS = 30000;
+const REFRESH_INTERVAL_MS = 60000;
 const CACHE_PREFIX = 'buildrs-page-cache-v1';
 
 function cacheKey(userId, key) {
@@ -48,6 +49,7 @@ export function useCachedData(userId, key, fetcher, options = {}) {
     refreshOnVisibility = true,
     intervalMs = REFRESH_INTERVAL_MS,
     initialData = null,
+    realtimeDomains = ['*'],
   } = options;
 
   const currentUserId = userId ? String(userId) : null;
@@ -55,7 +57,9 @@ export function useCachedData(userId, key, fetcher, options = {}) {
     const cached = readCache(currentUserId, key);
     return cached ?? initialData ?? [];
   });
-  const [loading, setLoading] = useState(() => readCache(currentUserId, key) == null);
+  const hasCachedInitial = readCache(currentUserId, key) != null;
+  const [loading, setLoading] = useState(() => !hasCachedInitial);
+  const hasDataRef = useRef(hasCachedInitial);
   const mounted = useRef(true);
   const requestRef = useRef(null);
   const cacheUserIdRef = useRef(currentUserId);
@@ -68,8 +72,10 @@ export function useCachedData(userId, key, fetcher, options = {}) {
     if (cacheUserIdRef.current === currentUserId) return;
     cacheUserIdRef.current = currentUserId;
     const cached = readCache(currentUserId, key);
+    const hasCached = cached != null;
+    hasDataRef.current = hasCached;
     setData(cached ?? initialData);
-    setLoading(cached == null);
+    setLoading(!hasCached);
   }, [currentUserId, key, initialData]);
 
   const load = useCallback(async () => {
@@ -91,14 +97,17 @@ export function useCachedData(userId, key, fetcher, options = {}) {
   const refresh = useCallback(async () => {
     if (!currentUserId) {
       setLoading(false);
+      hasDataRef.current = false;
       setData([]);
       return;
     }
     try {
-      setLoading(true);
+      // Never wipe already-rendered data back into a skeleton during background sync.
+      if (!hasDataRef.current) setLoading(true);
       const result = await load();
       if (!mounted.current) return;
       if (result.success && result.data !== undefined) {
+        hasDataRef.current = true;
         setData(result.data);
         saveCache(result.data);
       }
@@ -108,6 +117,8 @@ export function useCachedData(userId, key, fetcher, options = {}) {
       if (mounted.current) setLoading(false);
     }
   }, [currentUserId, load, saveCache]);
+
+  const realtimeDomainsKey = Array.isArray(realtimeDomains) ? realtimeDomains.join(',') : String(realtimeDomains || '*');
 
   useEffect(() => {
     mounted.current = true;
@@ -124,16 +135,22 @@ export function useCachedData(userId, key, fetcher, options = {}) {
       document.addEventListener('visibilitychange', onVisible);
     }
 
+    const domainList = realtimeDomainsKey.split(',').map((s) => s.trim()).filter(Boolean);
+    const offRealtime = subscribeRealtimeDomain(domainList.length ? domainList : ['*'], () => {
+      refresh();
+    });
+
     const interval = intervalMs > 0 ? setInterval(refresh, intervalMs) : null;
 
     return () => {
       mounted.current = false;
+      offRealtime();
       if (refreshOnVisibility && onVisible) {
         document.removeEventListener('visibilitychange', onVisible);
       }
       if (interval) clearInterval(interval);
     };
-  }, [currentUserId, refresh, refreshOnVisibility, intervalMs]);
+  }, [currentUserId, refresh, refreshOnVisibility, intervalMs, realtimeDomainsKey]);
 
   const dataBelongsToCurrentUser = cacheUserIdRef.current === currentUserId;
   return {

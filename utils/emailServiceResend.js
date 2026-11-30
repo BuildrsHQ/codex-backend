@@ -5,6 +5,7 @@
 // BuildrsHQ brand look (near-black + teal) with the logo present.
 
 const { renderEmail, BRAND_NAME, FRONTEND_URL } = require('./emailLayout');
+const { TRIAL_DAYS } = require('../config/trial');
 
 const DEFAULT_FROM = 'BuildrsHQ <onboarding@resend.dev>';
 
@@ -102,6 +103,45 @@ const sendOTPEmail = async (email, otp, fullName = 'User') => {
         }
         console.warn('⚠️  Falling back to console output');
         return sendMockOTP(email, otp, fullName);
+    }
+};
+
+// Send a sign-in (two-factor) code. Same transport/fallback rules as sendOTPEmail.
+const sendSignInCodeEmail = async (email, code, fullName = 'User', { context = 'BuildrsHQ' } = {}) => {
+    const RESEND_API_KEY = process.env.RESEND_API_KEY;
+    if (!RESEND_API_KEY) {
+        if (process.env.NODE_ENV === 'production') {
+            return { success: false, error: 'RESEND_API_KEY not configured' };
+        }
+        return sendMockOTP(email, code, fullName);
+    }
+    const emailData = {
+        from: process.env.EMAIL_FROM || DEFAULT_FROM,
+        to: [email],
+        subject: `Your ${context} sign-in code`,
+        html: renderEmail({
+            eyebrow: 'buildrs · sign-in',
+            title: `Hi ${fullName},`,
+            paragraphs: [
+                `Use the code below to finish signing in to <strong>${context}</strong>.`,
+            ],
+            code,
+            codeLabel: 'Sign-in code',
+            info: { label: 'Code expires in 10 minutes. Never share this code.' },
+            paragraphsAfter: [
+                'If you did not try to sign in, change your password immediately.',
+            ],
+        }),
+    };
+    try {
+        const response = await resendFetch(emailData, RESEND_API_KEY);
+        const result = await response.json();
+        if (response.ok) return { success: true, messageId: result.id, provider: 'resend' };
+        throw new Error(result.message || 'Failed to send email');
+    } catch (error) {
+        console.error('❌ Sign-in code email failed:', error.message);
+        if (process.env.NODE_ENV === 'production') return { success: false, error: error.message };
+        return sendMockOTP(email, code, fullName);
     }
 };
 
@@ -230,13 +270,13 @@ const sendTrialWelcomeEmail = async (email, fullName, trialEndsAt) => {
     const emailData = {
         from: process.env.EMAIL_FROM || DEFAULT_FROM,
         to: [email],
-        subject: 'Your 14-day BuildrsHQ trial has started',
+        subject: `Your ${TRIAL_DAYS}-day BuildrsHQ trial has started`,
         html: renderEmail({
             eyebrow: 'buildrs · plan',
             title: 'Welcome to your free trial',
             greeting: `Hi ${fullName},`,
             paragraphs: [
-                'Thanks for trying <strong>BuildrsHQ</strong>. You have 14 days to explore everything we\u2019ve built — at no cost.',
+                `Thanks for trying <strong>BuildrsHQ</strong>. You have ${TRIAL_DAYS} days to explore everything we\u2019ve built — at no cost.`,
             ],
             info: {
                 label: 'Trial ends on',
@@ -346,7 +386,7 @@ const sendTrialExpiredEmail = async (email, fullName) => {
             title: 'Your free trial has ended',
             greeting: `Hi ${fullName},`,
             paragraphs: [
-                'Your 14-day free trial is over — you\u2019re now on the <strong>Free</strong> tier with up to 3 projects and basic AI assistance.',
+                `Your ${TRIAL_DAYS}-day free trial is over — you\u2019re now on the <strong>Free</strong> tier with up to 3 projects and basic AI assistance.`,
                 'Upgrade to keep building without limits:',
             ],
             features: [
@@ -461,6 +501,7 @@ const sendWaitlistReleaseEmail = async (email) => {
 
 module.exports = {
     sendOTPEmail,
+    sendSignInCodeEmail,
     sendWelcomeEmail,
     sendInvitationEmail,
     sendTrialWelcomeEmail,

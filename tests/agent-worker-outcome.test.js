@@ -27,6 +27,8 @@ jest.mock('../utils/agentChangeSet', () => ({
   ensureExecutionWorktree: jest.fn().mockResolvedValue({ success: true }),
   stageChanges: jest.fn().mockResolvedValue({ success: true }),
   buildChangeset: jest.fn(() => []),
+  mergePendingChanges: (_execution, changes) => changes,
+  applyChangesToFileList: (_changes, files) => files,
   summarize: jest.fn(() => ({ filesChanged: [], diffSummary: { filesChanged: 0, insertions: 0, deletions: 0 } })),
   filesWithPendingChanges: (_e, files) => files,
 }));
@@ -88,4 +90,33 @@ test('a run with a failed model call is an error, not a completed run', async ()
   await runOnce();
   expect(posted.find((m) => m.type === 'error')?.error).toMatch(/no answer text/);
   expect(posted.find((m) => m.type === 'complete')).toBeUndefined();
+});
+
+test('progress lists proposed file changes and never forwards private model reasoning', async () => {
+  mockRequestChangeSet.mockImplementation(async ({ onThought }) => {
+    onThought({ type: 'thinking', message: 'private chain of thought must not be shown' });
+    return {
+      success: true,
+      planOnly: false,
+      changes: [{ path: 'app/page.tsx', action: 'update', content: 'export default function Page() {}' }],
+      content: '## Implementation Plan\n- Update the page',
+      attemptsUsed: 1,
+      attempts: [],
+    };
+  });
+  await runOnce();
+
+  const progress = posted.filter((message) => message.type === 'progress').map((message) => message.payload);
+  expect(progress).toEqual(expect.arrayContaining([
+    expect.objectContaining({
+      phase: 'file_change',
+      message: 'Prepared file update: app/page.tsx',
+      metadata: expect.objectContaining({ path: 'app/page.tsx', action: 'update' }),
+    }),
+    expect.objectContaining({
+      phase: 'tool_start',
+      metadata: expect.objectContaining({ tool: 'AI code generation' }),
+    }),
+  ]));
+  expect(JSON.stringify(progress)).not.toContain('private chain of thought');
 });

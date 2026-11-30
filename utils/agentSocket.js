@@ -19,8 +19,9 @@ const containerWorker = require('./containerWorker');
 const { execSync } = require('child_process');
 const { notifyAgentEvent } = require('./notificationTriggers');
 const CreditPoolService = require('./creditPoolService');
-const { trimToLast, MAX_TWEAKS } = require('./retention');
+const { trimToLast, MAX_AGENT_LOG, MAX_TWEAKS } = require('./retention');
 const { resolveProjectId, projectFileQuery } = require('./fileScope');
+const { extractPlanText } = require('./agentPlan');
 
 // `metadata` is a Mongoose Map: prefer .get(), but tolerate plain objects too.
 function metaValue(execution, key) {
@@ -38,13 +39,6 @@ function setMetaValue(execution, key, value) {
   }
   if (typeof meta.set === 'function') meta.set(key, value);
   else meta[key] = value;
-}
-
-function extractPlanText(content) {
-  const text = String(content || '').trim();
-  if (!text) return '';
-  const match = text.match(/(?:^|\n)(?:#{1,4}\s*)?(?:implementation\s+)?plan\b[\s\S]*/i);
-  return (match ? match[0] : text).slice(0, 8000).trim();
 }
 
 // Re-check the execution's stored workspace at approval time. Membership can
@@ -375,6 +369,12 @@ class AgentSocketHandler {
       || execution.status === 'failed'
       || (execution.logs || []).some((entry) => /error|fail/i.test(String(entry?.message || '')));
     try {
+      if (!this.executions.has(String(execution._id))) return;
+      const qStatus = AgentExecution.findById(execution._id);
+      const freshStatus = qStatus && typeof qStatus.select === 'function'
+        ? await qStatus.select('status').lean()
+        : await qStatus;
+      if (['cancelled', 'rejected'].includes(freshStatus?.status)) return;
       execution.status = 'running';
       if (!options.keepLogs) {
         execution.logs = [{ timestamp: new Date(), message: 'Agent execution started' }];
@@ -461,17 +461,43 @@ class AgentSocketHandler {
         model,
       });
 
-      const emitProgress = (message, phase = 'progress') => {
-        realtimeBus.emitAgentProgress(socket.userId, {
-          type: 'progress',
+      const emitProgress = (message, phase = 'progress', metadata = null) => {
+        const event = {
+          timestamp: new Date().toISOString(),
           executionId: execution._id,
           status: 'running',
           phase,
           message,
+          ...(metadata ? { metadata } : {}),
+        };
+        AgentExecution.updateOne(
+          { _id: execution._id, status: { $in: ['queued', 'running'] } },
+          {
+            $push: {
+              terminalLog: {
+                $each: [{
+                  timestamp: new Date(event.timestamp),
+                  type: phase,
+                  message,
+                  ...(metadata ? { metadata } : {}),
+                }],
+                $slice: -MAX_AGENT_LOG,
+              },
+            },
+          }
+        ).catch((error) => console.error('[agent-socket] could not persist progress:', error.message));
+        realtimeBus.emitAgentProgress(socket.userId, {
+          type: 'progress',
+          ...event,
         });
-        socket.emit('agent:progress', { executionId: execution._id, status: 'running', phase, message });
+        socket.emit('agent:progress', event);
       };
       emitProgress(`Assembling context (${codeContext.files.length} relevant file(s), ${codeContext.fileManifest.total} in manifest)...`, 'context_assembly');
+      emitProgress('Requesting an implementation from the selected AI model', 'tool_start', {
+        tool: 'AI code generation',
+        provider,
+        model,
+      });
 
       const result = await agentRunner.requestChangeSet({
         messages,
@@ -487,12 +513,27 @@ class AgentSocketHandler {
             : `Agent response had no applicable changes; retrying (${attempt}/${maxAttempts})...`,
           'generation'
         ),
-        onThought: ({ type, message }) => emitProgress(message, type || 'thinking'),
+        onThought: () => {},
       });
 
       if (!result.success) {
+        emitProgress('AI code generation did not return a usable result', 'tool_result', {
+          tool: 'AI code generation',
+          outcome: 'failed',
+        });
         throw new Error(result.error || 'Agent execution failed without an error message');
       }
+      emitProgress(
+        result.planOnly
+          ? 'AI code generation returned a plan without file changes'
+          : `AI code generation prepared ${result.changes?.length || 0} file change(s)`,
+        'tool_result',
+        {
+          tool: 'AI code generation',
+          outcome: result.planOnly ? 'plan_only' : 'passed',
+          changeCount: result.changes?.length || 0,
+        }
+      );
 
       if (result.planOnly) {
         // No applicable file change after every repair attempt: a failed run,
@@ -508,6 +549,12 @@ class AgentSocketHandler {
         setMetaValue(execution, 'planOnly', true);
         setMetaValue(execution, 'attemptsUsed', result.attemptsUsed);
         execution.logs.push({ timestamp: new Date(), message });
+        if (!this.executions.has(String(execution._id))) return;
+        const qPlan = AgentExecution.findById(execution._id);
+        const freshPlan = qPlan && typeof qPlan.select === 'function'
+          ? await qPlan.select('status').lean()
+          : await qPlan;
+        if (['cancelled', 'rejected'].includes(freshPlan?.status)) { await refundCredit(); return; }
         await execution.save();
         await refundCredit();
         await this.syncTaskExecution(taskId, socket.userId, 'failed', { error: message, message });
@@ -540,15 +587,46 @@ class AgentSocketHandler {
       // applies the whole reviewed branch state to the VFS.
       const changes = agentChangeSet.mergePendingChanges(execution, result.changes);
       const { filesChanged, diffSummary } = agentChangeSet.summarize(changes, codeFiles);
-      if (workspaceId) {
-        const staged = await agentChangeSet.stageChanges(workspaceId, changes, {
-          message: `Agent: ${execution.taskTitle}`.slice(0, 200),
-          branch: metaValue(execution, 'agentBranch') || execution.branch,
-          projectId,
-          executionId: execution._id.toString(),
+      changes.forEach((change) => {
+        const action = String(change.action || 'update').toLowerCase();
+        const description = ['delete', 'remove'].includes(action)
+          ? 'Prepared deletion'
+          : ['create', 'created', 'add', 'added'].includes(action)
+            ? 'Prepared new file'
+            : 'Prepared file update';
+        emitProgress(`${description}: ${change.path}`, 'file_change', {
+          path: change.path,
+          action,
         });
-        if (!staged.success || !staged.committed) {
-          throw new Error(`Could not stage agent changes on branch ${metaValue(execution, 'agentBranch') || execution.branch}: ${staged.error || staged.reason || 'commit did not complete'}`);
+      });
+      if (workspaceId) {
+        emitProgress(
+          `Staging ${changes.length} proposed file change(s) on the agent branch`,
+          'tool_start',
+          { tool: 'git stage and commit', branch: metaValue(execution, 'agentBranch') || execution.branch }
+        );
+        try {
+          const staged = await agentChangeSet.stageChanges(workspaceId, changes, {
+            message: `Agent: ${execution.taskTitle}`.slice(0, 200),
+            branch: metaValue(execution, 'agentBranch') || execution.branch,
+            projectId,
+            executionId: execution._id.toString(),
+          });
+          if (!staged.success || !staged.committed) {
+            throw new Error(`Could not stage agent changes on branch ${metaValue(execution, 'agentBranch') || execution.branch}: ${staged.error || staged.reason || 'commit did not complete'}`);
+          }
+          emitProgress(
+            `Staged ${changes.length} file change(s) on the agent branch`,
+            'tool_result',
+            { tool: 'git stage and commit', outcome: 'passed', branch: metaValue(execution, 'agentBranch') || execution.branch }
+          );
+        } catch (error) {
+          emitProgress('Git staging did not complete', 'tool_result', {
+            tool: 'git stage and commit',
+            outcome: 'failed',
+            branch: metaValue(execution, 'agentBranch') || execution.branch,
+          });
+          throw error;
         }
       }
 
@@ -569,6 +647,12 @@ class AgentSocketHandler {
       execution.plan = extractPlanText(result.content);
       setMetaValue(execution, 'planOnly', false);
       setMetaValue(execution, 'attemptsUsed', result.attemptsUsed);
+      if (!this.executions.has(String(execution._id))) return;
+      const qMid = AgentExecution.findById(execution._id);
+      const freshMid = qMid && typeof qMid.select === 'function'
+        ? await qMid.select('status').lean()
+        : await qMid;
+      if (['cancelled', 'rejected'].includes(freshMid?.status)) return;
       await execution.save();
       await this.syncTaskExecution(taskId, socket.userId, 'awaiting_approval', {
         message: `Agent staged ${changes.length} file change(s); awaiting approval`,
@@ -633,19 +717,36 @@ class AgentSocketHandler {
     if (!execution || String(execution.userId) !== String(socket.userId)) {
       return socket.emit('agent:error', { message: 'Execution not found' });
     }
+    if (['approved', 'completed', 'rejected', 'cancelled'].includes(execution.status)) {
+      return socket.emit('agent:error', { message: 'Session is already finished' });
+    }
 
-    execution.status = 'failed';
-    execution.logs.push({ timestamp: new Date(), message: 'Execution cancelled by user' });
-    await execution.save();
+    const cancelNow = new Date();
+    await AgentExecution.updateOne(
+      { _id: execution._id, status: { $nin: ['approved', 'completed', 'rejected', 'cancelled'] } },
+      {
+        $set: { status: 'cancelled', completedAt: cancelNow, rejectionReason: 'Stopped by user' },
+        $push: { logs: { timestamp: cancelNow, message: 'Execution cancelled by user' } },
+      }
+    );
+
+    const creditsCharged = Number(metaValue(execution, 'creditsCharged') || 0);
+    const creditRefunded = Boolean(metaValue(execution, 'creditRefunded'));
+    if (!creditRefunded && creditsCharged > 0) {
+      const refund = await CreditPoolService['refundCredits'](socket.userId, creditsCharged).catch(() => null);
+      if (refund?.success) {
+        await AgentExecution.updateOne({ _id: execution._id }, { $set: { 'metadata.creditRefunded': true } }).catch(() => {});
+      }
+    }
 
     this.executions.delete(executionId);
 
-    socket.emit('agent:cancelled', { executionId, status: 'failed' });
+    socket.emit('agent:cancelled', { executionId, status: 'cancelled' });
 
     realtimeBus.emitAgentProgress(socket.userId, {
       type: 'cancel',
       executionId,
-      status: 'failed',
+      status: 'cancelled',
     });
   }
 
@@ -686,12 +787,20 @@ class AgentSocketHandler {
       return socket.emit('agent:error', { message: result.message });
     }
 
-    socket.emit('agent:approved', { execution, taskId, message: 'Changes approved and merged' });
+    socket.emit('agent:approved', {
+      execution: result.execution || execution,
+      taskId,
+      autoDeploy: result.autoDeploy || null,
+      message: result.autoDeploy?.triggered && result.autoDeploy?.subdomain
+        ? `Changes approved and merged — auto-deploying ${result.autoDeploy.subdomain}.buildrshq.dev`
+        : 'Changes approved and merged',
+    });
 
     realtimeBus.emitAgentProgress(socket.userId, {
       type: 'approve',
       executionId,
       status: 'completed',
+      autoDeploy: result.autoDeploy || null,
     });
   }
 

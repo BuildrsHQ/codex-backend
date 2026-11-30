@@ -839,4 +839,89 @@ describe('deployment self-heal worker', () => {
       type: 'deployment_heal_failed',
     }));
   });
+
+  test('is enabled by default when DEPLOY_SELF_HEAL_ENABLED is unset, and disables when set to false', () => {
+    const prev = process.env.DEPLOY_SELF_HEAL_ENABLED;
+    delete process.env.DEPLOY_SELF_HEAL_ENABLED;
+    jest.resetModules();
+    const freshDefault = jest.requireActual('../utils/deploymentSelfHeal');
+    expect(freshDefault._config.ENABLED).toBe(true);
+
+    process.env.DEPLOY_SELF_HEAL_ENABLED = 'false';
+    jest.resetModules();
+    const freshDisabled = jest.requireActual('../utils/deploymentSelfHeal');
+    expect(freshDisabled._config.ENABLED).toBe(false);
+
+    if (prev === undefined) delete process.env.DEPLOY_SELF_HEAL_ENABLED;
+    else process.env.DEPLOY_SELF_HEAL_ENABLED = prev;
+  });
+
+  test('falls back to project-scoped CodeFiles when workspace-scoped query finds none', async () => {
+    const dep = deployment({ workspaceId: 'stale-workspace', fault: 'user' });
+    Deployment.findOneAndUpdate.mockResolvedValue(dep);
+    CodeFile.find
+      .mockReturnValueOnce(filesQuery([]))
+      .mockReturnValueOnce(filesQuery([
+        { _id: 'file-2', name: 'server.js', path: '/', language: 'javascript', company: null },
+      ]))
+      .mockReturnValueOnce(filesQuery([]));
+
+    agentOrchestrator.executeAgenticLoop.mockResolvedValue({
+      success: true,
+      iterations: [{
+        action: { tool: 'edit_file', parameters: { fileId: 'file-2' } },
+        result: { success: true },
+      }],
+      summary: { finalThought: 'Fixed server entrypoint.' },
+    });
+
+    const result = await selfHeal.processDeployment('deployment-id');
+    expect(result.healed).toBe(true);
+    expect(redeployDeployment).toHaveBeenCalled();
+  });
+
+  test('uses at least 4096 max tokens so AI file-repair output is not truncated mid-JSON', () => {
+    expect(selfHeal._config.AGENT_MAX_TOKENS).toBeGreaterThanOrEqual(4096);
+  });
+
+  test('summarizeRootCause strips ANSI sequences and extracts concise high-signal failure lines', () => {
+    const line = selfHeal.summarizeRootCause({
+      failureStage: 'build',
+      errorMessage: 'Build failed',
+      buildLogs: '\u001b[31mnpm ERR!\u001b[0m Cannot find module "zod"\n  at Object.<anonymous> (index.js:1:1)',
+      runtimeLogs: '',
+    });
+    expect(line).toContain('Cannot find module "zod"');
+    expect(line).not.toContain('\u001b[');
+  });
+
+  test('runs follow-up AI pass cleanly when validation catches an error after edits', async () => {
+    const autoValidator = require('../utils/autoValidator');
+    Deployment.findOneAndUpdate.mockResolvedValue(deployment({ fault: 'user', failureStage: 'build' }));
+    agentOrchestrator.executeAgenticLoop
+      .mockResolvedValueOnce({
+        success: true,
+        iterations: [{
+          action: { tool: 'edit_file', parameters: { fileId: 'file-id' } },
+          result: { success: true },
+        }],
+        summary: { finalThought: 'Fixed dependency' },
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        iterations: [{
+          action: { tool: 'edit_file', parameters: { fileId: 'file-id' } },
+          result: { success: true },
+        }],
+        summary: { finalThought: 'Fixed syntax follow-up' },
+      });
+    autoValidator.validate
+      .mockResolvedValueOnce({ success: false, errors: [{ message: 'Unexpected token }' }] })
+      .mockResolvedValueOnce({ success: true, errors: [] });
+
+    const result = await selfHeal.processDeployment('deployment-id');
+    expect(result.healed).toBe(true);
+    expect(agentOrchestrator.executeAgenticLoop).toHaveBeenCalledTimes(2);
+    expect(redeployDeployment).toHaveBeenCalled();
+  });
 });

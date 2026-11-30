@@ -94,7 +94,7 @@ const LAYERS = [
       ['Authentication', 'JWT sessions plus Google and GitHub OAuth.', 'JWT · OAuth'],
       ['Audit logs', 'Every impactful action recorded and reviewable.', 'compliance'],
       ['SSO', 'Single sign-on for the enterprise tier.', 'SOC 2-ready'],
-      ['Global payments', 'Stripe, Paystack, and Flutterwave for teams everywhere — with verified webhooks.', '3 rails · webhook'],
+      ['Global payments', 'Paystack and Flutterwave for teams everywhere — with verified webhooks.', '2 rails · webhook'],
     ],
   },
 ];
@@ -289,14 +289,14 @@ export default function Features() {
             </div>
             <div className="group rounded-xl border border-[#ffffff10] bg-[#121821] p-5 transition-colors hover:bg-[#161d29]">
               <div className="flex items-start justify-between gap-3">
-                <p className="text-[13.5px] font-medium leading-snug text-white">Multi-rail billing (Stripe/Paystack/Flutterwave)</p>
+                <p className="text-[13.5px] font-medium leading-snug text-white">Multi-rail billing (Paystack/Flutterwave)</p>
                 <span className="mkt-pill partial">Partial</span>
               </div>
               <p className="mkt-mono mt-3 text-[10.5px] uppercase tracking-widest text-figma-text-faint">paymentRouter · billingCron</p>
             </div>
             <div className="group rounded-xl border border-[#ffffff10] bg-[#121821] p-5 transition-colors hover:bg-[#161d29]">
               <div className="flex items-start justify-between gap-3">
-                <p className="text-[13.5px] font-medium leading-snug text-white">Verified webhooks (3 rails, raw-body + timing-safe)</p>
+                <p className="text-[13.5px] font-medium leading-snug text-white">Verified webhooks (Paystack &amp; Flutterwave, raw-body + timing-safe)</p>
                 <span className="mkt-pill live">Live</span>
               </div>
               <p className="mkt-mono mt-3 text-[10.5px] uppercase tracking-widest text-figma-text-faint">webhookSecurity</p>

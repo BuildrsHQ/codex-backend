@@ -3,12 +3,13 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import {
-  BellOff, Square, SquareCheckBig, Trash2, Loader2, Settings2, Lock,
+  BellOff, Trash2, Loader2, Settings2, Lock, Check,
 } from 'lucide-react';
 import Sidebar from '../components/Sidebar';
 import AuthGuard from '../components/AuthGuard';
 import useAuthStore from '../store/authStore';
 import useToastStore from '../store/toastStore';
+import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 import {
   useNotificationStore,
   notificationApi,
@@ -57,6 +58,7 @@ const isUrgent = (notification) =>
 const isLocked = (notification) => notification.locked === true;
 
 function formatNotificationTime(iso) {
+  if (!iso) return '';
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return '';
   const now = new Date();
@@ -64,10 +66,16 @@ function formatNotificationTime(iso) {
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
   const isYesterday = date.toDateString() === yesterday.toDateString();
-  const time = date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase();
-  if (sameDay) return `Today ${time}`;
-  if (isYesterday) return `Yesterday ${time}`;
-  return `${date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} ${time}`;
+
+  const timeStr = new Intl.DateTimeFormat('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  }).format(date).toLowerCase().replace(/\s+([ap]m)/, '$1');
+
+  if (sameDay) return `Today ${timeStr}`;
+  if (isYesterday) return `Yesterday ${timeStr}`;
+  return `${date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} ${timeStr}`;
 }
 
 function matchesFilter(notification, filter) {
@@ -131,6 +139,19 @@ export default function Notifications() {
     })();
     return () => { cancelled = true; };
   }, [filter, fetchPage]);
+
+  useEffect(() => {
+    return subscribeRealtimeDomain(['notifications'], () => {
+      fetchPage(0, filterRef.current).then((res) => {
+        if (!res?.success) return;
+        const rows = res.notifications || [];
+        setList(rows);
+        fetchedRef.current = rows.length;
+        setTotal(res.total ?? rows.length);
+        setFilteredTotal(res.filteredTotal ?? rows.length);
+      }).catch(() => {});
+    });
+  }, [fetchPage]);
 
   // Live socket arrivals (prepended to the shared store) join the page list
   // when they match the active filter.
@@ -271,7 +292,7 @@ export default function Notifications() {
           <div className="workspace-content">
             <div className="notif-page">
               <header className="notif-head">
-                <p className="notif-crumb">Manage / Notification</p>
+                <p className="notif-crumb">MANAGE / NOTIFICATION</p>
                 <h1 className="notif-title">Notifications</h1>
                 <p className="notif-subtitle">
                   Stay updated on project activities, tasks, AI agents, audits and workspace events
@@ -304,7 +325,9 @@ export default function Notifications() {
                   {selectMode ? (
                     <>
                       <button type="button" className="notif-action-btn" onClick={toggleSelectAll}>
-                        <SquareCheckBig className="notif-action-icon checked" />
+                        <span className="notif-custom-checkbox checked">
+                          <Check className="w-3.5 h-3.5 stroke-[3]" />
+                        </span>
                         Unselect All
                       </button>
                       <button
@@ -313,18 +336,18 @@ export default function Notifications() {
                         onClick={handleDeleteSelected}
                         disabled={!selected.size}
                       >
-                        <Trash2 className="notif-action-icon" />
-                        Delete All{selected.size ? ` (${selected.size})` : ''}
+                        <Trash2 className="w-4 h-4 text-slate-300" />
+                        {selected.size === list.length ? 'Delete All' : `Delete (${selected.size})`}
                       </button>
                     </>
                   ) : (
                     <>
                       <button type="button" className="notif-action-btn" onClick={toggleSelectAll} disabled={!list.length}>
-                        <Square className="notif-action-icon" />
+                        <span className="notif-custom-checkbox" />
                         Select All
                       </button>
                       <button type="button" className="notif-action-btn" onClick={handleMarkAllRead} disabled={!count}>
-                        <Square className="notif-action-icon" />
+                        <span className="notif-custom-checkbox" />
                         Mark all as Read
                       </button>
                     </>
@@ -334,13 +357,15 @@ export default function Notifications() {
 
               {loading ? (
                 <div className="notif-empty-card">
-                  <Loader2 className="w-6 h-6 notif-spin" />
+                  <Loader2 className="w-6 h-6 notif-spin text-cyan-400" />
                   <p className="notif-muted">Loading notifications…</p>
                 </div>
               ) : list.length === 0 ? (
                 <div className="notif-empty-card">
-                  <span className="notif-empty-icon"><BellOff className="w-7 h-7" /></span>
-                  <p className="notif-empty-eyebrow">Zero_Notifications</p>
+                  <div className="notif-empty-icon">
+                    <BellOff className="w-6 h-6 stroke-[1.5]" />
+                  </div>
+                  <p className="notif-empty-eyebrow">ZERO_NOTIFICATIONS</p>
                   <h2 className="notif-empty-title">No Notification Received</h2>
                   <p className="notif-muted">All your notifications activities on the platform will be shown here</p>
                 </div>
@@ -348,60 +373,56 @@ export default function Notifications() {
                 <div className="notif-rows">
                   {list.map((notification) => {
                     const isSelected = selected.has(notification._id);
-                    const urgent = isUrgent(notification);
                     const locked = isLocked(notification);
                     return (
                       <article
                         key={notification._id}
-                        className={`notif-row-card ${isSelected ? 'notif-row-selected' : ''} ${
-                          urgent ? 'notif-row-urgent' : ''
-                        } ${locked ? 'notif-row-locked' : ''}`}
+                        className={`notif-row-card ${isSelected ? 'selected' : ''}`}
                         onClick={() => {
                           if (selectMode) toggleSelected(notification._id);
                           else openNotification(notification);
                         }}
                       >
-                        {selectMode && (
-                          <button
-                            type="button"
-                            className={`notif-check ${isSelected ? 'checked' : ''}`}
-                            aria-label={
-                              locked
-                                ? 'This notification cannot be deleted'
-                                : isSelected
-                                  ? 'Deselect notification'
-                                  : 'Select notification'
-                            }
-                            aria-pressed={isSelected}
-                            aria-disabled={locked}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              toggleSelected(notification._id);
-                            }}
-                          >
-                            {locked ? (
-                              <Lock className="w-5 h-5 notif-lock-icon" />
-                            ) : isSelected ? (
-                              <SquareCheckBig className="w-5 h-5" />
-                            ) : (
-                              <Square className="w-5 h-5" />
-                            )}
-                          </button>
-                        )}
-
-                        <div className="notif-row-main">
-                          <h3 className="notif-row-title">
-                            {!notification.read && <span className="notif-unread-dot" />}
-                            {notification.title}
-                            {urgent && <span className="notif-urgent-tag">Urgent</span>}
-                          </h3>
-                          <p className="notif-row-message">{notification.message}</p>
-                          {locked && (
-                            <p className="notif-row-note">
-                              <Lock className="notif-row-note-icon" aria-hidden="true" />
-                              Can&apos;t be deleted — removed automatically when your trial ends
-                            </p>
+                        <div className="notif-row-left">
+                          {selectMode && (
+                            <button
+                              type="button"
+                              className="notif-check-btn"
+                              aria-label={
+                                locked
+                                  ? 'This notification cannot be deleted'
+                                  : isSelected
+                                    ? 'Deselect notification'
+                                    : 'Select notification'
+                              }
+                              aria-pressed={isSelected}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleSelected(notification._id);
+                              }}
+                            >
+                              {locked ? (
+                                <Lock className="w-4 h-4 text-amber-400" />
+                              ) : isSelected ? (
+                                <span className="notif-custom-checkbox checked">
+                                  <Check className="w-3.5 h-3.5 stroke-[3]" />
+                                </span>
+                              ) : (
+                                <span className="notif-custom-checkbox" />
+                              )}
+                            </button>
                           )}
+
+                          <div className="notif-row-main">
+                            <h3 className="notif-row-title">{notification.title}</h3>
+                            <p className="notif-row-message">{notification.message}</p>
+                            {locked && (
+                              <p className="notif-row-note">
+                                <Lock className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
+                                Can&apos;t be deleted — removed automatically when your trial ends
+                              </p>
+                            )}
+                          </div>
                         </div>
 
                         {!selectMode && (

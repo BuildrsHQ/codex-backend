@@ -53,6 +53,18 @@ function emitDeploymentUpdate(userId, payload) {
     return true;
 }
 
+// Push project/task/spec changes to the owning user's sockets on /collab
+// so /projects and ProjectDetails refresh or patch immediately without polling.
+function emitProjectUpdate(userId, payload) {
+    if (!_io || !userId) return false;
+    _io.of('/collab').to(`agent:${userId}`).emit('project:update', {
+        userId: String(userId),
+        timestamp: new Date().toISOString(),
+        ...payload,
+    });
+    return true;
+}
+
 // Push a notification to a user's sockets on the /notifications namespace.
 // Called after the notification row is persisted, so a client that misses the
 // push can still fetch it from the REST API.
@@ -122,6 +134,7 @@ function emitWorkspaceChange(workspaceId, event, data) {
     };
 
     _io.to(`workspace:${workspaceId}`).emit('workspace:change', payload);
+    _io.of('/collab').to(`workspace:${workspaceId}`).emit('workspace:change', payload);
 
     const terminalNamespace = _io.of('/terminal');
     terminalNamespace.emit('workspace:change', payload);
@@ -170,4 +183,4 @@ function emitSubagentError(userId, payload) {
     return true;
 }
 
-module.exports = { setIO, emitCollab, emitSandbox, emitAgentProgress, emitAgentExecutionStatus, emitDeploymentUpdate, emitNotification, emitNotificationRemoved, emitProfileUpdate, emitWorkspaceChange, emitSubagentSpawned, emitSubagentProgress, emitSubagentComplete, emitSubagentError, emitNotificationCount };
+module.exports = { setIO, emitCollab, emitSandbox, emitAgentProgress, emitAgentExecutionStatus, emitDeploymentUpdate, emitProjectUpdate, emitNotification, emitNotificationRemoved, emitProfileUpdate, emitWorkspaceChange, emitSubagentSpawned, emitSubagentProgress, emitSubagentComplete, emitSubagentError, emitNotificationCount };

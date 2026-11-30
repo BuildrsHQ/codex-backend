@@ -4,7 +4,7 @@
  *
  * Models and services are mocked so nothing touches git or MongoDB.
  */
-jest.mock('../models/CodeFile', () => ({ find: jest.fn(), create: jest.fn() }));
+jest.mock('../models/CodeFile', () => ({ find: jest.fn(), findOne: jest.fn(), updateOne: jest.fn(), create: jest.fn() }));
 jest.mock('../utils/codeSearchService', () => ({ updateFile: jest.fn(), deleteFile: jest.fn() }));
 jest.mock('../utils/gitService', () => ({
   writeWorkingTree: jest.fn(),
@@ -336,6 +336,59 @@ describe('applyToVFS', () => {
     expect(CodeFile.create).not.toHaveBeenCalled();
     expect(CodeFile.find).not.toHaveBeenCalled();
     expect(result.applied).toBe(0);
+  });
+
+  test('recovers via updateOne when existing.save() hits an E11000 pathKey conflict', async () => {
+    const dupErr = Object.assign(new Error('E11000 duplicate key error index: pathKey_1'), { code: 11000 });
+    const existing = {
+      _id: 'u-dup',
+      name: 'App.tsx',
+      path: '/src',
+      content: 'old',
+      save: jest.fn().mockRejectedValue(dupErr),
+    };
+    CodeFile.find.mockResolvedValue([existing]);
+    CodeFile.updateOne.mockResolvedValue({ matchedCount: 1, modifiedCount: 1 });
+
+    const result = await agentChangeSet.applyToVFS(
+      'ws',
+      [{ path: 'src/App.tsx', action: 'update', language: 'typescript', content: 'updated body' }],
+      { userId: 'user1', projectId: 'project-1' }
+    );
+
+    expect(CodeFile.updateOne).toHaveBeenCalledWith(
+      { _id: 'u-dup' },
+      { $set: expect.objectContaining({ content: 'updated body', language: 'typescript', lastModifiedBy: 'user1' }) }
+    );
+    expect(result).toMatchObject({ success: true, updated: 1, applied: 1 });
+  });
+
+  test('recovers via findOne + update when CodeFile.create() hits an E11000 pathKey conflict', async () => {
+    const dupErr = Object.assign(new Error('E11000 duplicate key error index: pathKey_1'), { code: 11000 });
+    const legacyDoc = {
+      _id: 'legacy-1',
+      name: 'App.tsx',
+      path: '/src/App.tsx',
+      content: 'legacy',
+      save: jest.fn(async function () { return this; }),
+    };
+    CodeFile.find.mockResolvedValue([]);
+    CodeFile.create.mockRejectedValue(dupErr);
+    CodeFile.findOne.mockResolvedValue(legacyDoc);
+
+    const result = await agentChangeSet.applyToVFS(
+      'ws',
+      [{ path: 'src/App.tsx', action: 'update', language: 'typescript', content: 'new body' }],
+      { userId: 'user1', projectId: 'project-1' }
+    );
+
+    expect(CodeFile.findOne).toHaveBeenCalledWith(expect.objectContaining({
+      company: 'ws',
+      project: 'project-1',
+    }));
+    expect(legacyDoc.save).toHaveBeenCalled();
+    expect(legacyDoc.content).toBe('new body');
+    expect(result).toMatchObject({ success: true, updated: 1, applied: 1 });
   });
 });
 

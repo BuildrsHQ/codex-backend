@@ -63,8 +63,15 @@ export default function LiveExecutionDrawer({ taskId, isOpen, onClose, execution
     });
 
     socket.on('agent:approved', (data) => {
-      writeln('Changes approved and merged');
-      setValidationStatus({ success: true, message: 'Merged' });
+      writeln(
+        data?.autoDeploy?.triggered && data?.autoDeploy?.subdomain
+          ? `Changes approved and merged — auto-deploying ${data.autoDeploy.subdomain}.buildrshq.dev`
+          : 'Changes approved and merged'
+      );
+      setValidationStatus({
+        success: true,
+        message: data?.autoDeploy?.triggered ? 'Merged & Auto-Deploying' : 'Merged',
+      });
     });
 
     socket.on('agent:rejected', (data) => {

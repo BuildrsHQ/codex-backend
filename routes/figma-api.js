@@ -12,6 +12,7 @@ const { normalizeNodeId, parseFigmaUrl, listPagesAndFrames } = require('../utils
 const { getNodeImageUrls } = require('../utils/figmaContextService');
 const { fetchAllFiles, describeFigmaError } = require('../utils/figmaLibrary');
 const { saveDesignSnapshot } = require('../utils/figmaSnapshot');
+const { decodeSceneFrames } = require('../utils/figmaSceneDecoder');
 const crypto = require('crypto');
 
 // Normalize the backend origin so a `BACKEND_URL` ending in `/api` or a slash
@@ -303,6 +304,47 @@ router.post('/files/sync', authenticateToken, async (req, res) => {
             return res.status(400).json({ success: false, message: 'Connect Figma first.' });
         }
         return handleFigmaError(req, res, error);
+    }
+});
+
+// Decode raw Figma multiplayer WebSocket / Kiwi frames captured inside the
+// user's figma.com tab by the Buildrs Figma Helper extension (no PAT/OAuth).
+router.post('/helper/decode-scene', authenticateToken, (req, res) => {
+    const fileKey = parseFigmaFileKey(req.body?.fileKey);
+    if (!fileKey) {
+        return res.status(400).json({ success: false, message: 'Valid Figma file key is required.' });
+    }
+
+    const frames = req.body?.frames;
+    if (!Array.isArray(frames) || !frames.length) {
+        return res.status(400).json({
+            success: false,
+            code: 'NO_CAPTURED_FRAMES',
+            message: 'No Figma session packets captured yet. Open this design once in figma.com and reload.',
+        });
+    }
+
+    try {
+        const nodeId = req.body?.nodeId ? (normalizeNodeId(req.body.nodeId) || String(req.body.nodeId).replace('-', ':')) : null;
+        const decoded = decodeSceneFrames(frames, {
+            fileKey,
+            fileName: typeof req.body?.fileName === 'string' ? req.body.fileName : null,
+            nodeId,
+        });
+        return res.json({
+            success: true,
+            source: 'helper',
+            file: decoded.file,
+            pages: decoded.pages,
+            ...(decoded.node ? { node: decoded.node } : {}),
+        });
+    } catch (error) {
+        const status = error.code === 'NO_SCHEMA_PACKET' || error.code === 'NO_SCENE_NODES' ? 422 : 400;
+        return res.status(status).json({
+            success: false,
+            code: error.code || 'DECODE_FAILED',
+            message: error.message || 'Could not decode Figma session frames.',
+        });
     }
 });
 

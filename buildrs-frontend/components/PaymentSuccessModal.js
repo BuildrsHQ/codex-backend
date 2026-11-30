@@ -3,14 +3,23 @@ import { X, Check, Download } from 'lucide-react';
 import { planById, planName } from '../lib/plans';
 
 const PROVIDER_LABELS = {
-  stripe: 'Stripe',
   paystack: 'Paystack',
   flutterwave: 'Flutterwave',
 };
 
-function money(amount) {
+const CURRENCY_SYMBOLS = {
+  USD: '$',
+  NGN: '₦',
+  GHS: 'GH₵',
+  ZAR: 'R',
+  KES: 'KSh',
+};
+
+function money(amount, currency = 'USD') {
   if (amount == null) return '—';
-  return `$${Number(amount).toFixed(2)}`;
+  const cur = String(currency || 'USD').toUpperCase();
+  const sym = CURRENCY_SYMBOLS[cur] || `${cur} `;
+  return `${sym}${Number(amount).toFixed(2)}`;
 }
 
 function formatDate(value) {
@@ -54,6 +63,7 @@ export default function PaymentSuccessModal({ state, user, variant = 'payment', 
   const tierLabel = planName(state?.tier);
   const billedTo = user?.name || user?.email || 'your account';
   const provider = state?.paymentProvider ? PROVIDER_LABELS[state.paymentProvider] : null;
+  const currency = state?.pricing?.currency || 'USD';
   const renewsOn = formatDate(state?.nextBillingDate || state?.endDate);
 
   // A receipt built only from values the API actually returned — no invented
@@ -62,7 +72,7 @@ export default function PaymentSuccessModal({ state, user, variant = 'payment', 
     const rows = [
       ['Plan', `${tierLabel} Plan (${interval === 'yearly' ? '1 Year' : '1 Month'} Subscription)`],
       ['Billed to', billedTo],
-      ['Amount', `${money(amount)} USD`],
+      ['Amount', `${money(amount, currency)} ${currency}`],
       ['Payment method', provider || 'Not recorded'],
       ['Status', 'Paid & Confirmed'],
       [renewsOn ? 'Next billing date' : 'Generated', renewsOn || formatDate(new Date())],
@@ -109,10 +119,16 @@ export default function PaymentSuccessModal({ state, user, variant = 'payment', 
         </div>
 
         <h2 id="pay-title" className="pay-title">
-          {variant === 'upgrade' ? 'Upgrade Successful!' : 'Payment Successful!'}
+          {state?.isTrialing
+            ? '7-Day Trial Started!'
+            : variant === 'upgrade'
+            ? 'Upgrade Successful!'
+            : 'Payment Successful!'}
         </h2>
         <p className="pay-sub">
-          {`Welcome to ${tierLabel} Tier. Your account has been upgraded and all runtime entitlements are now active on your organization cluster.`}
+          {state?.isTrialing
+            ? `Your card has been verified and your 7-day ${tierLabel} trial is now active. Full billing starts after your trial unless you cancel.`
+            : `Welcome to ${tierLabel} Tier. Your account has been upgraded and all runtime entitlements are now active on your organization cluster.`}
         </p>
 
         <div className="pay-receipt">
@@ -124,11 +140,11 @@ export default function PaymentSuccessModal({ state, user, variant = 'payment', 
             <p className="pay-receipt-meta">Billed to: {billedTo}</p>
           </div>
           <div className="pay-receipt-amount">
-            <p className="pay-receipt-label">Amount debited</p>
+            <p className="pay-receipt-label">{state?.isTrialing ? 'Plan rate after trial' : 'Amount debited'}</p>
             <p className="pay-receipt-value">
-              {money(amount)} <span className="pay-receipt-currency">USD</span>
+              {money(amount, currency)} <span className="pay-receipt-currency">{currency}</span>
             </p>
-            <span className="pay-receipt-badge">Paid &amp; Confirmed</span>
+            <span className="pay-receipt-badge">{state?.isTrialing ? 'Trial Active' : 'Paid & Confirmed'}</span>
           </div>
         </div>
 

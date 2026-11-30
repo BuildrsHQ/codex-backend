@@ -156,6 +156,26 @@ describe('mention routing', () => {
         expect(notify.mock.calls[0][0].userIds).toEqual(['u9']);
         notify.mockRestore();
     });
+
+    test('deployment notification links straight to /deploy?deployment=<id> with full diagnostic detail', async () => {
+        const notify = jest.spyOn(NotificationService, 'notify').mockResolvedValue({ created: 1 });
+        const longDetail = 'Error: Cannot find module "express" in /app/server.js when booting production build ' + 'x'.repeat(80);
+
+        triggers.notifyDeploymentEvent({
+            type: 'deployment_failed',
+            userId: 'u1',
+            deployment: { _id: 'dep123', subdomain: 'acme' },
+            detail: longDetail,
+        });
+        await flush();
+
+        expect(notify).toHaveBeenCalledTimes(1);
+        const call = notify.mock.calls[0][0];
+        expect(call.link).toBe('/deploy?deployment=dep123');
+        expect(call.message).toContain('Cannot find module "express"');
+        expect(call.message.length).toBeGreaterThan(120);
+        notify.mockRestore();
+    });
 });
 
 describe('triggers never reject', () => {

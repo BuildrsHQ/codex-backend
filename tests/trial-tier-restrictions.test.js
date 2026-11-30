@@ -38,11 +38,11 @@ describe('createTrialSubscription', () => {
     expect(sub.webrtcVoiceEnabled).toBe(true);
   });
 
-  test('a new trial lasts 14 days and is priced at zero', () => {
+  test('a new trial lasts TRIAL_DAYS and is priced at zero', () => {
     const startedAt = new Date('2026-09-29T12:00:00.000Z');
     const sub = createTrialSubscription(USER, startedAt);
 
-    expect(sub.trialEndsAt.getTime() - startedAt.getTime()).toBe(14 * DAY);
+    expect(sub.trialEndsAt.getTime() - startedAt.getTime()).toBe(require('../config/trial').TRIAL_DAYS * DAY);
     expect(sub.pricing.amount).toBe(0);
     expect(sub.pricing.interval).toBe('trial');
   });

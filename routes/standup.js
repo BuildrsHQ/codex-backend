@@ -11,6 +11,7 @@ const { authenticateToken } = require('../middleware/auth');
 const { canPostToChannel } = require('../utils/channelPolicy');
 const { notifyStandupPosted } = require('../utils/notificationTriggers');
 const { boundedLimit } = require('../utils/queryLimits');
+const realtimeBus = require('../utils/realtimeBus');
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -226,6 +227,8 @@ router.post('/', authenticateToken, async (req, res) => {
             notifyStandupPosted({ standup, channel, author: req.user });
         }
 
+        realtimeBus.emitProjectUpdate?.(req.userId, { type: 'standup:created', companyId: String(companyId), standupId: String(standup._id) });
+
         res.status(201).json({
             success: true,
             standup,
@@ -252,6 +255,10 @@ router.get('/', authenticateToken, async (req, res) => {
         if (!companyId) {
             return res.status(400).json({ success: false, message: 'companyId is required' });
         }
+        const company = await Company.findById(companyId).select('owner members').lean();
+        const uid = String(req.userId);
+        const isMember = company && (String(company.owner) === uid || (company.members || []).some(m => String(m.user || m.userId) === uid));
+        if (!isMember) return res.status(403).json({ success: false, message: 'Access denied' });
 
         const query = { company: companyId };
         if (before) {

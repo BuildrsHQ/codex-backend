@@ -38,9 +38,10 @@ afterEach(() => {
 });
 
 describe('company autoDeploy setting', () => {
-  test('defaults to false on new documents', () => {
+  test('defaults to false on new documents while autoDeployOnMerge defaults to true', () => {
     const doc = new Company({ name: 'c', owner: new mongoose.Types.ObjectId() });
     expect(doc.settings.autoDeploy).toBe(false);
+    expect(doc.settings.autoDeployOnMerge).toBe(true);
   });
 
   const companyDoc = (settings = {}) => ({

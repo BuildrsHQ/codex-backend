@@ -15,7 +15,7 @@
  * with other members still in them are handed to a remaining member instead.
  *
  * Outside the database, deletion first stops live deployments, removes git
- * storage, revokes the GitHub grant and cancels Stripe subscriptions. If one of
+ * storage and revokes the GitHub grant. If one of
  * those cannot be completed the request fails before any data is removed, so
  * the account can be retried.
  */
@@ -64,6 +64,8 @@ function asObjectIds(values) {
 const USER_FIELD_RULES = [
   // Personal data: owned by the account.
   { model: 'AIPairSession', path: 'userId', action: 'delete' },
+  { model: 'AdminAudit', path: 'actorUserId', action: 'nullify' },
+  { model: 'AdminSession', path: 'userId', action: 'delete' },
   { model: 'AgentExecution', path: 'userId', action: 'delete' },
   { model: 'AgentExecution', path: 'approvedBy', action: 'nullify' },
   { model: 'AgentExecution', path: 'rejectedBy', action: 'nullify' },
@@ -84,6 +86,9 @@ const USER_FIELD_RULES = [
   { model: 'Notification', path: 'userId', action: 'delete' },
   { model: 'Notification', path: 'actor', action: 'nullify' },
   { model: 'OTP', path: 'email', match: 'email', action: 'delete' },
+  { model: 'Payment', path: 'userId', action: 'nullify' },
+  { model: 'Payment', path: 'refunds.initiatedBy', action: 'nullify' },
+  { model: 'PlatformSettings', path: 'updatedBy', action: 'nullify' },
   { model: 'Standup', path: 'user', action: 'delete' },
   { model: 'SubagentExecution', path: 'userId', action: 'delete' },
   { model: 'Subscription', path: 'userId', action: 'delete' },
@@ -91,10 +96,13 @@ const USER_FIELD_RULES = [
   { model: 'SupportTicket', path: 'userId', action: 'delete' },
   { model: 'SupportTicket', path: 'guestEmail', match: 'email', action: 'delete' },
   { model: 'SupportTicket', path: 'assignedTo', action: 'nullify' },
+  { model: 'SupportTicket', path: 'reviewedBy', action: 'nullify' },
   { model: 'TerminalLog', path: 'userId', action: 'delete' },
   { model: 'TicketAnalysis', path: 'userId', action: 'delete' },
+  { model: 'TwoFactorChallenge', path: 'userId', action: 'delete' },
   { model: 'TeamActivity', path: 'user', action: 'delete' },
   { model: 'TeamActivity', path: 'metadata.targetUser', action: 'delete' },
+  { model: 'UserActivityDay', path: 'userId', action: 'delete' },
   { model: 'Waitlist', path: 'email', match: 'email', action: 'delete' },
   { model: 'EmailJob', path: 'payload.email', match: 'email', action: 'delete', untyped: true },
   { model: 'AuthLockout', path: 'key', match: 'email', action: 'delete' },
@@ -162,6 +170,7 @@ const COVERAGE_EXEMPTIONS = {
   'Integration.providerEmail': 'GitHub/provider identity on the integration row; removed with the row (userId rule).',
   'User.email': 'The account itself; removed last by deleteAccountData.',
   'User.onboarding.invites.email': 'Stored on the account; removed with the account.',
+  'Withdrawal.requestedBy': 'Financial payout ledger retained for accounting/audit compliance (required field).',
 };
 
 // --- helpers ----------------------------------------------------------------
@@ -408,18 +417,6 @@ async function revokeGithubGrant(accessToken) {
   }
 }
 
-async function cancelStripeSubscription(subscriptionId) {
-  const key = process.env.STRIPE_SECRET_KEY;
-  if (!key) throw new AccountPurgeError('Billing cannot be cancelled because STRIPE_SECRET_KEY is not configured. Nothing was deleted; try again once billing is configured.');
-  const stripe = require('stripe')(key);
-  try {
-    await stripe.subscriptions.cancel(subscriptionId);
-  } catch (err) {
-    if (err.code === 'resource_missing' || err.statusCode === 404) return;
-    throw new AccountPurgeError(`The Stripe subscription ${subscriptionId} could not be cancelled (${err.message}). Nothing was deleted; try again shortly.`, 502);
-  }
-}
-
 // Everything outside the database. Critical failures throw before any record is
 // removed; warnings are returned for the user to act on.
 async function runExternalTeardown(userIds, { dryRun = false } = {}) {
@@ -484,11 +481,6 @@ async function runExternalTeardown(userIds, { dryRun = false } = {}) {
     const warning = await revokeGithubGrant(integration.accessToken);
     if (warning) warnings.push(warning);
   }
-
-  const stripeSubs = await Subscription.find({
-    userId: { $in: userIds }, paymentProvider: 'stripe', paymentId: /^sub_/,
-  }).select('paymentId').lean();
-  for (const sub of stripeSubs) await cancelStripeSubscription(sub.paymentId);
 
   const otherProviders = await Subscription.find({
     userId: { $in: userIds }, paymentProvider: { $in: ['paystack', 'flutterwave'] },

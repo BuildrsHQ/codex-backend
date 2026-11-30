@@ -12,11 +12,11 @@ import * as editorDrafts from '../lib/editorDrafts';
 import { registerEditorSnippets } from '../lib/monacoExtras';
 import { normalizeMarkers, countProblems, setRunProblems } from '../lib/monacoDiagnostics';
 import { startRun, streamRun, runLanguageFor } from '../lib/ideRun';
-import { startProjectPreview, stopProjectPreview } from '../lib/runtime/projectPreview';
+import { runProjectTests, startProjectPreview, stopProjectPreview } from '../lib/runtime/projectPreview';
 import { lspApi, docUri, lspKindToMonaco, lspRangeToMonaco } from '../lib/lspClient';
 import {
   Save, ArrowLeft, ChevronDown, ChevronRight, FileCode, Terminal, Bot, Layers, Rocket,
-  Users, GitBranch, Eye, Bug, X, FolderOpen, Search, Folder, Trash2,
+  Users, GitBranch, Eye, X, FolderOpen, Search, Folder, Trash2,
   FolderPlus, AlertCircle, CheckCircle, XCircle, RefreshCw, Puzzle, HelpCircle,
   FilePlus, Play, Loader2, GitPullRequestArrow, Copy, GitCommit, Plus, Minus, Sparkles, ArrowUp,
 } from 'lucide-react';
@@ -507,6 +507,11 @@ export default function Editor() {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
   const subscription = useAuthStore((s) => s.subscription);
+  const userId = user?._id || user?.id || null;
+  const userIdRef = useRef(userId);
+  userIdRef.current = userId;
+  const prevUserIdRef = useRef(userId);
+  const sessionBootedForUserRef = useRef(null);
 
   const [files, setFiles] = useState([]);
   // Files/folders the user created while a GitHub repo is selected — kept out
@@ -524,6 +529,9 @@ export default function Editor() {
   const parkedRef = useRef({});             // saved-but-closed GitHub drafts (still deploy/push-able)
   const persistTimerRef = useRef(null);
   const pendingRestoreRef = useRef(null);
+  // Set once we auto-open the first project on initial load so we don't keep
+  // re-selecting (or fight an explicit "Workspace" switch) on every render.
+  const autoOpenedProjectRef = useRef(false);
   const autoRedeployRef = useRef(new Set());
   const pollTimersRef = useRef({});
   const pollWhenDoneRef = useRef({});
@@ -675,10 +683,14 @@ export default function Editor() {
   const [previewLogs, setPreviewLogs] = useState([]);
   const previewAbortRef = useRef(null);
   const previewTabRef = useRef(null);
+  const previewWindowRef = useRef(null);
+  const previewSandboxKeyRef = useRef(null);
+  const staticPreviewRef = useRef(false);
   const [running, setRunning] = useState(false);
   const [runStartedAt, setRunStartedAt] = useState(null);
   const [runElapsedMs, setRunElapsedMs] = useState(0);
   const [runOutcome, setRunOutcome] = useState('idle');
+  const [runKind, setRunKind] = useState('file');
   const [termInfo, setTermInfo] = useState(null); // { type: 'pty'|'simulated', sessionId }
   const [showSubdomainInput, setShowSubdomainInput] = useState(false);
   const [deploySubdomain, setDeploySubdomain] = useState('');
@@ -834,16 +846,26 @@ export default function Editor() {
     setSelectedProject(project);
     setSelectedRepo(repo);
     try {
-      editorDrafts.saveSession({
-        contents: {},
-        parked: {},
-        openFiles: [],
-        selectedKey: null,
-        repo,
-        projectId: project?._id || project?.id || null,
-      });
+      if (userIdRef.current) {
+        editorDrafts.saveSession({
+          contents: {},
+          parked: {},
+          openFiles: [],
+          selectedKey: null,
+          repo,
+          projectId: project?._id || project?.id || null,
+        }, userIdRef.current);
+      }
     } catch (_) { /* ignore */ }
   }, [resetEditorScopeState, selectedProject, selectedRepo]);
+
+  useEffect(() => {
+    if (prevUserIdRef.current && prevUserIdRef.current !== userId) {
+      resetEditorScopeState();
+      sessionBootedForUserRef.current = null;
+    }
+    prevUserIdRef.current = userId;
+  }, [userId, resetEditorScopeState]);
 
   useEffect(() => {
     if (!workspaceId) return;
@@ -915,6 +937,7 @@ export default function Editor() {
 
   const selectedFileRef = useRef(null);
   selectedFileRef.current = selectedFile;
+  const saveHandlerRef = useRef(null);
   // Mirrors for the socket reconnect handler (runs outside render).
   const workspaceIdRef = useRef(null);
   workspaceIdRef.current = workspaceId;
@@ -1092,7 +1115,11 @@ export default function Editor() {
     if (persistTimerRef.current) clearTimeout(persistTimerRef.current);
     persistTimerRef.current = setTimeout(() => {
       persistTimerRef.current = null;
-      try { editorDrafts.saveSession(buildSessionRef.current()); } catch (_) { /* ignore */ }
+      try {
+        if (userIdRef.current) {
+          editorDrafts.saveSession(buildSessionRef.current(), userIdRef.current);
+        }
+      } catch (_) { /* ignore */ }
     }, 400);
   }
 
@@ -1144,9 +1171,13 @@ export default function Editor() {
   }), []);
 
   // Restore the previous editor session (tabs, buffers, drafts, repo/project)
-  // from localStorage before any data fetch resolves.
+  // from localStorage scoped to the authenticated user.
   useEffect(() => {
-    const boot = editorDrafts.loadSession();
+    if (!userId) return;
+    if (sessionBootedForUserRef.current === userId) return;
+    sessionBootedForUserRef.current = userId;
+
+    const boot = editorDrafts.loadSession(userId);
     if (!boot) return;
     Object.entries(boot.contents || {}).forEach(([k, e]) => {
       if (!e || typeof e.c !== 'string') return;
@@ -1165,8 +1196,7 @@ export default function Editor() {
     } else {
       pendingRestoreRef.current = { selectedKey: boot.selectedKey || null, projectId: boot.projectId || null };
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [userId]);
 
   // Persist on unmount and when the tab is hidden so navigating away never
   // loses work (beforeunload catches hard refresh/close too).
@@ -1174,7 +1204,9 @@ export default function Editor() {
     const flush = () => {
       try {
         if (persistTimerRef.current) { clearTimeout(persistTimerRef.current); persistTimerRef.current = null; }
-        editorDrafts.saveSession(buildSessionRef.current());
+        if (userIdRef.current) {
+          editorDrafts.saveSession(buildSessionRef.current(), userIdRef.current);
+        }
       } catch (_) { /* ignore */ }
     };
     const onVisibility = () => { if (document.visibilityState === 'hidden') flush(); };
@@ -1213,11 +1245,28 @@ export default function Editor() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspaceId, selectedRepo]);
 
+  // Client-side Next.js navigation (<Link> / router.push) into /editor skips the
+  // document HTTP response, so COOP/COEP headers from next.config.js aren't applied
+  // until a full document load happens. Perform a one-time reload when needed.
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.isSecureContext) return;
+    const guardKey = 'buildrs.editor.coiReload';
+    if (window.crossOriginIsolated) {
+      try { sessionStorage.removeItem(guardKey); } catch (_) { /* ignore */ }
+      return;
+    }
+    try {
+      if (sessionStorage.getItem(guardKey) === window.location.pathname) return;
+      sessionStorage.setItem(guardKey, window.location.pathname);
+    } catch (_) { /* ignore */ }
+    window.location.replace(window.location.href);
+  }, []);
+
   // A direct /editor?projectId=... link selects that project once the list
   // resolves. Without this, deep links silently opened the previous session or
   // an empty workspace.
-  const directProjectId = router.isReady && typeof router.query.projectId === 'string'
-    ? router.query.projectId
+  const directProjectId = router.isReady
+    ? (typeof router.query.projectId === 'string' ? router.query.projectId : (typeof router.query.project === 'string' ? router.query.project : null))
     : null;
   useEffect(() => {
     if (!directProjectId || !projects.length) return;
@@ -1257,6 +1306,22 @@ export default function Editor() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projects, openFiles, selectedFile, loading, selectedProject]);
+
+  // Auto-open the first available project on initial load when projects exist,
+  // so the user doesn't land on an empty editor and have to open one manually.
+  // A ?projectId= deep link and saved-session restore take precedence.
+  useEffect(() => {
+    if (autoOpenedProjectRef.current) return;
+    if (!projects.length || projectsLoading) return;
+    if (selectedProject || selectedRepo) return;
+    if (directProjectId) return;
+    const pend = pendingRestoreRef.current;
+    if (pend && (pend.projectId || pend.selectedKey)) return; // let session restore finish first
+    autoOpenedProjectRef.current = true;
+    setSelectedProject(projects[0]);
+    setSelectedRepo(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projects, projectsLoading, selectedProject, selectedRepo, directProjectId]);
 
   useEffect(() => {
     setRepoPending([]); // pending repo entries don't follow you across scopes
@@ -1478,7 +1543,7 @@ export default function Editor() {
       const k = e.key.toLowerCase();
       if (k === 's') {
         e.preventDefault();
-        if (selectedFileRef.current) handleSave();
+        if (selectedFileRef.current) saveHandlerRef.current?.();
       } else if (k === 'b') {
         e.preventDefault();
         setSidebarVisible((v) => !v);
@@ -2620,6 +2685,7 @@ export default function Editor() {
         setStatus({ type: 'success', msg: 'Saved locally — Deploy republishes it, Push commits it to GitHub' });
         setTimeout(() => setStatus(null), 3000);
         maybeAutoRedeploy();
+        refreshStaticPreviewAfterSave();
         return;
       }
       if (!/^[0-9a-f]{24}$/i.test(String(file._id || ''))) {
@@ -2636,10 +2702,19 @@ export default function Editor() {
       setStatus({ type: 'success', msg: 'File saved' });
       setTimeout(() => setStatus(null), 2000);
       maybeAutoRedeploy();
+      refreshStaticPreviewAfterSave();
     } catch (err) {
       setStatus({ type: 'error', msg: err.message || 'Save failed' });
     } finally {
       setSaving(false);
+    }
+  }
+
+  saveHandlerRef.current = handleSave;
+
+  function refreshStaticPreviewAfterSave() {
+    if (staticPreviewRef.current) {
+      handleProjectPreview(undefined, { openInNewTab: false });
     }
   }
 
@@ -2713,7 +2788,7 @@ export default function Editor() {
     setRunElapsedMs(runStartedAt ? Date.now() - runStartedAt : runElapsedMs);
     setRunStartedAt(null);
     setRunning(false);
-    appendOutput('sys', '▸ Run stopped');
+    appendOutput('sys', runKind === 'tests' ? '▸ Test run stopped' : '▸ Run stopped');
   }
 
   // Collect the runnable/previewable file set: open buffers first (they win
@@ -2731,19 +2806,58 @@ export default function Editor() {
       seen.add(rel);
       out.push({ path: rel, content: c });
     };
-    const activeKey = selectedFileRef.current ? getFileKey(selectedFileRef.current) : null;
+    const activeFile = selectedFileRef.current || selectedFile;
+    const activeKey = activeFile ? getFileKey(activeFile) : null;
+    if (activeFile) {
+      const activeContent = typeof activeContentOverride === 'string'
+        ? activeContentOverride
+        : openContentsRef.current[activeKey] ?? parkedRef.current[activeKey]?.c ?? activeFile.content;
+      add(safePath(fileFullPath(activeFile)), activeContent);
+    }
     openFiles.forEach((f) => {
       const key = getFileKey(f);
-      const c = activeContentOverride !== undefined && key === activeKey && typeof activeContentOverride === 'string'
-        ? activeContentOverride
-        : openContentsRef.current[key];
-      add(safePath(fileFullPath(f)), c);
+      add(
+        safePath(fileFullPath(f)),
+        key === activeKey
+          ? openContentsRef.current[key] ?? parkedRef.current[key]?.c ?? f.content
+          : openContentsRef.current[key]
+      );
     });
     [...files, ...repoPending].forEach((f) => {
       const key = getFileKey(f);
       add(safePath(fileFullPath(f)), openContentsRef.current[key] ?? parkedRef.current[key]?.c ?? f.content);
     });
     return { files: out, safePath };
+  }
+
+  async function collectProjectTestFiles(activeContent, signal) {
+    const { files: activeFiles, safePath } = collectActiveFiles(activeContent);
+    if (!selectedProject) return activeFiles;
+
+    const projectId = selectedProject._id || selectedProject.id;
+    if (!projectId) throw new Error('Cannot load tests: the selected project has no ID.');
+
+    const data = await apiFetch(
+      `/api/code-editor/files?projectId=${encodeURIComponent(projectId)}`,
+      { signal, forceRefresh: true }
+    );
+    if (!Array.isArray(data?.files)) {
+      throw new Error('Could not load the selected project files for testing.');
+    }
+
+    const filesByPath = new Map(activeFiles.map((file) => [file.path, file]));
+    data.files.forEach((file) => {
+      const path = safePath(fileFullPath(file));
+      if (!path || typeof file.content !== 'string' || filesByPath.has(path)) return;
+      filesByPath.set(path, { path, content: file.content });
+    });
+
+    const completeFiles = [...filesByPath.values()];
+    const packageIndex = completeFiles.findIndex((file) => file.path === 'package.json');
+    if (packageIndex > 0) {
+      completeFiles.unshift(completeFiles.splice(packageIndex, 1)[0]);
+    }
+    return completeFiles.slice(0, 200);
   }
 
   async function handleRun() {
@@ -2781,6 +2895,7 @@ export default function Editor() {
     setRunStartedAt(startedAt);
     setRunElapsedMs(0);
     setRunOutcome('running');
+    setRunKind('file');
     setExternalProblems([]);
     setRunProblems(monacoRef.current, editor?.getModel?.() || null, []);
     clearOutput();
@@ -2821,6 +2936,87 @@ export default function Editor() {
       }
     }
   }
+
+  async function handleRunTests() {
+    if (running) {
+      stopRun();
+      return;
+    }
+
+    const activeContent = editorRef.current?.getValue?.();
+    if (typeof activeContent !== 'string') {
+      setStatus({ type: 'error', msg: 'Open a file before running project tests.' });
+      return;
+    }
+
+    if (!staticPreviewRef.current && ['starting', 'running'].includes(previewState)) {
+      handlePreviewStop();
+    }
+    runAbortRef.current?.abort();
+    const controller = new AbortController();
+    const myRun = ++runSeqRef.current;
+    const startedAt = Date.now();
+    const decoder = new TextDecoder();
+    setRunning(true);
+    setRunStartedAt(startedAt);
+    setRunElapsedMs(0);
+    setRunOutcome('running');
+    setRunKind('tests');
+    setExternalProblems([]);
+    setRunProblems(monacoRef.current, editorRef.current?.getModel?.() || null, []);
+    clearOutput();
+    setPanel('tests');
+    appendOutput('sys', '▸ Checking project test setup…');
+    runLineBufRef.current = '';
+    runAbortRef.current = controller;
+
+    const appendTestOutput = (chunk) => {
+      if (runSeqRef.current !== myRun) return;
+      const text = typeof chunk === 'string' ? chunk : decoder.decode(chunk, { stream: true });
+      const buffer = runLineBufRef.current + text;
+      const lines = buffer.split('\n');
+      runLineBufRef.current = lines.pop() ?? '';
+      lines.forEach((line) => appendOutput('out', line));
+    };
+
+    try {
+      appendOutput('sys', '▸ Loading project files…');
+      const testFiles = await collectProjectTestFiles(activeContent, controller.signal);
+      const result = await runProjectTests(testFiles, {
+        signal: controller.signal,
+        onOutput: appendTestOutput,
+        onStatus: (stage) => {
+          if (runSeqRef.current === myRun) appendOutput('sys', stage);
+        },
+      });
+      if (runSeqRef.current !== myRun) return;
+      flushRunLine();
+      setRunOutcome(result.success ? 'passed' : 'failed');
+      appendOutput(
+        result.success ? 'sys' : 'err',
+        result.success
+          ? '✓ Project tests passed.'
+          : `✗ Project tests failed (exit code ${result.exitCode ?? -1}).`
+      );
+    } catch (err) {
+      if (err?.name !== 'AbortError' && runSeqRef.current === myRun) {
+        flushRunLine();
+        setRunOutcome('failed');
+        appendOutput('err', `Test run failed: ${err.message || err}`);
+      }
+    } finally {
+      if (runSeqRef.current === myRun) {
+        const remainingText = decoder.decode();
+        if (remainingText) appendTestOutput(remainingText);
+        flushRunLine();
+        runAbortRef.current = null;
+        setRunElapsedMs(Date.now() - startedAt);
+        setRunStartedAt(null);
+        setRunning(false);
+      }
+    }
+  }
+
   runRef.current = handleRun;
 
   // Backend LSP providers. JS/TS/HTML/CSS use Monaco's built-in workers;
@@ -2956,6 +3152,33 @@ export default function Editor() {
   }, []);
 
   function handleEditorWillMount(monaco) {
+    const tsLang = monaco.languages?.typescript;
+    if (tsLang) {
+      const sharedCompilerOptions = {
+        target: tsLang.ScriptTarget.ESNext,
+        module: tsLang.ModuleKind.ESNext,
+        moduleResolution: tsLang.ModuleResolutionKind.NodeJs,
+        jsx: tsLang.JsxEmit.ReactJSX,
+        allowJs: true,
+        allowNonTsExtensions: true,
+        esModuleInterop: true,
+        allowSyntheticDefaultImports: true,
+        resolveJsonModule: true,
+        isolatedModules: true,
+        noEmit: true,
+      };
+      tsLang.typescriptDefaults?.setCompilerOptions(sharedCompilerOptions);
+      tsLang.javascriptDefaults?.setCompilerOptions(sharedCompilerOptions);
+      const diagnosticsOptions = {
+        noSemanticValidation: false,
+        noSyntaxValidation: false,
+        // Ignore missing node_modules / @types/react noise in standalone browser models.
+        diagnosticCodesToIgnore: [2307, 2792, 7016, 7026],
+      };
+      tsLang.typescriptDefaults?.setDiagnosticsOptions(diagnosticsOptions);
+      tsLang.javascriptDefaults?.setDiagnosticsOptions(diagnosticsOptions);
+    }
+
     monaco.editor.defineTheme('buildrs-figma', {
       base: 'vs-dark',
       inherit: true,
@@ -3247,7 +3470,7 @@ export default function Editor() {
       // API via `sha`). Dropping them would deploy just the handful of files
       // the user happened to open — a stylesheet nobody opened would be left
       // out and the site would publish unstyled.
-      if (selectedRepo && !selectedProject && !hasBuffer && !hasParked && file.content === undefined && !file.sha) {
+      if (selectedRepo && !selectedProject && !hasBuffer && !hasParked && f.content === undefined && !f.sha) {
         return false;
       }
       return true;
@@ -3637,7 +3860,7 @@ export default function Editor() {
   }
 
   function handleDeploy() {
-    showSidebar('debug');
+    showSidebar('extensions');
     setShowSubdomainInput(true);
 
     const deployName =
@@ -3754,17 +3977,22 @@ export default function Editor() {
 
   function openPreviewInNewTab(url) {
     if (!url) return false;
-    const tab = window.open('about:blank', '_blank');
+    const tab = previewWindowRef.current && !previewWindowRef.current.closed
+      ? previewWindowRef.current
+      : window.open('about:blank', '_blank');
     if (!tab) {
       setStatus({ type: 'error', msg: 'Your browser blocked the preview tab. Allow pop-ups and try again.' });
       return false;
     }
+    previewWindowRef.current = tab;
     tab.opener = null;
     tab.location.replace(url);
     return true;
   }
 
   async function handleProjectPreview(fileOverride, { openInNewTab = true } = {}) {
+    const stoppingTests = running && runKind === 'tests';
+    if (stoppingTests) stopRun();
     let readyUrl = '';
     const previewTarget = (fileOverride && typeof fileOverride === 'object' && fileOverride.name)
       ? fileOverride
@@ -3777,19 +4005,20 @@ export default function Editor() {
     }
 
     if (previewAbortRef.current) previewAbortRef.current.abort();
-    else stopProjectPreview();
+    else if (!stoppingTests) stopProjectPreview();
     closePendingPreviewTab();
     const previewTab = openInNewTab ? window.open('about:blank', '_blank') : null;
     if (previewTab) {
       previewTab.opener = null;
       previewTab.document.title = 'Starting project preview';
       previewTab.document.body.textContent = 'Preparing your project preview…';
+      previewWindowRef.current = previewTab;
     }
     previewTabRef.current = previewTab;
     const controller = new AbortController();
     previewAbortRef.current = controller;
     setPanel('preview');
-    setSandboxUrl(null);
+    if (openInNewTab) setSandboxUrl(null);
     setPreviewError('');
     setPreviewLogs([]);
     setPreviewState('starting');
@@ -3818,7 +4047,14 @@ export default function Editor() {
         }
       }
 
-      if (['dev', 'start'].some((script) => typeof packageJson?.scripts?.[script] === 'string')) {
+      const hasProjectStartScript = ['dev', 'start'].some(
+        (script) => typeof packageJson?.scripts?.[script] === 'string'
+      );
+      const canRunProject = typeof window !== 'undefined' && window.crossOriginIsolated;
+      const usingStaticFallback = hasProjectStartScript && !canRunProject;
+      if (hasProjectStartScript && canRunProject) {
+        staticPreviewRef.current = false;
+        previewSandboxKeyRef.current = null;
         const url = await startProjectPreview(previewFiles, {
           signal: controller.signal,
           onOutput: (chunk) => {
@@ -3840,6 +4076,11 @@ export default function Editor() {
           || htmlFiles.find((file) => file.path === targetPath)
           || htmlFiles[0];
         if (!entry) {
+          if (usingStaticFallback) {
+            throw new Error(
+              'This project needs its dev server, but this page is not cross-origin isolated. Open the editor over HTTPS in a supported browser with COOP/COEP headers enabled.'
+            );
+          }
           throw new Error('No HTML entry file was found. Add an index.html, or add a "dev" or "start" script to package.json.');
         }
 
@@ -3855,6 +4096,9 @@ export default function Editor() {
           content: entry.content,
           files: previewFiles.slice(0, 200),
           source: selectedRepo ? 'github' : selectedProject ? 'project' : 'local',
+          ...(staticPreviewRef.current && previewSandboxKeyRef.current
+            ? { replaceSandboxKey: previewSandboxKeyRef.current }
+            : {}),
         };
         const data = await apiFetch('/api/sandbox/start', {
           method: 'POST',
@@ -3862,20 +4106,29 @@ export default function Editor() {
         });
         if (controller.signal.aborted) return;
         const url = data.sandboxPath
-          ? `${API_BASE_URL}${data.sandboxPath}`
+          ? new URL(data.sandboxPath, window.location.origin).toString()
           : data.sandboxUrl;
         if (!url) throw new Error('The preview server did not return a URL.');
-        readyUrl = url;
-        setSandboxUrl(url);
+        readyUrl = `${url}${url.includes('?') ? '&' : '?'}v=${Date.now()}`;
+        staticPreviewRef.current = true;
+        previewSandboxKeyRef.current = data.sandboxKey;
+        setSandboxUrl(readyUrl);
       }
 
       if (previewTab && !previewTab.closed) {
         previewTab.location.replace(readyUrl);
         if (previewTabRef.current === previewTab) previewTabRef.current = null;
+      } else if (previewWindowRef.current && !previewWindowRef.current.closed) {
+        previewWindowRef.current.location.replace(readyUrl);
       }
       setPreviewState('running');
       setPreviewStage('Preview ready.');
-      setStatus({ type: 'success', msg: 'Project preview is ready.' });
+      setStatus({
+        type: 'success',
+        msg: usingStaticFallback
+          ? 'Static HTML preview is ready. Project scripts need a cross-origin isolated browser.'
+          : 'Project preview is ready.',
+      });
       setTimeout(() => setStatus(null), 2000);
     } catch (error) {
       if (error?.name === 'AbortError') {
@@ -3901,6 +4154,8 @@ export default function Editor() {
     closePendingPreviewTab();
     previewAbortRef.current = null;
     setSandboxUrl(null);
+    previewSandboxKeyRef.current = null;
+    staticPreviewRef.current = false;
     setPreviewState('stopped');
     setPreviewStage('');
   }
@@ -3960,7 +4215,7 @@ export default function Editor() {
       .map((f) => ({ kind: 'file', label: f.name, icon: FileCode, file: f }));
     const cmds = [
       { kind: 'command', label: 'File: New File', icon: FilePlus, run: () => startInlineCreate() },
-      { kind: 'command', label: 'File: New Folder', icon: FolderPlus, run: () => setShowNewFolderModal(true) },
+      { kind: 'command', label: 'File: New Folder', icon: FolderPlus, run: () => startInlineCreate('folder') },
       { kind: 'command', label: 'File: Save', icon: Save, run: handleSave },
       { kind: 'command', label: 'File: Close Editor', icon: X, run: () => { if (selectedFileRef.current) closeTab(selectedFileRef.current); } },
       { kind: 'command', label: 'Run: Run File', icon: Play, run: handleRun },
@@ -4326,9 +4581,6 @@ export default function Editor() {
                   <GitBranch className="w-5 h-5" />
                   {modifiedCount > 0 && <span className="ed-actbadge">{modifiedCount}</span>}
                 </button>
-                <button type="button" className={`ed-actbtn ${activeSidebar === 'debug' ? 'is-active' : ''}`} onClick={() => showSidebar('debug')} title="Debug">
-                  <Bug className="w-5 h-5" />
-                </button>
                 <div className="ed-actbar-grow" />
                 <button type="button" className="ed-actbtn" onClick={() => setAboutOpen(true)} title="Help & shortcuts">
                   <HelpCircle className="w-5 h-5" />
@@ -4404,6 +4656,11 @@ export default function Editor() {
                               <div className="ed-empty">
                                 <Loader2 className="w-5 h-5 animate-spin" />
                                 <span className="text-xs">Loading files...</span>
+                              </div>
+                            ) : projectsLoading ? (
+                              <div className="ed-empty">
+                                <Loader2 className="w-5 h-5 animate-spin" />
+                                <span className="text-xs">Loading projects...</span>
                               </div>
                             ) : files.length === 0 && !inlineCreate ? (
                               <div className="ed-empty">
@@ -4702,126 +4959,7 @@ export default function Editor() {
                     </>
                   )}
 
-                  {activeSidebar === 'debug' && (
-                    <>
-                      <div className="ed-sidebar-head">
-                        <span className="ed-sidebar-title">Debug</span>
-                        <div className="ed-sidebar-actions">
-                          <button type="button" className="ed-sidebar-btn" onClick={() => loadDeployments({ forceRefresh: true })} title="Refresh deployments"><RefreshCw className="w-3.5 h-3.5" /></button>
-                        </div>
-                      </div>
-                      <div className="ed-sidebar-body">
-                        <div className="ed-stat">
-                          <span className="ed-badge-dot" style={{ background: blockCount ? '#e5b84a' : '#28c840' }} />
-                          {blockCount ? `${blockCount} language(s) locked on your tier` : 'All languages unlocked'}
-                        </div>
-                        <button
-                          type="button"
-                          className="btn-workspace btn-primary"
-                          onClick={handleRun}
-                          style={{ background: running ? '#b45309' : '#16a34a', color: '#fff' }}
-                        >
-                          {running ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
-                          {running ? 'Stop Run' : 'Run File (⌘R)'}
-                        </button>
-                        <button type="button" className="btn-workspace btn-primary" onClick={handleProjectPreview}>
-                          <Eye className="w-4 h-4" /> Preview Project
-                        </button>
-                        {deployScopeId && (
-                          <button
-                            type="button"
-                            className="btn-workspace btn-secondary"
-                            onClick={() => setAutoDeploy(!autoDeployOn)}
-                            aria-pressed={autoDeployOn}
-                            title={autoDeployOn ? 'Auto-deploy is ON: saving republishes this workspace' : 'Auto-deploy is OFF: save without republishing'}
-                          >
-                            Auto-Deploy {autoDeployOn ? 'ON' : 'OFF'}
-                          </button>
-                        )}
-                        {sandboxUrl && (
-                          <button type="button" className="btn-workspace btn-secondary" onClick={() => openPreviewInNewTab(sandboxUrl)}>
-                            <Eye className="w-4 h-4" /> Open Preview in New Tab
-                          </button>
-                        )}
-                        {sandboxUrl && (
-                          <iframe
-                            src={sandboxUrl}
-                            title="Live preview"
-                            style={{ width: '100%', minHeight: 180, border: '1px solid rgba(255,255,255,0.09)', borderRadius: 6, background: '#fff' }}
-                          />
-                        )}
-                        <div className="ed-sidebar-title" style={{ padding: '0.1rem 0.55rem' }}>Tools</div>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
-                          <button type="button" className="btn-workspace btn-secondary" onClick={() => showSidebar('live')}>
-                            <Users className="w-3.5 h-3.5" /> Live Share{collaborators.length > 0 ? ` (${collaborators.length})` : ''}
-                          </button>
-                          <button type="button" className="btn-workspace btn-secondary" onClick={() => showSidebar('ai')}>
-                            <Bot className="w-3.5 h-3.5" /> AI Assistant{aiLoading ? ' ·' : ''}
-                          </button>
-                          <button type="button" className="btn-workspace btn-secondary" onClick={() => showSidebar('extensions')}>
-                            <Puzzle className="w-3.5 h-3.5" /> Extensions
-                          </button>
-                        </div>
-                        {showSubdomainInput && (
-                          <form onSubmit={confirmDeploy} className="ed-stat" style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
-                            <label className="ws-label" style={{ color: '#9aaeba' }}>Choose a subdomain</label>
-                            {(() => {
-                              const secretFiles = gatherDeploymentFiles().filter((f) =>
-                                isPrivateFile(f));
-                              return secretFiles.length > 0 ? (
-                                <p className="text-xs" style={{ color: '#e5b84a' }}>
-                                  Includes {secretFiles.length} secret file{secretFiles.length === 1 ? '' : 's'}
-                                  {secretFiles[0]?.name ? ` (${secretFiles.slice(0, 3).map((f) => f.name).join(', ')})` : ''} — values ship with this deploy.
-                                </p>
-                              ) : null;
-                            })()}
-                            <DeployAdvancedSettings value={deployAdvanced} onChange={setDeployAdvanced} />
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                              <input
-                                type="text"
-                                value={deploySubdomain}
-                                onChange={(e) => setDeploySubdomain(e.target.value.replace(/[^a-z0-9-]/g, '-').toLowerCase())}
-                                placeholder="my-app"
-                                className="ws-input"
-                                style={{ minWidth: 0, flex: 1, fontFamily: 'var(--figma-font-mono)', background: '#0a0d15', borderColor: 'var(--figma-border-strong)' }}
-                                required
-                                minLength={2}
-                              />
-                              <span className="text-xs whitespace-nowrap" style={{ color: '#748194' }}>.buildrshq.dev</span>
-                              <button type="submit" disabled={deploying || deploySubdomain.length < 2} className="btn-workspace btn-primary">
-                                {deploying ? 'Deploying...' : 'Deploy'}
-                              </button>
-                              <button type="button" onClick={() => setShowSubdomainInput(false)} className="btn-workspace btn-secondary">
-                                Cancel
-                              </button>
-                            </div>
-                          </form>
-                        )}
-                        <div className="ed-sidebar-title" style={{ padding: '0.1rem 0.55rem' }}>Deployments</div>
-                        {deployments.length === 0 ? (
-                          <p className="text-xs" style={{ color: '#748194', padding: '0.2rem 0.55rem' }}>Nothing deployed yet</p>
-                        ) : (
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                            {deployments.slice(0, 4).map((d, i) => (
-                              <div
-                                key={i}
-                                className="ed-scm-file"
-                                style={{ cursor: 'pointer' }}
-                                title="View build & runtime logs"
-                                onClick={() => setLogDeployId(d._id)}
-                              >
-                                <span className="ed-badge-dot" style={{ background: deployDotColor(d) }} />
-                                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.subdomain ? `${d.subdomain}.buildrshq.dev` : d._id || 'Deployment'}</span>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                        <button type="button" className="btn-workspace btn-secondary" onClick={handleDeploy}>
-                          <Rocket className="w-4 h-4" /> Deploy Project
-                        </button>
-                      </div>
-                    </>
-                  )}
+
 
                   {activeSidebar === 'live' && (
                     <>
@@ -5144,16 +5282,16 @@ export default function Editor() {
                           <p className="text-xs" style={{ color: '#748194', padding: '0.2rem 0.55rem' }}>No language catalog yet</p>
                         ) : (
                           languages.map((l) => (
-                              <div key={l.name} className="ed-ext-item" style={{ padding: '0.4rem 0.55rem' }}>
-                                {getLanguageGlyph(l.name, 'sm')}
-                                <div>
-                                  <div className="ed-ext-name" style={{ fontSize: '0.74rem' }}>{l.name}</div>
-                                </div>
-                                <span className={`pill pill-mono ${l.allowed === false ? 'is-free' : ''}`} style={{ marginLeft: 'auto', ...(l.allowed === false ? { background: 'rgba(236,20,20,0.12)', color: '#ec1414' } : { background: 'rgba(3,186,3,0.12)', color: '#56e5a9' }) }}>
-                                  {l.allowed === false ? 'locked' : 'active'}
-                                </span>
+                            <div key={l.name} className="ed-ext-item" style={{ padding: '0.4rem 0.55rem' }}>
+                              {getLanguageGlyph(l.name, 'sm')}
+                              <div>
+                                <div className="ed-ext-name" style={{ fontSize: '0.74rem' }}>{l.name}</div>
                               </div>
-                            ))
+                              <span className={`pill pill-mono ${l.allowed === false ? 'is-free' : ''}`} style={{ marginLeft: 'auto', ...(l.allowed === false ? { background: 'rgba(236,20,20,0.12)', color: '#ec1414' } : { background: 'rgba(3,186,3,0.12)', color: '#56e5a9' }) }}>
+                                {l.allowed === false ? 'locked' : 'active'}
+                              </span>
+                            </div>
+                          ))
                         )}
                       </div>
                     </>
@@ -5318,14 +5456,14 @@ export default function Editor() {
                           <button
                             type="button"
                             className={`ed-run-test-button ${running ? 'is-running' : ''}`}
-                            onClick={handleRun}
-                            title={running ? 'Stop run' : 'Run test'}
+                            onClick={handleRunTests}
+                            title={running ? 'Stop test run' : 'Run the project test script'}
                             aria-live="polite"
                           >
                             {running ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
-                            {running ? 'Running…' : 'Run Test'}
+                            {running ? 'Running…' : 'Run Tests'}
                           </button>
-                          <button
+                          {/* <button
                             type="button"
                             className="ed-preview-button"
                             onClick={() => sandboxUrl
@@ -5338,7 +5476,7 @@ export default function Editor() {
                               ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
                               : <Eye className="w-3.5 h-3.5" />}
                             {previewState === 'starting' ? 'Starting…' : sandboxUrl ? 'Open Preview' : 'Preview'}
-                          </button>
+                          </button> */}
                           <button
                             type="button"
                             className={`ed-assistant-toggle ${assistantDockOpen ? 'is-active' : ''}`}
@@ -5391,6 +5529,7 @@ export default function Editor() {
                           )}
                           <MonacoEditor
                             height="100%"
+                            path={selectedFile ? `file:///${selectedFile._id || selectedFile.id || 'file'}/${String(selectedFile.path || selectedFile.name || 'untitled').replace(/^\/+/, '')}` : undefined}
                             language={monacoLanguage}
                             value={content}
                             onChange={handleEditorChange}
@@ -5446,13 +5585,21 @@ export default function Editor() {
                               <div className="ed-run-summary-top">
                                 <div className="ed-run-summary-title">
                                   <span className="ed-run-summary-status">{running ? 'RUNNING' : runOutcome.toUpperCase()}</span>
-                                  <strong>{running ? `Running ${selectedFile?.path || selectedFile?.name || 'file'}` : `Run ${runOutcome}`}</strong>
+                                  <strong>
+                                    {running
+                                      ? runKind === 'tests'
+                                        ? 'Running project tests'
+                                        : `Running ${selectedFile?.path || selectedFile?.name || 'file'}`
+                                      : runKind === 'tests'
+                                        ? `Tests ${runOutcome}`
+                                        : `Run ${runOutcome}`}
+                                  </strong>
                                 </div>
                                 <div className="ed-run-summary-meta">
                                   <span>Elapsed {(runElapsedMs / 1000).toFixed(1)}s</span>
                                   {running && (
                                     <button type="button" className="ed-run-stop-button" onClick={stopRun}>
-                                      Stop Run
+                                      {runKind === 'tests' ? 'Stop Tests' : 'Stop Run'}
                                     </button>
                                   )}
                                 </div>
@@ -5530,7 +5677,7 @@ export default function Editor() {
                               {outputLines.length === 0 ? (
                                 <div className="ed-empty" style={{ flex: 1 }}>
                                   <Play className="w-6 h-6" />
-                                  <p className="text-xs">Run a file to see its output and results here</p>
+                                  <p className="text-xs">Run Tests to execute the root package.json test script and view terminal output here</p>
                                 </div>
                               ) : (
                                 <div style={{ overflowY: 'auto', minHeight: 0, flex: 1, padding: '0.35rem 0.6rem' }}>
@@ -5692,7 +5839,9 @@ export default function Editor() {
                                     <span className="ed-sidebar-title">Code</span>
                                     <div className="ed-code-wrap">
                                       {selectedFile ? (
-                                        <MonacoEditor height="100%" language={monacoLanguage} value={content} onChange={handleEditorChange} theme="buildrs-figma"
+                                        <MonacoEditor height="100%"
+                                          path={`file:///preview/${selectedFile._id || selectedFile.id || 'file'}/${String(selectedFile.path || selectedFile.name || 'untitled').replace(/^\/+/, '')}`}
+                                          language={monacoLanguage} value={content} onChange={handleEditorChange} theme="buildrs-figma"
                                           beforeMount={handleEditorWillMount}
                                           options={monacoPreviewOptions} />
                                       ) : (
@@ -6052,7 +6201,7 @@ export default function Editor() {
                   <div>
                     <p className="ws-label">Keyboard Shortcuts</p>
                     <div className="ed-stat" style={{ lineHeight: 2 }}>
-                      ⌘S Save · ⌘R Run · ⌘B Toggle Sidebar · ⌘P Command Palette<br />
+                      Ctrl/⌘S Save · ⌘R Run · ⌘B Toggle Sidebar · ⌘P Command Palette<br />
                       ⌘` Terminal · ⌘W Close Tab · ⌘N New File
                     </div>
                   </div>

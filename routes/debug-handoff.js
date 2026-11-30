@@ -2,6 +2,7 @@ const { sendInternalError } = require('../utils/httpErrors');
 const express = require('express');
 const router = express.Router();
 const { authenticateToken } = require('../middleware/auth');
+const { userCanAccessFile } = require('../middleware/workspaceAccess');
 const DebugHandoff = require('../models/DebugHandoff');
 const CodeFile = require('../models/CodeFile');
 const EphemeralSandbox = require('../models/EphemeralSandbox');
@@ -75,14 +76,8 @@ router.post('/handoff', authenticateToken, async (req, res) => {
         const codeSnapshot = { branch: 'main', commitSha: null, repository: null, filePath: null, content: null, language: null };
         
         if (fileId) {
-            const file = await CodeFile.findOne({
-              _id: fileId,
-              $or: [
-                { company: null, createdBy: req.userId },
-                { company: { $ne: null } }
-              ]
-            });
-            if (file) {
+            const file = await CodeFile.findById(fileId);
+            if (file && await userCanAccessFile(file, req.userId, 'read')) {
                 codeSnapshot.fileId = file._id.toString();
                 codeSnapshot.filePath = file.path;
                 codeSnapshot.content = file.content;
@@ -93,14 +88,19 @@ router.post('/handoff', authenticateToken, async (req, res) => {
         let runtimeState = null;
         if (debugSessionId) {
             try {
-                const session = await debugAdapter.getSession(debugSessionId);
-                runtimeState = {
-                    sessionId: debugSessionId,
-                    variables: session.state?.variables || {},
-                    callStack: session.state?.callStack || [],
-                    error: session.state?.error || null,
-                    envSnapshot: session.state?.env || {}
-                };
+                const owned = typeof debugAdapter.getOwnedSession === 'function'
+                    ? debugAdapter.getOwnedSession(debugSessionId, req.userId)
+                    : null;
+                const session = owned || null;
+                if (session) {
+                    runtimeState = {
+                        sessionId: debugSessionId,
+                        variables: session.state?.variables || {},
+                        callStack: session.state?.callStack || [],
+                        error: session.state?.error || null,
+                        envSnapshot: session.state?.env || {}
+                    };
+                }
             } catch (error) {
                 console.error('Failed to attach debug session state:', error.message);
             }
@@ -538,7 +538,7 @@ router.get('/sandbox/:sandboxKey', authenticateToken, async (req, res) => {
         if (!sandbox) return res.status(404).json({ success: false, message: 'Sandbox not found' });
         if (sandbox.handoffId) {
             const linkedHandoff = await DebugHandoff.findById(sandbox.handoffId);
-            if (linkedHandoff && !(await checkHandoffAccess(linkedHandoff, req.userId))) {
+            if (!linkedHandoff || !(await checkHandoffAccess(linkedHandoff, req.userId))) {
                 return res.status(403).json({ success: false, message: 'Access denied' });
             }
         }

@@ -15,6 +15,8 @@ const STATIC_ALLOWED_ORIGINS = [
   'http://buildrshq.dev',
   'https://www.buildrshq.dev',
   'http://www.buildrshq.dev',
+  'https://admin.buildrshq.dev',
+  'http://admin.buildrshq.dev',
   'https://waitlist.buildrshq.dev',
   'http://waitlist.buildrshq.dev',
   'http://localhost:3000',
@@ -27,15 +29,25 @@ const STATIC_ALLOWED_ORIGINS = [
 
 const LOCAL_DEV_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1):\d+$/;
 
+function normalizeOrigin(value) {
+  return String(value || '').trim().replace(/\/+$/, '');
+}
+
 function extraOrigins() {
   return String(process.env.CORS_EXTRA_ORIGINS || '')
     .split(',')
-    .map((value) => value.trim())
+    .map(normalizeOrigin)
     .filter(Boolean);
 }
 
 function allowedOrigins() {
-  return [process.env.FRONTEND_URL, ...STATIC_ALLOWED_ORIGINS, ...extraOrigins()].filter(Boolean);
+  return [
+    normalizeOrigin(process.env.FRONTEND_URL),
+    normalizeOrigin(process.env.ADMIN_PANEL_URL),
+    normalizeOrigin(process.env.ADMIN_URL),
+    ...STATIC_ALLOWED_ORIGINS,
+    ...extraOrigins(),
+  ].filter(Boolean);
 }
 
 /**

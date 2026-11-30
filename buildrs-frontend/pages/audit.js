@@ -1,9 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import Head from 'next/head';
 import Sidebar from '../components/Sidebar';
 import AuthGuard from '../components/AuthGuard';
 import useAuthStore from '../store/authStore';
-import { apiFetch, companyApi, normalizeCompanies } from '../lib/api';
+import { apiFetch, companyApi, normalizeCompanies, peekApiCache } from '../lib/api';
+import { subscribeRealtimeDomain } from '../lib/realtimeClient';
+import { getAvatarUrl } from '../lib/utils';
 import { ShieldCheck, History, User, Filter } from 'lucide-react';
 
 const CATEGORY_LABELS = {
@@ -45,11 +47,16 @@ export default function AuditLogs() {
   const user = useAuthStore((s) => s.user);
   const subscription = useAuthStore((s) => s.subscription);
 
-  const [companies, setCompanies] = useState([]);
-  const [selectedCompany, setSelectedCompany] = useState('');
-  const [logs, setLogs] = useState([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const cachedComps = normalizeCompanies(peekApiCache('/api/company/my-companies')?.companies);
+  const initialCompId = cachedComps[0]?._id || '';
+  const initialAuditRes = initialCompId ? peekApiCache(`/api/audit-logs/company/${initialCompId}?limit=200`) : null;
+
+  const [companies, setCompanies] = useState(cachedComps);
+  const [selectedCompany, setSelectedCompany] = useState(initialCompId);
+  const [logs, setLogs] = useState(() => (Array.isArray(initialAuditRes?.logs) ? initialAuditRes.logs : []));
+  const [total, setTotal] = useState(() => Number(initialAuditRes?.total || 0));
+  const [loading, setLoading] = useState(() => Boolean(initialCompId) && !initialAuditRes);
+  const hasLoadedByKeyRef = useRef(initialAuditRes ? new Set([`${initialCompId}:`]) : new Set());
   const [category, setCategory] = useState('');
   const [error, setError] = useState(null);
   const [clock, setClock] = useState('');
@@ -70,7 +77,7 @@ export default function AuditLogs() {
         if (res.success) {
           const comps = normalizeCompanies(res.companies);
           setCompanies(comps);
-          if (comps.length > 0) setSelectedCompany(comps[0]._id);
+          if (comps.length > 0) setSelectedCompany((prev) => prev || comps[0]._id);
         }
       } catch (err) {
         setError(err.message || 'Failed to load workspaces');
@@ -78,32 +85,48 @@ export default function AuditLogs() {
     })();
   }, []);
 
-  useEffect(() => {
+  const loadAuditLogs = useCallback(async ({ forceRefresh = false } = {}) => {
     if (!selectedCompany) {
       setLoading(false);
       return;
     }
-    setLoading(true);
+    const q = new URLSearchParams({ limit: '200' });
+    if (category) q.set('category', category);
+    const cachePath = `/api/audit-logs/company/${selectedCompany}?${q}`;
+    const key = `${selectedCompany}:${category}`;
+    const peeked = !forceRefresh ? peekApiCache(cachePath) : null;
+    if (peeked?.success) {
+      setLogs(peeked.logs || []);
+      setTotal(peeked.total || 0);
+      hasLoadedByKeyRef.current.add(key);
+    }
+    if (!hasLoadedByKeyRef.current.has(key)) setLoading(true);
     setError(null);
-    (async () => {
-      try {
-        const q = new URLSearchParams({ limit: '200' });
-        if (category) q.set('category', category);
-        const res = await apiFetch(`/api/audit-logs/company/${selectedCompany}?${q}`);
-        if (res.success) {
-          setLogs(res.logs || []);
-          setTotal(res.total || 0);
-        } else {
-          setError(res.message || 'Failed to load audit logs');
-        }
-      } catch (err) {
+    try {
+      const res = await apiFetch(cachePath, forceRefresh ? { forceRefresh: true } : undefined);
+      if (res.success) {
+        hasLoadedByKeyRef.current.add(key);
+        setLogs(res.logs || []);
+        setTotal(res.total || 0);
+      } else if (!hasLoadedByKeyRef.current.has(key)) {
+        setError(res.message || 'Failed to load audit logs');
+      }
+    } catch (err) {
+      if (!hasLoadedByKeyRef.current.has(key)) {
         setError(err.message || 'Failed to load audit logs');
         setLogs([]);
-      } finally {
-        setLoading(false);
       }
-    })();
+    } finally {
+      setLoading(false);
+    }
   }, [selectedCompany, category]);
+
+  useEffect(() => {
+    loadAuditLogs();
+    return subscribeRealtimeDomain(['audit', 'workspace', 'teams', 'deployments', 'agents', 'mcp', 'projects'], () => {
+      loadAuditLogs({ forceRefresh: true });
+    });
+  }, [loadAuditLogs]);
 
   return (
     <AuthGuard>

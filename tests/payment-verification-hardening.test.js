@@ -67,7 +67,7 @@ const PAYSTACK_OK = {
   status: true,
   data: {
     status: 'success',
-    amount: 50,
+    amount: 100,
     currency: 'USD',
     metadata: { userId: '507f1f77bcf86cd799439011', isVerification: true },
     authorization: { authorization_code: 'auth-1' },

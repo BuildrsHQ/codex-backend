@@ -9,6 +9,7 @@ const LocalTask = require('../models/LocalTask');
 const sddVerificationService = require('../utils/sddVerificationService');
 const { userCanAccessProject, userCanAccessSpec, getWorkspaceProjectIds } = require('../utils/specAccess');
 const { canonicalWorkspaceId } = require('../utils/workspaceIdentity');
+const realtimeBus = require('../utils/realtimeBus');
 
 /**
  * Specs are project-level. Creating one records the project's workspace (when
@@ -68,6 +69,7 @@ router.post('/', authenticateToken, async (req, res) => {
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );
 
+    realtimeBus.emitProjectUpdate(req.userId, { projectId: String(projectId), specId: String(spec._id), type: 'spec:updated' });
     res.status(201).json({ success: true, spec });
   } catch (error) {
     console.error('Create/update spec error:', error);
@@ -125,6 +127,7 @@ router.delete('/:specId', authenticateToken, async (req, res) => {
     const spec = existing ? await SpecModel.findByIdAndDelete(req.params.specId) : null;
     if (!spec) return res.status(404).json({ success: false, message: 'Spec not found' });
     await LocalTask.updateMany({ specIds: spec._id }, { $pull: { specIds: spec._id } });
+    realtimeBus.emitProjectUpdate(req.userId, { projectId: spec.projectId ? String(spec.projectId) : null, specId: String(spec._id), type: 'spec:deleted' });
     res.json({ success: true });
   } catch (error) {
     console.error('Delete spec error:', error);
@@ -147,6 +150,7 @@ router.post('/verify', authenticateToken, async (req, res) => {
     }
 
     const result = await sddVerificationService.verifySpec(spec._id, taskId);
+    realtimeBus.emitProjectUpdate(req.userId, { projectId: spec.projectId ? String(spec.projectId) : null, taskId: taskId ? String(taskId) : null, specId: String(spec._id), type: 'spec:verified' });
     res.json({ success: true, ...result });
   } catch (error) {
     console.error('Verify spec error:', error);

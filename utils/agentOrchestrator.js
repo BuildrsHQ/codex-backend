@@ -1495,6 +1495,42 @@ const previousIteration = session.iterations[session.iterations.length - 1];
         const timeoutMs = Math.min(reasonTimeoutMs, remainingMs);
         
         try {
+            let lastReasonStreamAt = 0;
+            const handleReasonThought = typeof context.onProgress === 'function'
+                ? (entry) => {
+                    if (!entry || String(entry.type || '').toLowerCase() === 'thinking') return;
+                    if (entry.type === 'stream') {
+                        const now = Date.now();
+                        if (now - lastReasonStreamAt < 120) return;
+                        lastReasonStreamAt = now;
+                        context.onProgress({
+                            type: 'stream',
+                            phase: 'stream',
+                            ephemeral: true,
+                            status: 'running',
+                            message: entry.message || 'Thinking & planning next action...',
+                            metadata: {
+                                kind: entry.kind || 'content',
+                                path: entry.path || null,
+                                preview: entry.preview || '',
+                                delta: entry.delta || '',
+                                chars: entry.chars || 0,
+                            },
+                        });
+                        return;
+                    }
+                    if (entry.message) {
+                        context.onProgress({
+                            type: entry.type || 'planning',
+                            phase: entry.type === 'writing' ? 'writing_file' : (entry.type || 'planning'),
+                            status: 'running',
+                            message: entry.message,
+                            ...(entry.path ? { metadata: { path: entry.path } } : {}),
+                        });
+                    }
+                }
+                : undefined;
+
             const response = await aiService.chat([
                 { role: 'user', content: prompt }
             ], {
@@ -1506,6 +1542,7 @@ const previousIteration = session.iterations[session.iterations.length - 1];
                 timeoutMs,
                 provider: context.provider,
                 model: context.model,
+                ...(handleReasonThought ? { onThought: handleReasonThought } : {}),
                 // Autonomous background runs explicitly request failover. When
                 // the caller has no opinion, let aiService fail over on an
                 // outage instead of failing the run on a transient 503.

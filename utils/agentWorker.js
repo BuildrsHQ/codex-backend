@@ -14,6 +14,7 @@ const { slicedPush, trimToLast, MAX_AGENT_LOG } = require('./retention');
 const { connectWorkerDatabase } = require('./agentWorkerDatabase');
 const { projectFileQuery, resolveProjectId } = require('./fileScope');
 const { agentAiCallTimeoutMs } = require('./agentTimeouts');
+const { extractPlanText } = require('./agentPlan');
 const { executionId, taskId, workspaceId, fileWorkspaceId, projectId: workerProjectId, specIds = [], provider, model, localPrivacyMode } = workerData;
 
 const AI_TIMEOUT_MS = agentAiCallTimeoutMs();
@@ -21,7 +22,7 @@ const AI_TIMEOUT_MS = agentAiCallTimeoutMs();
 function postProgress(payload) {
   parentPort.postMessage({
     type: 'progress',
-    payload: { executionId, ...payload },
+    payload: { executionId, timestamp: new Date().toISOString(), ...payload },
   });
 }
 
@@ -40,13 +41,6 @@ function setMetaValue(execution, key, value) {
   }
   if (typeof meta.set === 'function') meta.set(key, value);
   else meta[key] = value;
-}
-
-function extractPlan(content) {
-  const text = String(content || '').trim();
-  if (!text) return '';
-  const match = text.match(/(?:^|\n)(?:#{1,4}\s*)?(?:implementation\s+)?plan\b[\s\S]*/i);
-  return (match ? match[0] : text).slice(0, 8000).trim();
 }
 
 async function isRunStillActive(id) {
@@ -240,8 +234,58 @@ async function runAgent() {
     postProgress({
       status: 'running',
       phase: 'context_assembly',
-      message: `Assembled context (${codeContext.files.length} relevant file(s) out of ${codeContext.fileManifest.total})${filePreview}`,
+      message: `Reviewed ${codeContext.files.length} relevant project file(s)${filePreview}`,
+      metadata: {
+        files: selectedNames,
+        totalFiles: codeContext.fileManifest.total,
+      },
     });
+    postProgress({
+      status: 'running',
+      phase: 'tool_start',
+      message: 'Requesting an implementation from the selected AI model',
+      metadata: { tool: 'AI code generation', provider, model },
+    });
+
+    let lastStreamProgressAt = 0;
+    let lastStreamPath = '';
+    let lastMilestoneMessage = '';
+    const handleWorkerThought = (entry) => {
+      if (!entry || typeof entry !== 'object') return;
+      // Never forward raw private model reasoning (`type === 'thinking'`).
+      if (String(entry.type || '').toLowerCase() === 'thinking') return;
+      if (entry.type === 'stream') {
+        const now = Date.now();
+        const nextPath = entry.path || '';
+        if (nextPath === lastStreamPath && now - lastStreamProgressAt < 110) return;
+        lastStreamProgressAt = now;
+        lastStreamPath = nextPath;
+        postProgress({
+          status: 'running',
+          phase: 'stream',
+          ephemeral: true,
+          message: entry.message || (nextPath ? `Generating ${nextPath}...` : 'Generating output...'),
+          metadata: {
+            kind: entry.kind || 'content',
+            path: nextPath || null,
+            preview: entry.preview || '',
+            delta: entry.delta || '',
+            chars: entry.chars || 0,
+          },
+        });
+        return;
+      }
+      const message = String(entry.message || '').trim();
+      if (!message || message === lastMilestoneMessage) return;
+      lastMilestoneMessage = message;
+      const phase = entry.type === 'writing' ? 'writing_file' : (entry.type === 'planning' ? 'planning' : 'generation');
+      postProgress({
+        status: 'running',
+        phase,
+        message,
+        ...(entry.path ? { metadata: { path: entry.path } } : {}),
+      });
+    };
 
     const result = await agentRunner.requestChangeSet({
       messages,
@@ -258,22 +302,38 @@ async function runAgent() {
           ? `Analyzing task and generating changes (${model || provider || 'default model'})...`
           : `Response had no applicable changes; refining output (${attempt}/${maxAttempts})...`,
       }),
-      onThought: ({ type, message }) => postProgress({
-        status: 'running',
-        phase: type || 'thinking',
-        message,
-      }),
+      // Stream public planning/file-writing milestones + safe generation previews while
+      // still suppressing private chain-of-thought reasoning (`type === 'thinking'`).
+      onThought: handleWorkerThought,
     });
 
     if (!result.success) {
+      postProgress({
+        status: 'running',
+        phase: 'tool_result',
+        message: 'AI code generation did not return a usable result',
+        metadata: { tool: 'AI code generation', outcome: 'failed' },
+      });
       throw new Error(result.error || 'Agent execution failed without an error message');
     }
+    postProgress({
+      status: 'running',
+      phase: 'tool_result',
+      message: result.planOnly
+        ? 'AI code generation returned a plan without file changes'
+        : `AI code generation prepared ${result.changes?.length || 0} file change(s)`,
+      metadata: {
+        tool: 'AI code generation',
+        outcome: result.planOnly ? 'plan_only' : 'passed',
+        changeCount: result.changes?.length || 0,
+      },
+    });
 
     if (result.planOnly) {
       // Every repair attempt came back without an applicable file change. That
       // is a failed run, reported as one, with the plan the model wrote kept for
       // review and for a follow-up instruction.
-      const plan = extractPlan(result.content);
+      const plan = extractPlanText(result.content);
       const message = `The agent returned no applicable file changes after ${result.attemptsUsed} attempt(s), so nothing was changed. The plan it wrote is kept below.`;
       execution.status = 'failed';
       execution.summary = message;
@@ -315,17 +375,54 @@ async function runAgent() {
     // applies the whole reviewed branch state, then diff against the VFS base.
     const changes = agentChangeSet.mergePendingChanges(execution, result.changes);
     const { filesChanged, diffSummary } = agentChangeSet.summarize(changes, codeFiles);
+    changes.forEach((change) => {
+      const action = String(change.action || 'update').toLowerCase();
+      const description = ['delete', 'remove'].includes(action)
+        ? 'Prepared deletion'
+        : ['create', 'created', 'add', 'added'].includes(action)
+          ? 'Prepared new file'
+          : 'Prepared file update';
+      postProgress({
+        status: 'running',
+        phase: 'file_change',
+        message: `${description}: ${change.path}`,
+        metadata: { path: change.path, action },
+      });
+    });
+
     let staged = { success: true, committed: false, skipped: true };
     if (workspaceId) {
-      staged = await agentChangeSet.stageChanges(workspaceId, changes, {
-        message: `Agent: ${task.title || execution.taskTitle}`.slice(0, 200),
-        branch: execution.branch,
-        projectId,
-        executionId,
+      postProgress({
+        status: 'running',
+        phase: 'tool_start',
+        message: `Staging ${changes.length} proposed file change(s) on the agent branch`,
+        metadata: { tool: 'git stage and commit', branch: execution.branch },
       });
-      if (!staged.success || !staged.committed) {
-        throw new Error(`Could not stage agent changes on branch ${execution.branch}: ${staged.error || staged.reason || 'commit did not complete'}`);
+      try {
+        staged = await agentChangeSet.stageChanges(workspaceId, changes, {
+          message: `Agent: ${task.title || execution.taskTitle}`.slice(0, 200),
+          branch: execution.branch,
+          projectId,
+          executionId,
+        });
+        if (!staged.success || !staged.committed) {
+          throw new Error(`Could not stage agent changes on branch ${execution.branch}: ${staged.error || staged.reason || 'commit did not complete'}`);
+        }
+      } catch (error) {
+        postProgress({
+          status: 'running',
+          phase: 'tool_result',
+          message: 'Git staging did not complete',
+          metadata: { tool: 'git stage and commit', outcome: 'failed', branch: execution.branch },
+        });
+        throw error;
       }
+      postProgress({
+        status: 'running',
+        phase: 'tool_result',
+        message: `Staged ${changes.length} file change(s) on the agent branch`,
+        metadata: { tool: 'git stage and commit', outcome: 'passed', branch: execution.branch },
+      });
     }
     const proposedFiles = agentChangeSet.applyChangesToFileList(changes, codeFiles);
 
@@ -334,9 +431,43 @@ async function runAgent() {
     const verificationDir = staged?.committed && workspaceId
       ? gitService.agentWorktreePath(workspaceId, projectId, executionId)
       : null;
-    const specResults = await sddVerificationService.verifySpecSnapshots(specs, proposedFiles, {
-      hostDir: verificationDir,
+    postProgress({
+      status: 'running',
+      phase: 'tool_start',
+      message: specs.length
+        ? `Running specification checks for ${specs.length} attached spec(s)`
+        : 'No specification checks are attached to this task',
+      metadata: {
+        tool: 'specification verification',
+        specCount: specs.length,
+      },
     });
+    const verificationCommands = new Map();
+    specs.forEach((spec) => {
+      const commandText = String(spec.verificationCommand || '').trim();
+      if (!commandText || verificationCommands.has(commandText)) return;
+      verificationCommands.set(commandText, spec.title || 'Attached specification');
+      postProgress({
+        status: 'running',
+        phase: 'tool_start',
+        message: `Running the configured verification command for ${spec.title || 'an attached specification'}`,
+        metadata: { tool: 'verification command', specTitle: spec.title || '' },
+      });
+    });
+    let specResults;
+    try {
+      specResults = await sddVerificationService.verifySpecSnapshots(specs, proposedFiles, {
+        hostDir: verificationDir,
+      });
+    } catch (error) {
+      postProgress({
+        status: 'running',
+        phase: 'tool_result',
+        message: 'Specification verification could not complete',
+        metadata: { tool: 'specification verification', outcome: 'failed' },
+      });
+      throw error;
+    }
     const command = verificationRunner.summarizeCommandResults(
       specResults.map((spec) => spec.verificationCommand).filter(Boolean)
     ) || {
@@ -346,6 +477,50 @@ async function runAgent() {
       output: '',
     };
     const sddResult = { specs: specResults, command, ranAt: new Date() };
+    const emittedCommands = new Set();
+    specResults.forEach((spec) => {
+      const check = spec.verificationCommand;
+      const commandText = String(check?.command || '').trim();
+      if (!check || !commandText || emittedCommands.has(commandText)) return;
+      emittedCommands.add(commandText);
+      const outcome = check.status === 'pass'
+        ? 'passed'
+        : check.status === 'fail'
+          ? 'failed'
+          : 'not_evaluated';
+      postProgress({
+        status: 'running',
+        phase: 'tool_result',
+        message: `Verification command for ${spec.title || 'an attached specification'} ${outcome.replace('_', ' ')}`,
+        metadata: {
+          tool: 'verification command',
+          specTitle: spec.title || verificationCommands.get(commandText) || '',
+          outcome,
+          exitCode: Number.isFinite(check.exitCode) ? check.exitCode : null,
+          durationMs: Number.isFinite(check.durationMs) ? check.durationMs : null,
+        },
+      });
+    });
+    const verificationOutcome = !specs.length
+      ? 'not_evaluated'
+      : specResults.some((spec) => spec.verdict === 'fail' || spec.status === 'failing')
+        ? 'failed'
+        : specResults.some((spec) => spec.verdict === 'not_evaluated' || spec.status === 'partial')
+          ? 'not_evaluated'
+          : 'passed';
+    postProgress({
+      status: 'running',
+      phase: 'tool_result',
+      message: specs.length
+        ? `Specification checks ${verificationOutcome.replace('_', ' ')}`
+        : 'Specification checks were not run because no specs are attached',
+      metadata: {
+        tool: 'specification verification',
+        outcome: verificationOutcome,
+        specCount: specs.length,
+        commandOutcome: command.status || 'not_evaluated',
+      },
+    });
 
     execution.status = 'awaiting_review';
     execution.filesChanged = filesChanged;
@@ -357,7 +532,7 @@ async function runAgent() {
     }));
     execution.diffSummary = diffSummary;
     execution.summary = result.content || result.summary || '';
-    execution.plan = extractPlan(result.content);
+    execution.plan = extractPlanText(result.content);
     execution.validationResult = sddResult;
     execution.completedAt = new Date();
     setMetaValue(execution, 'planOnly', false);
@@ -432,4 +607,10 @@ async function runAgent() {
 
 if (parentPort) runAgent();
 
-module.exports = { runAgent, extractPlan, priorAttemptFrom, metaValue };
+module.exports = {
+  runAgent,
+  extractPlan: extractPlanText,
+  extractPlanText,
+  priorAttemptFrom,
+  metaValue,
+};

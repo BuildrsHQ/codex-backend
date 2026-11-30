@@ -12,7 +12,7 @@ const teamBillingService = require('../utils/teamBillingService');
 // trial recorded as 'developer' is what makes the UI report "Free" while the
 // backend is actually gating on trial entitlements.
 const TRIAL_TIER = 'pro';
-const TRIAL_DAYS = 14;
+const { TRIAL_DAYS } = require('../config/trial');
 
 function applyProTrial(subscription, startedAt = new Date()) {
     const trialEndsAt = new Date(startedAt.getTime() + TRIAL_DAYS * 24 * 60 * 60 * 1000);
@@ -85,7 +85,7 @@ async function notifyTrialExpired(subscription, userId) {
 /**
  * Get or create a subscription for a user.
  *
- * Missing subscriptions start with the standard 14-day Pro trial. Existing rows
+ * Missing subscriptions start with the standard Pro trial (see config/trial.js). Existing rows
  * are repaired rather than trusted: an active trial must be on the tier it
  * grants, an elapsed trial must be expired, and a free user with no billing
  * history gets the standard trial.
@@ -168,7 +168,7 @@ const checkTrialStatus = async (req, res, next) => {
                     subscription.metadata = { ...subscription.metadata, trialEndReminderSent: true };
                     await subscription.save();
                 } catch (emailError) {
-                    console.error('Trial reminder email error:', error);
+                    console.error('Trial reminder email error:', emailError);
                 }
             }
 

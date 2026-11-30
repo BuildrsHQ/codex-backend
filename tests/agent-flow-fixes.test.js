@@ -5,7 +5,7 @@
  *  - concurrent /tweak calls refund and return 409 when the claim loses
  *  - personal workspace fileWorkspaceId flows to the worker
  *  - worker does not overwrite an externally cancelled/failed execution
- *  - frontend apiFetch never serves stale cached agent session/status responses
+ *  - frontend apiFetch never serves stale agent sessions and preserves error request ids
  */
 const express = require('express');
 const request = require('supertest');
@@ -161,12 +161,21 @@ describe('agent-v1 worker progress, termination, and concurrency guards', () => 
 
     lastWorker.emit('message', {
       type: 'progress',
-      payload: { executionId: EXEC_A, phase: 'generation', message: 'Generating...' },
+      payload: {
+        executionId: EXEC_A,
+        phase: 'tool_result',
+        message: 'Test command completed',
+        metadata: { tool: 'test runner', outcome: 'passed' },
+      },
     });
 
     expect(realtimeBus.emitAgentProgress).toHaveBeenCalledWith(
       USER_A,
-      expect.objectContaining({ executionId: EXEC_A, phase: 'generation' })
+      expect.objectContaining({
+        executionId: EXEC_A,
+        phase: 'tool_result',
+        metadata: { tool: 'test runner', outcome: 'passed' },
+      })
     );
     expect(AgentExecution.findByIdAndUpdate).not.toHaveBeenCalled();
     expect(AgentExecution.updateOne).toHaveBeenCalledWith(
@@ -176,7 +185,11 @@ describe('agent-v1 worker progress, termination, and concurrency guards', () => 
         $push: expect.objectContaining({
           terminalLog: expect.objectContaining({
             $each: expect.arrayContaining([
-              expect.objectContaining({ type: 'generation', message: 'Generating...' }),
+              expect.objectContaining({
+                type: 'tool_result',
+                message: 'Test command completed',
+                metadata: { tool: 'test runner', outcome: 'passed' },
+              }),
             ]),
             $slice: expect.any(Number),
           }),
@@ -364,5 +377,23 @@ describe('frontend apiFetch live agent endpoints bypass GET cache', () => {
     expect(second.sessions[0].status).toBe('awaiting_review');
     expect(third.sessions[0].status).toBe('awaiting_review');
     expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    fetchMock.mockImplementationOnce(async () => ({
+      ok: false,
+      status: 500,
+      headers: { get: (name) => (name.toLowerCase() === 'x-request-id' ? 'approve-req-123' : null) },
+      json: async () => ({
+        success: false,
+        message: 'Something went wrong. Please try again.',
+        code: 'INTERNAL_ERROR',
+      }),
+    }));
+
+    await expect(agentApi.approve(EXEC_A)).rejects.toMatchObject({
+      message: 'Something went wrong. Please try again.',
+      status: 500,
+      code: 'INTERNAL_ERROR',
+      requestId: 'approve-req-123',
+    });
   });
 });

@@ -23,6 +23,7 @@ const { addAuditLog } = require('../utils/auditLogService');
 const { notifyDeploymentEvent } = require('../utils/notificationTriggers');
 const { publicDeployFailure } = require('../utils/deployFailure');
 const deployConfig = require('../utils/deployConfig');
+const deploymentSelfHeal = require('../utils/deploymentSelfHeal');
 
 const RELEASES_KEPT = Math.max(1, parseInt(process.env.DEPLOY_KEEP_RELEASES, 10) || 5);
 const RELEASE_HISTORY_MAX = 20;
@@ -311,7 +312,7 @@ router.get('/', authenticateToken, async (req, res) => {
 
         // List view never needs the log payloads — they can be hundreds of KB.
         const deployments = await Deployment.find({ userId: req.userId })
-            .select('-buildLogs -runtimeLogs')
+            .select('-buildLogs -runtimeLogs -env')
             .sort({ createdAt: -1 })
             .populate('projectId', 'name')
             .lean();
@@ -339,6 +340,9 @@ router.get('/:id', authenticateToken, async (req, res) => {
         }
         // Never return secret env values; the UI only needs to know they're set.
         deployment.env = redact(deployment.env || []);
+        if (deployment.status === 'failed') {
+            deployment.failureDigest = deploymentSelfHeal.buildErrorDigest(deployment, 1000);
+        }
         res.json({ success: true, deployment });
     } catch (error) {
         console.error('Get deployment error:', error);
@@ -808,6 +812,13 @@ router.post('/', authenticateToken, enforceDeploymentLimit(), async (req, res) =
                 const logTail = buildLog
                     ? `${buildLog}\n--- DEPLOYMENT FAILED ---\n${publicErrorMessage}\n`
                     : `--- DEPLOYMENT FAILED ---\n${publicErrorMessage}\n`;
+                const diagnosticSnapshot = {
+                    errorMessage: depErr?.message || publicErrorMessage,
+                    buildLogs: logTail,
+                    runtimeLogs: depErr?.runtimeLogs || '',
+                };
+                const rootCause = deploymentSelfHeal.summarizeRootCause(diagnosticSnapshot, 180);
+                const failureDigest = deploymentSelfHeal.buildErrorDigest(diagnosticSnapshot, 1000);
                 let failedDeployment = null;
                 try {
                     failedDeployment = await Deployment.findOneAndUpdate(
@@ -820,6 +831,7 @@ router.post('/', authenticateToken, enforceDeploymentLimit(), async (req, res) =
                                 failureStage: failureStage || 'platform',
                                 steps: liveSteps,
                                 buildLogs: depService.capLogTail(logTail),
+                                'selfHeal.lastError': rootCause || null,
                                 expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
                                 ...(depErr.runtimeLogs ? { runtimeLogs: String(depErr.runtimeLogs).slice(-200000) } : {}),
                             },
@@ -834,11 +846,15 @@ router.post('/', authenticateToken, enforceDeploymentLimit(), async (req, res) =
                 } catch (saveErr) {
                     console.error('[deploy] failed to persist failure state:', saveErr.message);
                 }
+                const stageLabel = failureStage || 'build';
+                const failureNotificationText = rootCause
+                    ? `${sanitized}.buildrshq.dev failed (${stageLabel}): ${rootCause} Auto-heal is investigating.`
+                    : `${publicErrorMessage || 'Deployment failed.'} Auto-heal is investigating.`;
                 notifyDeploymentEvent({
                     type: 'deployment_failed',
                     deployment: { _id: deployId, environment: sanitized, company: workspaceId || null },
                     userId: req.userId,
-                    detail: publicErrorMessage || 'The deployment failed.',
+                    detail: failureNotificationText,
                 });
                 if (failedDeployment) {
                     liveStatus = 'failed';
@@ -848,10 +864,12 @@ router.post('/', authenticateToken, enforceDeploymentLimit(), async (req, res) =
                             status: 'failed',
                             steps: liveSteps.map(s => ({ ...s })),
                             errorMessage: publicErrorMessage,
+                            failureDigest,
                             fault,
                             failureStage: failureStage || 'platform',
                             deployedUrl: null,
                             httpUrl: null,
+                            selfHeal: failedDeployment.selfHeal,
                         },
                         buildLogs: depService.capLogTail(logTail),
                     });
@@ -859,15 +877,11 @@ router.post('/', authenticateToken, enforceDeploymentLimit(), async (req, res) =
                 // Hand the failure to the background repair worker. This is
                 // fire-and-forget: scheduling must never fail the request.
                 if (failedDeployment) {
-                    try {
-                        require('../utils/deploymentSelfHeal')
-                            .schedule(failedDeployment._id)
-                            .catch((healErr) => {
-                                console.error('[deploy] could not schedule self-heal:', healErr.message);
-                            });
-                    } catch (healErr) {
-                        console.error('[deploy] could not load self-heal worker:', healErr.message);
-                    }
+                    deploymentSelfHeal
+                        .schedule(failedDeployment._id)
+                        .catch((healErr) => {
+                            console.error('[deploy] could not schedule self-heal:', healErr.message);
+                        });
                 }
             };
 
@@ -1255,6 +1269,12 @@ router.patch('/:id/env', authenticateToken, async (req, res) => {
         }
 
         const envEntries = normalizeEnv(req.body.env, { existing: deployment.env || [] });
+        try {
+            deployConfig.assertEnvEntries(envEntries);
+        } catch (cfgErr) {
+            if (!(cfgErr instanceof deployConfig.ConfigError) && !cfgErr.status) throw cfgErr;
+            return res.status(cfgErr.status || 400).json({ error: cfgErr.message });
+        }
         deployment.env = envEntries;
         // A changed environment gets a fresh self-heal budget.
         resetSelfHealState(deployment);
@@ -1276,6 +1296,36 @@ router.patch('/:id/env', authenticateToken, async (req, res) => {
     } catch (error) {
         console.error('Update deployment env error:', error);
         res.status(500).json({ error: 'Failed to update environment variables' });
+    }
+});
+
+// Trigger or retry AI self-heal immediately for a failed deployment
+router.post('/:id/heal', authenticateToken, async (req, res) => {
+    try {
+        const deployment = await loadOwnedDeployment(req, res);
+        if (!deployment) return;
+        if (deployment.status === 'building' || deployment.status === 'deploying') {
+            return res.status(409).json({ error: 'A deployment is already running for this app.' });
+        }
+        if (deployment.status !== 'failed') {
+            return res.status(409).json({ error: 'Only failed deployments can run AI auto-heal.' });
+        }
+        if (deployment.selfHeal?.status === 'running') {
+            return res.status(409).json({ error: 'AI auto-heal is already running for this deployment.' });
+        }
+
+        resetSelfHealState(deployment);
+        await deployment.save();
+        await deploymentSelfHeal.schedule(deployment._id);
+        const updated = await Deployment.findById(deployment._id).populate('projectId', 'name').lean();
+        if (updated) {
+            updated.env = redact(updated.env || []);
+            updated.failureDigest = deploymentSelfHeal.buildErrorDigest(updated, 1000);
+        }
+        res.json({ success: true, deployment: updated });
+    } catch (error) {
+        console.error('Trigger deployment heal error:', error);
+        res.status(500).json({ error: 'Failed to start AI auto-heal' });
     }
 });
 

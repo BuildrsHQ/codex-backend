@@ -2,12 +2,22 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useState, useCallback, useEffect } from 'react';
 import { useRouter } from 'next/router';
-import { authApi } from '../lib/api';
+import { authApi, apiFetch } from '../lib/api';
 import useAuthStore from '../store/authStore';
 import { rateLimit, resetRateLimit, validate, createSubmitGuard } from '../lib/security';
 import useToastStore from '../store/toastStore';
 import DevGate from '../components/DevGate';
 import BrandLogo from '../components/BrandLogo';
+
+function formatLatency(ms) {
+  if (ms == null) return '--';
+  if (ms <= 0) return '0ms';
+  if (ms < 1000) return `${ms}ms`;
+  if (ms < 60000) return `${(ms / 1000).toFixed(1)}s`;
+  const mins = Math.floor(ms / 60000);
+  const secs = Math.round((ms % 60000) / 1000);
+  return secs > 0 ? `${mins}m ${secs}s` : `${mins}m`;
+}
 
 const submitGuard = createSubmitGuard();
 
@@ -21,6 +31,10 @@ export default function SignIn() {
   const [rateLimited, setRateLimited] = useState(false);
   const [platformStats, setPlatformStats] = useState(null);
   const [statsLoading, setStatsLoading] = useState(true);
+  // Second factor (required by platform security settings or an enrolled authenticator).
+  const [challenge, setChallenge] = useState(null);
+  const [code, setCode] = useState('');
+  const [resending, setResending] = useState(false);
   const setAuth = useAuthStore((s) => s.setAuth);
   const toast = useToastStore();
 
@@ -36,10 +50,9 @@ export default function SignIn() {
 
   const fetchPlatformStats = useCallback(async () => {
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || ''}/api/platform/stats`);
-      if (res.ok) {
-        const data = await res.json();
-        if (data.success) setPlatformStats(data);
+      const data = await apiFetch('/api/platform/stats', { noCache: true });
+      if (data && data.success) {
+        setPlatformStats(data);
       }
     } catch {
       // Silently fail — stats are non-critical
@@ -53,6 +66,56 @@ export default function SignIn() {
     const interval = setInterval(fetchPlatformStats, 30000);
     return () => clearInterval(interval);
   }, [fetchPlatformStats]);
+
+  const finishSignin = (result) => {
+    resetRateLimit('signin');
+    setAuth(result.token, result.user);
+    // Invitation links bounce here first (?redirect=...): honor relative
+    // redirects only, never absolute URLs (open-redirect guard).
+    const redirect = router.query.redirect;
+    if (typeof redirect === 'string' && redirect.startsWith('/') && !redirect.startsWith('//')) {
+      router.push(redirect);
+    } else if (result.user?.onboardingCompleted) {
+      router.push('/dashboard');
+    } else {
+      router.push('/onboarding');
+    }
+  };
+
+  const handleVerifyCode = async (e) => {
+    e.preventDefault();
+    setError('');
+    if (!/^\d{6}$/.test(code.trim())) { setError('Enter the 6-digit code'); return; }
+    setLoading(true);
+    try {
+      const result = await authApi.verifySignin2FA(challenge.token, code.trim());
+      if (result.success && result.token) {
+        finishSignin(result);
+      } else {
+        setError(result.message || 'Verification failed');
+        if (result.code === 'CHALLENGE_INVALID') setChallenge(null);
+      }
+    } catch (err) {
+      setError(err.data?.message || err.message || 'Verification failed');
+      if (err.data?.code === 'CHALLENGE_INVALID') setChallenge(null);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendCode = async () => {
+    setError('');
+    setResending(true);
+    try {
+      const result = await authApi.resendSignin2FA(challenge.token);
+      if (result.success) toast.success(`A new code was sent to ${result.destination}`);
+      else setError(result.message || 'Could not resend the code');
+    } catch (err) {
+      setError(err.data?.message || err.message || 'Could not resend the code');
+    } finally {
+      setResending(false);
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -75,19 +138,11 @@ export default function SignIn() {
     setLoading(true);
     try {
       const result = await authApi.signin(email, password);
-      if (result.success && result.token) {
-        resetRateLimit('signin');
-        setAuth(result.token, result.user);
-        // Invitation links bounce here first (?redirect=...): honor relative
-        // redirects only, never absolute URLs (open-redirect guard).
-        const redirect = router.query.redirect;
-        if (typeof redirect === 'string' && redirect.startsWith('/') && !redirect.startsWith('//')) {
-          router.push(redirect);
-        } else if (result.user?.onboardingCompleted) {
-          router.push('/dashboard');
-        } else {
-          router.push('/onboarding');
-        }
+      if (result.success && result.requires2FA) {
+        setChallenge({ token: result.challengeToken, method: result.method, destination: result.destination });
+        setCode('');
+      } else if (result.success && result.token) {
+        finishSignin(result);
       } else if (result.requiresVerification) {
         toast.info(result.message || 'Please verify your email. Sending code...');
         sessionStorage.setItem('userEmail', result.email || email);
@@ -147,10 +202,34 @@ export default function SignIn() {
             </div>
             <div className="stats-grid">
               {[
-                { label: 'PRs merged today', value: platformStats?.prsMergedToday ?? '--', color: '#12dce5' },
-                { label: 'AI reviews', value: platformStats?.aiReviews ?? '--', color: '#03ba03' },
-                { label: 'Active sessions', value: platformStats?.activeSessions ?? '--', color: '#e5b84a' },
-                { label: 'Avg AI latency', value: platformStats?.avgAiLatencyMs != null ? `${platformStats.avgAiLatencyMs}ms` : '--', color: '#12dce5' },
+                {
+                  label: 'PRs merged today',
+                  value: platformStats != null
+                    ? (platformStats.prsMergedToday ?? 0).toLocaleString()
+                    : (statsLoading ? '…' : '--'),
+                  color: '#12dce5',
+                },
+                {
+                  label: 'AI reviews',
+                  value: platformStats != null
+                    ? (platformStats.aiReviews ?? 0).toLocaleString()
+                    : (statsLoading ? '…' : '--'),
+                  color: '#03ba03',
+                },
+                {
+                  label: 'Active sessions',
+                  value: platformStats != null
+                    ? (platformStats.activeSessions ?? 1).toLocaleString()
+                    : (statsLoading ? '…' : '--'),
+                  color: '#e5b84a',
+                },
+                {
+                  label: 'Avg AI latency',
+                  value: platformStats != null
+                    ? formatLatency(platformStats.avgAiLatencyMs)
+                    : (statsLoading ? '…' : '--'),
+                  color: '#12dce5',
+                },
               ].map((s, i) => (
                 <div key={s.label} className="stat-card" style={{ animation: 'authFadeUp 0.5s ease-out forwards', opacity: 0, animationDelay: `${i * 100}ms` }}>
                   <div className="stat-value" style={{ color: s.color }}>{s.value}</div>
@@ -205,6 +284,52 @@ export default function SignIn() {
               <span>or continue with email</span>
             </div>
 
+            {challenge ? (
+            <form onSubmit={handleVerifyCode} noValidate>
+              {error && (
+                <div className="mb-4 p-3 rounded" style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.5)', color: '#ec8f8f', fontSize: '14px' }}>
+                  {error}
+                </div>
+              )}
+              <p style={{ color: 'rgba(255,255,255,0.7)', fontSize: '14px', marginBottom: '16px' }}>
+                {challenge.method === 'authenticator'
+                  ? 'Enter the 6-digit code from your authenticator app.'
+                  : `We sent a 6-digit code to ${challenge.destination}.`}
+              </p>
+              <div className="form-group">
+                <label htmlFor="code" className="form-label">VERIFICATION CODE</label>
+                <input
+                  id="code"
+                  type="text"
+                  inputMode="numeric"
+                  className="input-base"
+                  placeholder="123456"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  autoComplete="one-time-code"
+                  autoFocus
+                  required
+                />
+              </div>
+              <button type="submit" className="btn-gradient" disabled={loading}>
+                {loading ? (
+                  <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full" style={{ animation: 'spin 1s linear infinite' }} />
+                ) : (
+                  <>Verify →</>
+                )}
+              </button>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '12px', fontSize: '13px' }}>
+                <button type="button" className="forgot-password" style={{ background: 'none', border: 0, cursor: 'pointer' }} onClick={() => { setChallenge(null); setError(''); }}>
+                  ← Use a different account
+                </button>
+                {challenge.method === 'email' && (
+                  <button type="button" className="forgot-password" style={{ background: 'none', border: 0, cursor: 'pointer' }} onClick={handleResendCode} disabled={resending}>
+                    {resending ? 'Sending…' : 'Resend code'}
+                  </button>
+                )}
+              </div>
+            </form>
+            ) : (
             <form onSubmit={handleSubmit} noValidate>
               {error && (
                 <div className="mb-4 p-3 rounded" style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.5)', color: '#ec8f8f', fontSize: '14px' }}>
@@ -230,7 +355,7 @@ export default function SignIn() {
               <div className="form-group">
                 <div className="password-row">
                   <label htmlFor="password" className="form-label">PASSWORD</label>
-                  <Link href="#" className="forgot-password">Forgot password?</Link>
+                  <Link href="/support" className="forgot-password">Forgot password?</Link>
                 </div>
                 <input
                   id="password"
@@ -254,6 +379,7 @@ export default function SignIn() {
                 )}
               </button>
             </form>
+            )}
 
             <Link href="/support" className="support-link">
               Support agent? Sign in here →

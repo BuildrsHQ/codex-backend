@@ -14,10 +14,10 @@ export default function TeamPulse({ companies = [] }) {
         <p className="dash-empty-sub">Create or join a company to see team pulse here.</p>
         <button
           type="button"
-          onClick={() => router.push('/teams')}
-          className="mt-4 px-4 py-2 bg-blue-500 text-white rounded-lg text-sm no-underline font-medium inline-flex items-center gap-1.5"
+          disabled
+          className="mt-4 px-4 py-2 bg-blue-500/40 text-white/60 rounded-lg text-sm no-underline font-medium inline-flex items-center gap-1.5 cursor-not-allowed"
         >
-          Go to Teams
+          Coming soon
         </button>
       </div>
     );
@@ -29,7 +29,6 @@ export default function TeamPulse({ companies = [] }) {
         <div
           key={company.id}
           className="co-row"
-          onClick={() => router.push('/teams')}
         >
           <div className="co-ico">
             <Building2 className="w-5 h-5" />

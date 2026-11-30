@@ -8,6 +8,8 @@
  * session never leaves the browser, and the Buildrs JWT is only used to call
  * the Buildrs sync endpoint.
  */
+import { decodeSceneFrames } from './scene-decoder.js';
+
 const DEFAULTS = {
   apiBase: 'https://codex-backend-7utu.onrender.com',
   frontendBase: 'https://buildrshq.dev',
@@ -597,74 +599,211 @@ function syncNow() {
 const FILE_CACHE_TTL_MS = 60 * 1000;
 const fileCache = new Map();
 
-async function getFile(fileKey) {
-  const cached = fileCache.get(fileKey);
-  if (cached && Date.now() - cached.at < FILE_CACHE_TTL_MS) return cached.data;
+// Runs in the figma.com tab's MAIN world to read binary frames passively
+// captured by ws-capture.js, plus the file title from document.title.
+function readWsCaptureInPage(fileKey) {
+  function toBase64(bytes) {
+    if (!bytes || !bytes.length) return '';
+    const CHUNK = 8192;
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += CHUNK) {
+      const slice = bytes.subarray(i, Math.min(i + CHUNK, bytes.length));
+      binary += String.fromCharCode.apply(null, slice);
+    }
+    return btoa(binary);
+  }
 
-  console.log('Helper: Fetching file', fileKey);
-  const { tab, created } = await getFigmaTab(fileKey);
+  try {
+    const href = String(window.location?.href || '');
+    if (/\/login(?:[/?#]|$)/i.test(href) || /\/signin(?:[/?#]|$)/i.test(href)) {
+      return { loginRequired: true, installed: true, frames: [], totalBytes: 0, lastBinaryAt: 0, title: null };
+    }
+    const installed = Boolean(window.__buildrsWsCaptureInstalled);
+    const entry = window.__buildrsFigmaWs?.byFile?.[fileKey] || null;
+    const rawFrames = Array.isArray(entry?.frames) ? entry.frames : [];
+    const frames = rawFrames.map((chunk) => toBase64(chunk)).filter(Boolean);
+    const rawTitle = String(document.title || '').replace(/\s*[–—-]\s*Figma\s*$/i, '').trim();
+    const title = rawTitle && !/^Figma$/i.test(rawTitle) ? rawTitle : null;
+    return {
+      loginRequired: false,
+      installed,
+      frames,
+      frameCount: rawFrames.length,
+      totalBytes: Number(entry?.totalBytes) || 0,
+      lastBinaryAt: Number(entry?.lastBinaryAt) || 0,
+      title,
+    };
+  } catch (error) {
+    return {
+      loginRequired: false,
+      installed: false,
+      frames: [],
+      frameCount: 0,
+      totalBytes: 0,
+      lastBinaryAt: 0,
+      title: null,
+      error: error?.message || 'Could not read captured Figma frames.',
+    };
+  }
+}
+
+async function fetchFileMetaInPage(fileKey) {
+  try {
+    const apiOrigin = window.location.hostname.endsWith('figma.com') ? window.location.origin : 'https://www.figma.com';
+    const headers = { accept: 'application/json', 'x-csrf-bypass': 'yes' };
+    const tsid = document.cookie.match(/(?:^|;\s*)tsid=([^;]+)/);
+    if (tsid) headers.tsid = decodeURIComponent(tsid[1]);
+    let response = await fetch(`${apiOrigin}/api/files/${encodeURIComponent(fileKey)}/meta`, {
+      credentials: 'include',
+      headers,
+    });
+    if (!response.ok) {
+      response = await fetch(`${apiOrigin}/api/files/${encodeURIComponent(fileKey)}/meta`, {
+        credentials: 'include',
+      });
+    }
+    if (!response.ok) return { ok: false, status: response.status, name: null };
+    const json = await response.json().catch(() => null);
+    const meta = json?.meta || json?.file || json;
+    return {
+      ok: true,
+      status: response.status,
+      name: meta?.name || null,
+      thumbnail_url: meta?.thumbnail_url || meta?.thumbnailUrl || null,
+    };
+  } catch (error) {
+    return { ok: false, status: 0, name: null };
+  }
+}
+
+async function inspectTabWsCapture(tabId, fileKey) {
+  try {
+    const [injection] = await chrome.scripting.executeScript({
+      target: { tabId },
+      world: 'MAIN',
+      func: readWsCaptureInPage,
+      args: [fileKey],
+    });
+    return injection?.result || null;
+  } catch (error) {
+    return null;
+  }
+}
+
+async function readCapturedSceneFromTab(tabId, fileKey, { waitMs = 22000 } = {}) {
+  const startedAt = Date.now();
+  let lastSnapshot = null;
+
+  while (Date.now() - startedAt < waitMs) {
+    const snap = await inspectTabWsCapture(tabId, fileKey);
+    if (snap?.loginRequired) {
+      throw new Error('Figma session is not signed in. Open figma.com, sign in, then try again.');
+    }
+    if (snap && snap.frameCount > 0) {
+      lastSnapshot = snap;
+      const idleMs = snap.lastBinaryAt ? Date.now() - snap.lastBinaryAt : 0;
+      const settled = snap.frameCount >= 2 && snap.totalBytes >= 512 && idleMs >= 1100;
+      const substantial = snap.frameCount >= 4 && snap.totalBytes >= 64 * 1024 && idleMs >= 500;
+      if (settled || substantial) {
+        return snap;
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 350));
+  }
+
+  return lastSnapshot;
+}
+
+const rawFramesCache = new Map();
+
+function cacheDecodedScene(fileKey, decoded, metaName = null, frames = null) {
+  const resolvedName = metaName || decoded.file?.name || 'Untitled file';
+  const fileData = {
+    name: resolvedName,
+    lastModified: decoded.file?.last_modified || null,
+    editorType: decoded.file?.editorType || 'figma',
+    pages: decoded.pages || [],
+  };
+  fileCache.set(fileKey, { at: Date.now(), data: fileData });
+  if (fileCache.size > 15) fileCache.delete(fileCache.keys().next().value);
+
+  if (Array.isArray(frames) && frames.length) {
+    rawFramesCache.set(fileKey, { at: Date.now(), fileName: resolvedName, frames });
+    if (rawFramesCache.size > 6) rawFramesCache.delete(rawFramesCache.keys().next().value);
+  }
+  return fileData;
+}
+
+async function captureAndDecodeInTab(tabId, fileKey, _settings, { waitMs = 22000, nodeId = null } = {}) {
+  await waitForTabComplete(tabId, 45000);
+  const capture = await readCapturedSceneFromTab(tabId, fileKey, { waitMs });
+  if (!capture || !capture.frames?.length) {
+    const err = new Error(
+      capture && !capture.installed
+        ? 'Figma helper hook was not active in that Figma tab yet.'
+        : 'Figma did not finish streaming the design yet. Open the design in figma.com, wait 2 seconds, then click Reload.'
+    );
+    err.code = 'NO_CAPTURED_FRAMES';
+    throw err;
+  }
+
+  let metaName = capture.title || null;
+  try {
+    const [metaInj] = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: fetchFileMetaInPage,
+      args: [fileKey],
+    });
+    if (metaInj?.result?.name) metaName = metaInj.result.name;
+  } catch (_) { /* optional meta title */ }
+
+  const decoded = await decodeSceneFrames(capture.frames, { fileKey, fileName: metaName, nodeId });
+  const fileData = cacheDecodedScene(fileKey, decoded, metaName, capture.frames);
+  return { fileData, decoded };
+}
+
+async function getFile(fileKey, { bypassCache = false, nodeId = null } = {}) {
+  if (!bypassCache && !nodeId) {
+    const cached = fileCache.get(fileKey);
+    if (cached && Date.now() - cached.at < FILE_CACHE_TTL_MS) return cached.data;
+  }
+
+  console.log('Helper: Fetching file via WebSocket Kiwi capture', fileKey);
+  const settings = await getSettings();
+
+  // 1. Check if an already-open tab for this file already captured frames.
+  const allFigmaTabs = await chrome.tabs.query({ url: ['https://www.figma.com/*', 'https://figma.com/*'] });
+  const matchingTabs = allFigmaTabs.filter((tab) => typeof tab.url === 'string' && tab.url.includes(`/${fileKey}`));
+
+  for (const existingTab of matchingTabs) {
+    if (!existingTab.id) continue;
+    const snap = await inspectTabWsCapture(existingTab.id, fileKey);
+    if (snap?.loginRequired) {
+      throw new Error('Figma session is not signed in. Open figma.com, sign in, then try again.');
+    }
+    if (snap && snap.frames?.length) {
+      try {
+        const result = await captureAndDecodeInTab(existingTab.id, fileKey, settings, { waitMs: 4000, nodeId });
+        return nodeId ? result : result.fileData;
+      } catch (err) {
+        console.warn('Helper: Existing tab capture incomplete, opening clean session tab:', err.message);
+      }
+    }
+  }
+
+  // 2. Open a fresh design tab from document_start so ws-capture.js receives
+  // the initial schema + checkpoint stream cleanly from byte 0.
+  const tab = await chrome.tabs.create({
+    url: `https://www.figma.com/design/${encodeURIComponent(fileKey)}`,
+    active: false,
+  });
   if (!tab?.id) throw new Error('Could not open Figma in this browser.');
 
   try {
-    await waitForTabComplete(tab.id, 45000);
-
-    let lastError;
-    let injection;
-    for (let attempt = 1; attempt <= 2; attempt++) {
-      try {
-        [injection] = await chrome.scripting.executeScript({
-          target: { tabId: tab.id },
-          func: fetchFileInPage,
-          args: [fileKey],
-        });
-        console.log('Helper: Injection result (attempt', attempt, '):', injection?.result);
-        break;
-      } catch (error) {
-        lastError = error;
-        console.error('Helper: Scripting error (attempt', attempt, '):', error);
-        if (attempt < 2) await new Promise((r) => setTimeout(r, 1000));
-      }
-    }
-
-    if (!injection) {
-      throw new Error(lastError?.message || 'Could not inject into Figma. Reload the Buildrs Figma Helper extension at chrome://extensions, then try again.');
-    }
-
-    const result = injection?.result;
-    if (!result) throw new Error('Figma did not respond. Make sure you are signed in to figma.com, then try again.');
-    if (!result.ok) {
-      console.error('Helper: Figma returned error', result.status, result.error || result.sample);
-      if (result.status === 401) {
-        throw new Error('Figma session is not signed in. Open figma.com, sign in, then try again.');
-      }
-      if (result.status === 403) {
-        throw new Error('Figma denied direct browser read for this file. Open it in your signed-in figma.com tab (or add a Figma Personal Access Token in Buildrs Integrations).');
-      }
-      if (result.noDocument || result.status === 404 || result.status === 0) {
-        throw new Error(result.error || 'Could not read frame tree from your Figma browser session. Make sure you are signed in to figma.com and have access to this file (or add a Figma Personal Access Token in Buildrs Integrations).');
-      }
-      throw new Error(result.error || `Figma returned ${result.status}.`);
-    }
-
-    const file = result.json;
-    const document = result.document || file?.document;
-    if (!document) {
-      throw new Error('Figma did not return file frame data.');
-    }
-
-    const data = {
-      name: result.json?.name || file?.name || file?.meta?.name || 'Untitled file',
-      lastModified: result.json?.lastModified || file?.lastModified || null,
-      editorType: result.json?.editorType || file?.editorType || null,
-      pages: extractPagesAndFrames(document),
-    };
-    fileCache.set(fileKey, { at: Date.now(), data });
-    if (fileCache.size > 15) fileCache.delete(fileCache.keys().next().value);
-    return data;
+    const result = await captureAndDecodeInTab(tab.id, fileKey, settings, { waitMs: 24000, nodeId });
+    return nodeId ? result : result.fileData;
   } finally {
-    if (created && tab.id) {
-      chrome.tabs.remove(tab.id, () => void chrome.runtime.lastError);
-    }
+    chrome.tabs.remove(tab.id, () => void chrome.runtime.lastError);
   }
 }
 
@@ -717,39 +856,38 @@ const NODE_CACHE_TTL_MS = 5 * 60 * 1000;
 const nodeCache = new Map();
 
 async function getNode(fileKey, nodeId) {
-  const cacheKey = `${fileKey}:${nodeId}`;
+  const normalizedId = String(nodeId || '').replace('-', ':');
+  const cacheKey = `${fileKey}:${normalizedId}`;
   const cached = nodeCache.get(cacheKey);
   if (cached && Date.now() - cached.at < NODE_CACHE_TTL_MS) return cached.data;
 
-  const { tab, created } = await getFigmaTab(fileKey);
-  if (!tab?.id) throw new Error('Could not open Figma in this browser.');
-
-  try {
-    await waitForTabComplete(tab.id, 45000);
-    let injection;
+  // Reuse captured WebSocket frames from rawFramesCache first to extract just this frame subtree locally.
+  const rawCached = rawFramesCache.get(fileKey);
+  if (rawCached && Date.now() - rawCached.at < NODE_CACHE_TTL_MS && rawCached.frames?.length) {
     try {
-      [injection] = await chrome.scripting.executeScript({
-        target: { tabId: tab.id },
-        func: fetchNodeInPage,
-        args: [fileKey, nodeId],
+      const decoded = await decodeSceneFrames(rawCached.frames, {
+        fileKey,
+        fileName: rawCached.fileName,
+        nodeId: normalizedId,
       });
-    } catch (error) {
-      throw new Error('Could not read Figma. Reload the Buildrs Figma Helper at chrome://extensions, then try again.');
-    }
-
-    const result = injection?.result;
-    if (!result) throw new Error('Figma did not respond. Make sure you are signed in to figma.com, then try again.');
-    if (!result.ok || !result.node) {
-      throw new Error(result.error || `Figma returned ${result.status}.`);
-    }
-
-    const data = { fileName: result.fileName || null, node: result.node };
-    nodeCache.set(cacheKey, { at: Date.now(), data });
-    if (nodeCache.size > 20) nodeCache.delete(nodeCache.keys().next().value);
-    return data;
-  } finally {
-    if (created && tab.id) chrome.tabs.remove(tab.id, () => void chrome.runtime.lastError);
+      if (decoded?.node) {
+        const data = { fileName: decoded.file?.name || rawCached.fileName || null, node: decoded.node };
+        nodeCache.set(cacheKey, { at: Date.now(), data });
+        if (nodeCache.size > 60) nodeCache.delete(nodeCache.keys().next().value);
+        return data;
+      }
+    } catch (_) { /* fall through to live capture */ }
   }
+
+  const { decoded, fileData } = await getFile(fileKey, { bypassCache: true, nodeId: normalizedId });
+  if (decoded?.node) {
+    const data = { fileName: fileData?.name || decoded.file?.name || null, node: decoded.node };
+    nodeCache.set(cacheKey, { at: Date.now(), data });
+    if (nodeCache.size > 60) nodeCache.delete(nodeCache.keys().next().value);
+    return data;
+  }
+
+  throw new Error('Could not find that frame in the captured Figma design.');
 }
 
 async function handleAuth(message) {

@@ -39,4 +39,18 @@ describe('CodeFile path identity', () => {
 
         expect(first.pathKey).not.toBe(second.pathKey);
     });
+
+    test('the same path in different projects of one workspace gets distinct keys', async () => {
+        const projA = build({ project: new mongoose.Types.ObjectId() });
+        const projB = build({ project: new mongoose.Types.ObjectId() });
+        const unassigned = build();
+
+        await projA.validate();
+        await projB.validate();
+        await unassigned.validate();
+
+        expect(projA.pathKey).not.toBe(projB.pathKey);
+        expect(projA.pathKey).not.toBe(unassigned.pathKey);
+        expect(projB.pathKey).not.toBe(unassigned.pathKey);
+    });
 });

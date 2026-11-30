@@ -8,6 +8,7 @@ const { authenticateToken } = require('../middleware/auth');
 const { createStateToken, verifyStateToken } = require('../utils/oauthState');
 const { buildFigmaAuthorizeUrl, getFigmaScopes } = require('../utils/figmaOAuth');
 const pkceStore = require('../utils/pkceStore');
+const realtimeBus = require('../utils/realtimeBus');
 
 // Normalize the backend origin: strip trailing slashes and a trailing `/api`
 // so an env value like `https://host/api` never doubles the `/api/...` paths
@@ -782,6 +783,8 @@ router.delete('/:provider/disconnect', authenticateToken, async (req, res) => {
             userId: req.userId,
             provider: provider
         });
+
+        realtimeBus.emitProjectUpdate?.(req.userId, { type: 'integration:disconnected', provider });
 
         res.json({
             success: true,

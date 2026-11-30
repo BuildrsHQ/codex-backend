@@ -24,6 +24,52 @@ describe('Run wiring (Phase 3)', () => {
     expect(src()).toContain('runRef.current?.()');
   });
 
+  test('save shortcut uses the current handler and refreshes a static preview after save', () => {
+    expect(src()).toContain('saveHandlerRef.current?.()');
+    expect(src()).toContain('refreshStaticPreviewAfterSave();');
+    expect(src()).toContain('Ctrl/⌘S Save');
+  });
+
+  test('Run Tests executes the package test script and streams output instead of previewing', () => {
+    const source = src();
+    const runtime = read('buildrs-frontend/lib/runtime/projectPreview.js');
+    expect(source).toContain('onClick={handleRunTests}');
+    expect(source).toContain('await runProjectTests(testFiles, {');
+    expect(source).toContain('onOutput: appendTestOutput');
+    expect(runtime).toContain("container.spawn(packageManager, ['run', 'test']");
+    expect(runtime).toContain('Available scripts: ${availableScripts.join');
+    expect(source).toContain('Checking project test setup');
+    expect(source).toContain('const activeFile = selectedFileRef.current || selectedFile;');
+    expect(source).toContain('add(safePath(fileFullPath(activeFile)), activeContent);');
+    expect(source).toContain('async function collectProjectTestFiles(activeContent, signal)');
+    expect(source).toContain('/api/code-editor/files?projectId=${encodeURIComponent(projectId)}');
+    expect(source).toContain('filesByPath.has(path)');
+    expect(source).toContain('completeFiles.unshift(completeFiles.splice(packageIndex, 1)[0])');
+  });
+
+  test('static preview refreshes the same tab and preserves nested entry paths', () => {
+    expect(src()).toContain('previewWindowRef.current.location.replace(readyUrl)');
+    expect(src()).toContain('new URL(data.sandboxPath, window.location.origin).toString()');
+    expect(src()).toContain('replaceSandboxKey: previewSandboxKeyRef.current');
+    const sandbox = read('routes/sandbox.js');
+    expect(sandbox).toContain("entryRel.split('/').map(encodeURIComponent).join('/')");
+    expect(sandbox).toContain('await fs.rm(previousDir, { recursive: true, force: true })');
+    expect(sandbox).toContain("res.setHeader('Cross-Origin-Opener-Policy', 'same-origin')");
+    expect(sandbox).toContain("res.setHeader('X-Frame-Options', 'SAMEORIGIN')");
+  });
+
+  test('project preview falls back to static HTML when cross-origin isolation is unavailable', () => {
+    expect(src()).toContain('const usingStaticFallback = hasProjectStartScript && !canRunProject');
+    expect(src()).toContain('Static HTML preview is ready. Project scripts need a cross-origin isolated browser.');
+    expect(read('buildrs-frontend/lib/runtime/projectPreview.js')).toContain('COOP/COEP headers enabled');
+  });
+
+  test('WebContainer boot promise is shared across preview module reloads', () => {
+    const runtime = read('buildrs-frontend/lib/runtime/projectPreview.js');
+    expect(runtime).toContain("Symbol.for('buildrs.projectPreview.webContainerPromise')");
+    expect(runtime).toContain('browserGlobal[webContainerPromiseKey] = loadSandboxRuntime()');
+  });
+
   test('run results feed the Problems panel', () => {
     expect(src()).toContain('setRunProblems(monacoRef.current');
     expect(src()).toContain('setExternalProblems(problems)');

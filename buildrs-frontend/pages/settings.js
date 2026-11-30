@@ -676,10 +676,10 @@ export default function Settings() {
                       )}
 
                       <div className="set-card-actions">
-                        <button type="button" className="set-btn set-btn-secondary" onClick={() => router.push('/ai-pair')}>
-                          Open AI Pair
+                        <button type="button" className="set-btn set-btn-secondary" onClick={() => router.push('/ai-agents')}>
+                          Open AI Agents
                         </button>
-                        <button type="button" className="set-btn set-btn-primary" onClick={() => router.push('/ai-pair')}>
+                        <button type="button" className="set-btn set-btn-primary" onClick={() => router.push('/ai-agents')}>
                           Configure Models
                         </button>
                       </div>

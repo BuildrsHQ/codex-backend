@@ -45,7 +45,7 @@ const POSTS = [
     date: '2026-01-09',
     tag: 'company',
     title: 'Shipping to 54 countries from day one',
-    desc: 'Stripe, Paystack, and Flutterwave — how localized payment rails shaped how Buildrs bills.',
+    desc: 'Paystack and Flutterwave — how localized payment rails shaped how Buildrs bills.',
   },
 ];
 

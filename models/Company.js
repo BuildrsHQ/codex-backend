@@ -66,6 +66,12 @@ const companySchema = new mongoose.Schema({
             type: Boolean,
             default: false
         },
+        // Explicit agent merge/approval auto-redeploy. ON by default so merging
+        // agent changes publishes automatically unless opted out.
+        autoDeployOnMerge: {
+            type: Boolean,
+            default: true
+        },
         // Background agent repairs failed deployments. ON by default; a
         // workspace can opt out without disabling deploys themselves.
         selfHeal: {

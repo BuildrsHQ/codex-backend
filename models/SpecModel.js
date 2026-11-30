@@ -38,6 +38,7 @@ const specSchema = new mongoose.Schema({
   architecturalRules: [{ type: String }],
   requirements: [{
     id: { type: String, required: true },
+    category: { type: String, default: 'Security' },
     text: { type: String, required: true },
     checkType: { type: String, enum: ['code_pattern', 'test_name', 'file_exists', 'ast_import', 'route', 'contract_test', 'ai_review', 'manual'], default: 'manual' },
     checkConfig: { type: mongoose.Schema.Types.Mixed, default: {} },

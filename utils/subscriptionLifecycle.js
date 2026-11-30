@@ -213,18 +213,26 @@ function describeState(subscription, now = new Date()) {
 
         // Display
         pricing: subscription && subscription.pricing
-            ? {
-                amount: subscription.pricing.amount,
-                interval: subscription.pricing.interval,
-                label: `$${subscription.pricing.amount}/${subscription.pricing.interval}`,
-            }
+            ? (() => {
+                const currency = String(subscription.pricing.currency || 'USD').toUpperCase();
+                const sym = currency === 'NGN' ? '₦' : currency === 'USD' ? '$' : `${currency} `;
+                return {
+                    amount: subscription.pricing.amount,
+                    currency,
+                    interval: subscription.pricing.interval,
+                    label: `${sym}${subscription.pricing.amount}/${subscription.pricing.interval}`,
+                };
+            })()
             : null,
         paymentProvider: (subscription && subscription.paymentProvider) || null,
 
         // Dates
         startDate: toDate(subscription && subscription.startDate),
         endDate: periodEnd,
+        trialStartedAt: toDate(subscription && subscription.trialStartedAt),
         trialEndsAt: trialEnds,
+        cardAddedAt: toDate(subscription && subscription.cardAddedAt),
+        hasUsedTrial: Boolean(subscription && (subscription.trialStartedAt || subscription.cardAddedAt)),
         nextBillingDate: toDate(subscription && subscription.nextBillingDate),
         changeEffectiveAt: changeEffective,
         cancelledAt: toDate(subscription && subscription.cancelledAt),

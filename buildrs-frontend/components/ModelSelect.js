@@ -3,11 +3,33 @@ import { apiFetch } from '../lib/api';
 
 export const MODEL_PREFERENCE_KEY = 'buildrs-ai-model-preference';
 
+export function formatModelDisplayName(model, providerName) {
+  if (!model) return 'Claude Sonnet 3.5';
+  let friendly = model;
+  if (model.includes('claude-sonnet-5.5') || model.includes('claude-3-5-sonnet') || model.includes('claude-sonnet-5')) {
+    friendly = 'Claude Sonnet 3.5 (Primary)';
+  } else if (model.includes('claude-haiku-5.5') || model.includes('claude-3-5-haiku') || model.includes('claude-haiku')) {
+    friendly = 'Claude Haiku 3.5 (Fast)';
+  } else if (model.includes('claude-3-opus') || model.includes('claude-fable') || model.includes('opus')) {
+    friendly = 'Claude Opus 3 (Deep Reasoning)';
+  }
+  return providerName ? `${providerName} · ${friendly}` : friendly;
+}
+
 export function readModelPreference() {
   if (typeof window === 'undefined') return null;
   try {
     const parsed = JSON.parse(window.localStorage.getItem(MODEL_PREFERENCE_KEY) || 'null');
     if (!parsed?.provider || !parsed?.model) return null;
+    // Purge removed providers/models such as groq
+    if (
+      parsed.provider === 'groq' ||
+      parsed.model?.toLowerCase().includes('groq') ||
+      parsed.model === 'openai/gpt-oss-120b'
+    ) {
+      window.localStorage.removeItem(MODEL_PREFERENCE_KEY);
+      return null;
+    }
     // Some older preferences stored the provider id as the model, which the
     // delegate route rejects. Treat that as "use the provider default".
     if (parsed.model === parsed.provider) {
@@ -41,14 +63,19 @@ export default function ModelSelect({ value, onChange, id = 'ai-model', disabled
     apiFetch('/api/ai-pair/providers')
       .then((data) => {
         if (!active) return;
-        const list = (data.providers || []).flatMap((provider) => {
-          const models = provider.type === 'cloud' ? [provider.model] : provider.models || [];
-          return models.filter(Boolean).map((model) => ({
-            provider: provider.key,
-            model,
-            providerName: provider.name || provider.key,
-          }));
-        });
+        const list = (data.providers || [])
+          .filter((provider) => provider.key !== 'groq')
+          .flatMap((provider) => {
+            const models = provider.models || [provider.model];
+            return models
+              .filter(Boolean)
+              .filter((m) => !m.toLowerCase().includes('groq'))
+              .map((model) => ({
+                provider: provider.key,
+                model,
+                providerName: provider.name || provider.key,
+              }));
+          });
         setOptions(list);
         if (!value && list.length) onChange(list[0]);
       })
@@ -59,9 +86,6 @@ export default function ModelSelect({ value, onChange, id = 'ai-model', disabled
         if (active) setLoading(false);
       });
     return () => { active = false; };
-    // The list only depends on the deployment config; `value` changes must not
-    // refetch it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const selectedKey = value ? `${value.provider}::${value.model}` : '';
@@ -83,7 +107,7 @@ export default function ModelSelect({ value, onChange, id = 'ai-model', disabled
           {!loading && !options.length && <option value="">No AI providers are configured</option>}
           {!loading && options.map((option) => (
             <option key={`${option.provider}::${option.model}`} value={`${option.provider}::${option.model}`}>
-              {option.providerName} · {option.model}
+              {formatModelDisplayName(option.model, option.providerName)}
             </option>
           ))}
         </select>

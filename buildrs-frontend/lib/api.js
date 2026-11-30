@@ -1,5 +1,6 @@
 import { isTokenExpired, rateLimit, sanitizeInput } from './security';
 import { getDemoApiResponse, isDemoTourActive } from './demoFixtures';
+import { purgeUserDataFromClientStorage } from './storageCleanup';
 export { isDemoTourActive };
 
 // Normalize the API origin: strip trailing slashes and a trailing `/api` so an
@@ -51,6 +52,7 @@ const GET_CACHE_MAX_ENTRIES = 120;
 const GET_CACHE_MAX_PERSIST_CHARS = 400 * 1024;
 
 const getCacheMemory = new Map();
+const inFlightGets = new Map();
 let getCacheMemoryUserId = null;
 
 function getCacheUserId() {
@@ -204,6 +206,19 @@ function isNonCacheablePath(path) {
     || /^\/api\/v1\/agent\/[^/]+\/subagents$/.test(clean);
 }
 
+/**
+ * Synchronously peek at any non-expired GET response cached in memory or
+ * sessionStorage so pages can render cached data on first frame without flashes.
+ */
+export function peekApiCache(path, cacheTtlMs = GET_CACHE_TTL_MS) {
+  if (typeof window === 'undefined' || !path || isDemoTourActive()) return null;
+  if (isNonCacheablePath(path)) return null;
+  const cacheKey = buildGetCacheKey(path);
+  if (!cacheKey) return null;
+  const result = readGetCache(cacheKey, cacheTtlMs);
+  return result.hit ? result.data : null;
+}
+
 function removeCacheKeys(predicate) {
   for (const key of Array.from(getCacheMemory.keys())) {
     if (predicate(key)) getCacheMemory.delete(key);
@@ -260,6 +275,40 @@ function invalidateForMutation(path) {
     invalidateApiCache('/api/figma');
   } else if (scope === '/api/figma') {
     invalidateApiCache('/api/integrations');
+  } else if (scope === '/api/projects') {
+    invalidateApiCache('/api/dashboard');
+  } else if (scope === '/api/deployments') {
+    invalidateApiCache('/api/projects');
+    invalidateApiCache('/api/dashboard');
+  } else if (scope === '/api/v1/agent') {
+    invalidateApiCache('/api/projects');
+    invalidateApiCache('/api/dashboard');
+  } else if (scope === '/api/v1/specs') {
+    invalidateApiCache('/api/projects');
+    invalidateApiCache('/api/dashboard');
+  } else if (scope === '/api/company') {
+    invalidateApiCache('/api/dashboard');
+    invalidateApiCache('/api/audit-logs');
+    invalidateApiCache('/api/ai-context');
+  } else if (scope === '/api/standup' || scope === '/api/meetings') {
+    invalidateApiCache('/api/dashboard');
+  } else if (scope === '/api/mcp') {
+    invalidateApiCache('/api/dashboard');
+  } else if (scope === '/api/v1/billing' || scope === '/api/subscription' || scope === '/api/paystack-billing') {
+    invalidateApiCache('/api/dashboard');
+  } else if (scope === '/api/debug-rooms' || scope === '/api/v1/rooms') {
+    invalidateApiCache('/api/dashboard');
+  }
+  if (typeof window !== 'undefined') {
+    try {
+      window.dispatchEvent(
+        new CustomEvent('buildrs:domain-sync', {
+          detail: { domain: scope, scope, path, source: 'mutation', at: Date.now() },
+        })
+      );
+    } catch {
+      // ignore if CustomEvent unavailable
+    }
   }
 }
 
@@ -280,12 +329,7 @@ export async function apiFetch(path, options = {}) {
   if (token && isTokenExpired(token)) {
     if (typeof window !== 'undefined') {
       clearApiCache();
-      localStorage.removeItem('authToken');
-      localStorage.removeItem('user');
-      localStorage.removeItem('subscription');
-      localStorage.removeItem('auth-storage');
-      localStorage.removeItem('supportAgent');
-      localStorage.removeItem('supportAgentToken');
+      purgeUserDataFromClientStorage();
       window.location.href = '/sign_in';
     }
     throw new Error('Session expired');
@@ -311,6 +355,13 @@ export async function apiFetch(path, options = {}) {
     if (cached.hit) return cached.data;
   }
 
+  const dedupeKey = cacheable && !options.signal
+    ? (buildGetCacheKey(path) || `anon:${path}`)
+    : null;
+  if (dedupeKey && !forceRefresh && inFlightGets.has(dedupeKey)) {
+    return inFlightGets.get(dedupeKey);
+  }
+
   const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
 
   const headers = {
@@ -324,85 +375,106 @@ export async function apiFetch(path, options = {}) {
     delete headers['Content-Type'];
   }
 
-  let lastError;
-  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-    // A fresh controller per attempt: reusing an aborted controller made every
-    // retry after a timeout fail immediately with AbortError.
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const res = await fetch(`${API_BASE_URL}${path}`, {
-        ...requestOptions,
-        headers,
-        signal: controller.signal,
-      });
+  const executeRequest = async () => {
+    let lastError;
+    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+      // A fresh controller per attempt: reusing an aborted controller made every
+      // retry after a timeout fail immediately with AbortError.
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const res = await fetch(`${API_BASE_URL}${path}`, {
+          ...requestOptions,
+          headers,
+          signal: controller.signal,
+        });
 
-      if (res.status === 429) {
-        const parsed = parseInt(res.headers.get('Retry-After') || '5', 10);
-        const retryAfter = Number.isFinite(parsed) ? Math.min(Math.max(parsed, 1), 30) : 5;
-        const error = new Error(`Rate limited. Retry after ${retryAfter}s`);
-        error.status = 429;
-        error.retryAfter = retryAfter;
-        throw error;
-      }
-
-      const data = await res.json().catch(() => ({}));
-
-      if (res.status === 401) {
-        if (typeof window !== 'undefined' && !options.returnErrorData) {
-          clearApiCache();
-          localStorage.removeItem('authToken');
-          localStorage.removeItem('user');
-          localStorage.removeItem('subscription');
-          localStorage.removeItem('auth-storage');
-          localStorage.removeItem('supportAgent');
-          localStorage.removeItem('supportAgentToken');
-          window.location.href = '/sign_in';
+        if (res.status === 429) {
+          const data = await res.json().catch(() => ({}));
+          const retryHeader = res.headers.get('Retry-After') || res.headers.get('RateLimit-Reset');
+          const parsed = retryHeader ? parseInt(retryHeader, 10) : NaN;
+          const retryAfter = Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+          const retryLabel = retryAfter
+            ? (retryAfter >= 60 ? `${Math.ceil(retryAfter / 60)} minute(s)` : `${retryAfter}s`)
+            : null;
+          const fallbackMsg = retryLabel
+            ? `Too many attempts. Please try again in ${retryLabel}.`
+            : 'Too many attempts. Please try again shortly.';
+          const error = new Error(data.message || data.error || fallbackMsg);
+          error.status = 429;
+          error.retryAfter = retryAfter || 5;
+          error.data = data;
+          throw error;
         }
-        const error = new Error(data.message || 'Unauthorized');
-        error.status = 401;
-        error.data = data;
-        throw error;
-      }
 
-      if (!res.ok && !options.returnErrorData) {
-        const error = new Error(data.message || data.error || 'API request failed');
-        error.status = res.status;
-        error.data = data;
-        throw error;
-      }
+        const data = await res.json().catch(() => ({}));
 
-      if (method !== 'GET' && res.ok) {
-        // The write succeeded, so anything cached for this resource is stale.
-        invalidateForMutation(path);
-      }
+        if (res.status === 401) {
+          if (typeof window !== 'undefined' && !options.returnErrorData) {
+            clearApiCache();
+            purgeUserDataFromClientStorage();
+            window.location.href = '/sign_in';
+          }
+          const error = new Error(data.message || 'Unauthorized');
+          error.status = 401;
+          error.data = data;
+          error.code = data.code;
+          error.requestId = data.requestId || res.headers?.get?.('x-request-id');
+          throw error;
+        }
 
-      if (cacheable && cacheKey && res.ok) {
-        writeGetCache(cacheKey, data);
-      }
+        if (!res.ok && !options.returnErrorData) {
+          const error = new Error(data.message || data.error || 'API request failed');
+          error.status = res.status;
+          error.data = data;
+          error.code = data.code;
+          error.requestId = data.requestId || res.headers?.get?.('x-request-id');
+          throw error;
+        }
 
-      return data;
-    } catch (err) {
-      lastError = err;
-      if (err.name === 'AbortError') {
-        throw new Error('Request timed out');
-      }
-      if (err.message === 'Session expired' || err.message === 'Unauthorized') {
+        if (method !== 'GET' && res.ok) {
+          // The write succeeded, so anything cached for this resource is stale.
+          invalidateForMutation(path);
+        }
+
+        if (cacheable && cacheKey && res.ok) {
+          writeGetCache(cacheKey, data);
+        }
+
+        return data;
+      } catch (err) {
+        lastError = err;
+        if (err.name === 'AbortError') {
+          throw new Error('Request timed out');
+        }
+        if (err.message === 'Session expired' || err.message === 'Unauthorized') {
+          throw err;
+        }
+        if (attempt < MAX_RETRIES && method === 'GET') {
+          const delayMs = err.status === 429
+            ? Math.min(err.retryAfter || 5, 30) * 1000
+            : 1000 * (attempt + 1);
+          await new Promise((resolve) => setTimeout(resolve, delayMs));
+          continue;
+        }
         throw err;
+      } finally {
+        clearTimeout(timeoutId);
       }
-      if (attempt < MAX_RETRIES && method === 'GET') {
-        const delayMs = err.status === 429
-          ? (err.retryAfter || 5) * 1000
-          : 1000 * (attempt + 1);
-        await new Promise((resolve) => setTimeout(resolve, delayMs));
-        continue;
-      }
-      throw err;
-    } finally {
-      clearTimeout(timeoutId);
     }
+    throw lastError;
+  };
+
+  if (!dedupeKey) {
+    return executeRequest();
   }
-  throw lastError;
+  const pending = executeRequest().finally(() => {
+    if (inFlightGets.get(dedupeKey) === pending) {
+      inFlightGets.delete(dedupeKey);
+    }
+  });
+  inFlightGets.set(dedupeKey, pending);
+  return pending;
 }
 
 export function sanitize(body) {
@@ -430,6 +502,20 @@ export const authApi = {
     apiFetch('/api/auth/signin', {
       method: 'POST',
       body: JSON.stringify({ email, password }),
+      returnErrorData: true,
+    }),
+
+  verifySignin2FA: (challengeToken, code) =>
+    apiFetch('/api/auth/signin/verify-2fa', {
+      method: 'POST',
+      body: JSON.stringify({ challengeToken, code }),
+      returnErrorData: true,
+    }),
+
+  resendSignin2FA: (challengeToken) =>
+    apiFetch('/api/auth/signin/resend-2fa', {
+      method: 'POST',
+      body: JSON.stringify({ challengeToken }),
       returnErrorData: true,
     }),
 
@@ -480,6 +566,7 @@ export const companyApi = {
 
 export const subscriptionApi = {
   getCurrent: () => apiFetch('/api/v1/billing/subscription/current'),
+  getInvoices: () => apiFetch('/api/v1/billing/subscription/invoices'),
   // User-initiated cancellation is always period-end; immediate revocation is
   // reserved for abuse/refund handling and is not exposed to the client.
   cancel: () => apiFetch('/api/v1/billing/cancel', { method: 'POST' }),
@@ -498,7 +585,10 @@ export const subscriptionApi = {
 };
 
 export const billingApi = {
-  getTrial: () => apiFetch('/api/v1/billing/trial/status'),
+  getProviders: () => apiFetch('/api/v1/billing/providers'),
+  getEntitlement: () => apiFetch('/api/v1/billing/entitlement'),
+  getPaystackStatus: () => apiFetch('/api/v1/billing/paystack/status'),
+  getFlutterwaveStatus: () => apiFetch('/api/v1/billing/flutterwave/status'),
 };
 
 export const integrationApi = {
@@ -646,15 +736,15 @@ export const projectApi = {
       method: 'POST',
       body: JSON.stringify(data),
     }),
-  get: (projectId) => apiFetch(`/api/projects/${projectId}`),
+  get: (projectId, options = {}) => apiFetch(`/api/projects/${projectId}`, options),
   getProvisioning: (projectId, options = {}) => apiFetch(`/api/projects/${projectId}/provisioning`, options),
   retryProvisioning: (projectId) =>
     apiFetch(`/api/projects/${projectId}/provisioning/retry`, {
       method: 'POST',
     }),
-  listProjectFiles: (projectId) => apiFetch(`/api/projects/${projectId}/files`),
+  listProjectFiles: (projectId, options = {}) => apiFetch(`/api/projects/${projectId}/files`, options),
   listTasks: (options = {}) => apiFetch('/api/projects/tasks', options),
-  getTask: (taskId) => apiFetch(`/api/projects/tasks/${taskId}`),
+  getTask: (taskId, options = {}) => apiFetch(`/api/projects/tasks/${taskId}`, options),
   createTask: (data) =>
     apiFetch('/api/projects/tasks', {
       method: 'POST',
@@ -665,7 +755,7 @@ export const projectApi = {
       method: 'PUT',
       body: JSON.stringify(data),
     }),
-  listProjectTasks: (projectId) => apiFetch(`/api/projects/${projectId}/tasks`),
+  listProjectTasks: (projectId, options = {}) => apiFetch(`/api/projects/${projectId}/tasks`, options),
   createProjectTask: (projectId, data) =>
     apiFetch(`/api/projects/${projectId}/tasks`, {
       method: 'POST',
@@ -685,8 +775,11 @@ export const agentApi = {
       body: JSON.stringify(data),
       timeoutMs: 300000,
     }),
-  sessions: (options = {}) => apiFetch('/api/v1/agent/sessions', { noCache: true, ...options }),
-  status: (taskId, options = {}) => apiFetch(`/api/v1/agent/status/${taskId}`, { noCache: true, ...options }),
+  sessions: ({ lite = false, ...options } = {}) =>
+    apiFetch(`/api/v1/agent/sessions${lite ? '?lite=1' : ''}`, options),
+  session: (executionId, options = {}) =>
+    apiFetch(`/api/v1/agent/sessions/${executionId}`, options),
+  status: (taskId, options = {}) => apiFetch(`/api/v1/agent/status/${taskId}`, options),
   approve: (executionId, taskId) =>
     apiFetch('/api/v1/agent/approve', {
       method: 'POST',

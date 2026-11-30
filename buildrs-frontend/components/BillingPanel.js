@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import useAuthStore from '../store/authStore';
-import { subscriptionApi } from '../lib/api';
+import { peekApiCache, subscriptionApi } from '../lib/api';
+import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 import CheckoutModal from './CheckoutModal';
 import PaymentSuccessModal from './PaymentSuccessModal';
 import { PLANS, FREE_PLAN, planById, planName, planDirection, yearlySavingsPercent } from '../lib/plans';
@@ -37,9 +38,8 @@ const TIER_META = {
 };
 
 const PROVIDER_LABELS = {
-  stripe: 'Card (Stripe)',
-  paystack: 'Card (Paystack)',
-  flutterwave: 'Card (Flutterwave)',
+  paystack: 'Paystack',
+  flutterwave: 'Flutterwave',
   manual: 'Manual',
 };
 
@@ -65,6 +65,33 @@ const DURATIONS = {
   custom: 'Custom',
   trial: 'Trial',
 };
+
+const CURRENCY_SYMBOLS = {
+  USD: '$',
+  NGN: '₦',
+  GHS: 'GH₵',
+  ZAR: 'R',
+  KES: 'KSh',
+};
+
+const INVOICE_STATUS_NOTES = {
+  successful: '',
+  failed: ' · Failed',
+  refunded: ' · Refunded',
+  partially_refunded: ' · Partial refund',
+  pending: ' · Pending',
+};
+
+function formatMoney(amount, currency = 'USD') {
+  if (amount == null) return 'Custom';
+  const cur = String(currency || 'USD').toUpperCase();
+  const sym = CURRENCY_SYMBOLS[cur] || `${cur} `;
+  const num = Number(amount);
+  if (cur === 'NGN' || cur === 'KES') {
+    return `${sym}${Math.round(num).toLocaleString('en-US')}`;
+  }
+  return `${sym}${Number.isInteger(num) ? num.toLocaleString('en-US') : num.toFixed(2)}`;
+}
 
 function providerLabel(id) {
   return PROVIDER_LABELS[id] || id || 'Unknown provider';
@@ -145,8 +172,12 @@ export default function BillingPanel({ router, toast }) {
   const user = useAuthStore((s) => s.user);
   const setSubscription = useAuthStore((s) => s.setSubscription);
 
-  const [state, setState] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const cachedSub = peekApiCache('/api/v1/billing/subscription/current');
+  const cachedInv = peekApiCache('/api/v1/billing/subscription/invoices')?.invoices;
+  const [state, setState] = useState(() => cachedSub?.state || null);
+  const [invoices, setInvoices] = useState(() => (Array.isArray(cachedInv) ? cachedInv : []));
+  const [loading, setLoading] = useState(() => !cachedSub);
+  const hasLoadedRef = useRef(Boolean(cachedSub));
   const [loadError, setLoadError] = useState(null);
   const [busy, setBusy] = useState(null);
   const [dialog, setDialog] = useState(null);
@@ -154,16 +185,29 @@ export default function BillingPanel({ router, toast }) {
   const [checkout, setCheckout] = useState(null);
   const [paymentResult, setPaymentResult] = useState(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async ({ forceRefresh = false } = {}) => {
     setLoadError(null);
+    if (!hasLoadedRef.current) setLoading(true);
     try {
-      const data = await subscriptionApi.getCurrent();
+      const [currentRes, invoicesRes] = await Promise.allSettled([
+        forceRefresh ? subscriptionApi.getCurrent({ forceRefresh: true }) : subscriptionApi.getCurrent(),
+        forceRefresh ? subscriptionApi.getInvoices({ forceRefresh: true }) : subscriptionApi.getInvoices(),
+      ]);
+      if (currentRes.status !== 'fulfilled') {
+        throw currentRes.reason;
+      }
+      const data = currentRes.value;
       if (data.subscription) setSubscription(data.subscription);
       // `state` is derived server-side so this view never re-derives billing
       // rules, and can never disagree with them the way the old tab did.
+      hasLoadedRef.current = true;
       setState(data.state || null);
+
+      if (invoicesRes.status === 'fulfilled' && Array.isArray(invoicesRes.value?.invoices)) {
+        setInvoices(invoicesRes.value.invoices);
+      }
     } catch (err) {
-      setLoadError(err.message || 'Could not load your billing details');
+      if (!hasLoadedRef.current) setLoadError(err.message || 'Could not load your billing details');
     } finally {
       setLoading(false);
     }
@@ -171,6 +215,9 @@ export default function BillingPanel({ router, toast }) {
 
   useEffect(() => {
     load();
+    return subscribeRealtimeDomain(['billing', 'subscription', 'notifications'], () => {
+      load({ forceRefresh: true });
+    });
   }, [load]);
 
   // Deep link: /billing?upgrade=pro&interval=yearly opens the checkout modal,
@@ -186,9 +233,14 @@ export default function BillingPanel({ router, toast }) {
   }, [router.query]);
 
   // Provider callbacks land on /payment-success, which verifies the reference
-  // and forwards here with ?payment=success|failed. The success dialog prints
-  // over this page so the purchase visibly completes where it started.
+  // and forwards here with ?payment=success|failed|cancelled.
+  const clearPaymentQuery = useCallback(() => {
+    const { payment, provider, ...rest } = router.query || {};
+    router.replace({ pathname: router.pathname, query: rest }, undefined, { shallow: true });
+  }, [router]);
+
   const reportedFailure = useRef(false);
+  const reportedCancel = useRef(false);
   const shownResult = useRef(false);
   useEffect(() => {
     const query = router.query || {};
@@ -206,15 +258,23 @@ export default function BillingPanel({ router, toast }) {
     } else if (query.payment === 'failed' && !reportedFailure.current) {
       reportedFailure.current = true;
       toast.error('We could not confirm that payment. Your plan has not changed.');
+      clearPaymentQuery();
+    } else if (query.payment === 'cancelled' && !reportedCancel.current) {
+      reportedCancel.current = true;
+      if (typeof toast.info === 'function') {
+        toast.info('Payment cancelled. Your plan has not changed.');
+      } else {
+        toast.error('Payment cancelled. Your plan has not changed.');
+      }
+      clearPaymentQuery();
     }
-  }, [router.query, toast]);
+  }, [router.query, toast, clearPaymentQuery]);
 
   // Dropping the query flag keeps a refresh from re-opening the dialog.
   const dismissPaymentResult = () => {
     setPaymentResult(null);
     shownResult.current = false;
-    const { payment, provider, ...rest } = router.query || {};
-    router.replace({ pathname: router.pathname, query: rest }, undefined, { shallow: true });
+    clearPaymentQuery();
   };
 
   const runAction = async (key, fn, successMessage) => {
@@ -253,11 +313,32 @@ export default function BillingPanel({ router, toast }) {
   const overageRateMinor = compute?.overageRateMinorPerHour || 100;
 
   /**
-   * One real transaction per paid period. The API exposes the current period
-   * only (no invoice archive), so this is deliberately a single row plus an
-   * empty state — never a fabricated history.
+   * Real historical invoices from the backend Payment ledger, with graceful
+   * fallback to the active subscription period when no ledger rows exist yet.
    */
   const transactions = useMemo(() => {
+    if (Array.isArray(invoices) && invoices.length > 0) {
+      return invoices.map((inv) => {
+        const cur = inv.currency || state?.pricing?.currency || 'USD';
+        const major = (Number(inv.amountMinor) || 0) / 100;
+        const statusNote = INVOICE_STATUS_NOTES[inv.status] ?? '';
+        const isOneTimeCheck = inv.type === 'one_time';
+        return {
+          key: inv._id || inv.invoiceNumber || inv.reference,
+          invoice: inv.invoiceNumber || inv.reference,
+          plan: planTitle(inv.plan || state?.tier || FREE_TIER),
+          duration: isOneTimeCheck ? 'Card check' : DURATIONS[inv.interval] || 'Custom',
+          amount: formatMoney(major, cur),
+          amountNote: isOneTimeCheck
+            ? ` Verification${statusNote}`
+            : `${inv.interval === 'yearly' ? '/yr' : '/mo'}${statusNote}`,
+          start: inv.paidAt || inv.createdAt,
+          end: inv.paidAt && state?.endDate && inv.plan === state?.tier ? state.endDate : null,
+          method: providerLabel(inv.provider),
+        };
+      });
+    }
+
     if (!state || state.isFree || state.isTrialing) return [];
     const pricing = state.pricing;
     if (!pricing || !pricing.amount) return [];
@@ -271,14 +352,14 @@ export default function BillingPanel({ router, toast }) {
         invoice: `INV-${started.getFullYear()}${String(started.getMonth() + 1).padStart(2, '0')}`,
         plan: planTitle(state.tier),
         duration: DURATIONS[pricing.interval] || 'Custom',
-        amount: `$${pricing.amount}`,
+        amount: formatMoney(pricing.amount, pricing.currency || 'USD'),
         amountNote: pricing.interval === 'yearly' ? '/yr' : pricing.interval === 'monthly' ? '/mo' : '',
         start,
         end,
         method: providerLabel(state.paymentProvider),
       },
     ];
-  }, [state]);
+  }, [invoices, state]);
 
   if (loading) {
     return (
@@ -324,9 +405,9 @@ export default function BillingPanel({ router, toast }) {
   const amountLabel = state.isFree
     ? '$0'
     : state.pricing && state.pricing.amount != null
-    ? `$${state.pricing.amount}`
+    ? formatMoney(state.pricing.amount, state.pricing.currency || 'USD')
     : plan.monthlyPrice != null
-    ? `$${plan.monthlyPrice}`
+    ? formatMoney(plan.monthlyPrice, 'USD')
     : 'Custom';
   const amountNote = state.isFree
     ? '/month'
