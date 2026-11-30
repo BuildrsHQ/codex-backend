@@ -81,6 +81,7 @@ export default function Sidebar({
   selectedBranch,
   onBranchSelect,
   branchError,
+  navLocked = false,
 }) {
   const router = useRouter();
   // usePathname() can be null on the first render of a dynamic route; the
@@ -104,6 +105,7 @@ export default function Sidebar({
         selectedBranch={selectedBranch}
         onBranchSelect={onBranchSelect}
         branchError={branchError}
+        navLocked={navLocked}
       />
       <aside className="workspace-sidebar">
         {/* <div className="sidebar-logo">
@@ -126,7 +128,7 @@ export default function Sidebar({
                   const isActive = pathname === item.href
                     || (item.href !== '/dashboard' && pathname.startsWith(item.href + '/'))
                     || (item.href === '/deploy' && pathname === '/ci-cd');
-                  const isDisabled = item.disabled;
+                  const isDisabled = item.disabled || (navLocked && item.href !== '/dashboard');
                   const LinkComponent = Link;
                   return (
                     isDisabled ? (

@@ -15,6 +15,7 @@ export default function WorkspaceGlobalHeader({
   selectedBranch,
   onBranchSelect,
   branchError,
+  navLocked = false,
 }) {
   const displayName = user?.fullName || user?.name || user?.email || 'User';
   const initials = displayName
@@ -98,11 +99,18 @@ export default function WorkspaceGlobalHeader({
             <input type="search" placeholder="Search specs, diff, agents" aria-label="Search specs, diff, agents" />
           </label>
         )}
-        <NotificationBell placement="down" look="header" />
-        <Link href="/settings" className="ail-global-avatar" title="Profile & account settings" aria-label={`Open settings for ${displayName}`}>
-          <img src={getAvatarUrl(user, displayName)} alt="" />
-          {!user && (initials || 'US')}
-        </Link>
+        <NotificationBell placement="down" look="header" navigationLocked={navLocked} />
+        {navLocked ? (
+          <span className="ail-global-avatar" title={displayName} aria-label={displayName}>
+            <img src={getAvatarUrl(user, displayName)} alt="" />
+            {!user && (initials || 'US')}
+          </span>
+        ) : (
+          <Link href="/settings" className="ail-global-avatar" title="Profile & account settings" aria-label={`Open settings for ${displayName}`}>
+            <img src={getAvatarUrl(user, displayName)} alt="" />
+            {!user && (initials || 'US')}
+          </Link>
+        )}
       </div>
     </header>
   );

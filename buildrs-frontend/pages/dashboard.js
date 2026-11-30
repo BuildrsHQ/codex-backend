@@ -5,7 +5,9 @@ import Sidebar from '../components/Sidebar';
 import AuthGuard from '../components/AuthGuard';
 import useAuthStore from '../store/authStore';
 import { useDashboard } from '../hooks/useDashboard';
+import { isDemoTourActive } from '../lib/api';
 import CreateProjectWizard from '../components/CreateProjectWizard';
+import DashboardOnboarding from '../components/DashboardOnboarding';
 import {
   AgentCoreGlyph,
   ConnectionMark,
@@ -154,7 +156,10 @@ export default function Dashboard() {
     return matches.slice(0, 8);
   }, [searchQuery, projects, tasks, overview]);
 
+  const needsOnboarding = Boolean(user) && !user.onboardingCompleted && !isDemoTourActive();
+
   const goToResult = (href) => {
+    if (needsOnboarding) return;
     setSearchOpen(false);
     setSearchQuery('');
     router.push(href);
@@ -212,7 +217,8 @@ export default function Dashboard() {
           user={user}
           subscription={subscription}
           headerBranch={ws?.branch || 'main'}
-          onWorkspaceClick={() => router.push('/workspace')}
+          navLocked={needsOnboarding}
+          onWorkspaceClick={needsOnboarding ? undefined : () => router.push('/workspace')}
           searchContent={(
             <form onSubmit={handleSearch} className="ail-global-search">
               <Search className="h-4 w-4 text-[#9aaeba]" />
@@ -220,9 +226,10 @@ export default function Dashboard() {
                 type="text"
                 placeholder="Search tasks, projects"
                 value={searchQuery}
-                onChange={(e) => { setSearchQuery(e.target.value); setSearchOpen(true); }}
-                onFocus={() => setSearchOpen(true)}
+                onChange={(e) => { if (needsOnboarding) return; setSearchQuery(e.target.value); setSearchOpen(true); }}
+                onFocus={() => { if (!needsOnboarding) setSearchOpen(true); }}
                 onBlur={() => setTimeout(() => setSearchOpen(false), 150)}
+                readOnly={needsOnboarding}
                 aria-label="Search tasks and projects"
               />
               {searchOpen && searchQuery.trim().length >= 2 && (
@@ -255,7 +262,11 @@ export default function Dashboard() {
         />
 
         <main className="workspace-main flex-1 flex flex-col min-w-0 bg-[#0f131c]">
-          {isCreatingProject ? (
+          {needsOnboarding ? (
+            <div className="workspace-content dashboard-content p-6 lg:p-7 w-full">
+              <DashboardOnboarding user={user} />
+            </div>
+          ) : isCreatingProject ? (
             <CreateProjectWizard
               initialSourceType="scratch"
               onClose={() => setIsCreatingProject(false)}

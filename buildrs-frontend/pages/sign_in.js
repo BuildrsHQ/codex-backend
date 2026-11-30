@@ -73,12 +73,15 @@ export default function SignIn() {
     // Invitation links bounce here first (?redirect=...): honor relative
     // redirects only, never absolute URLs (open-redirect guard).
     const redirect = router.query.redirect;
-    if (typeof redirect === 'string' && redirect.startsWith('/') && !redirect.startsWith('//')) {
+    if (
+      result.user?.onboardingCompleted
+      && typeof redirect === 'string'
+      && redirect.startsWith('/')
+      && !redirect.startsWith('//')
+    ) {
       router.push(redirect);
-    } else if (result.user?.onboardingCompleted) {
-      router.push('/dashboard');
     } else {
-      router.push('/onboarding');
+      router.push('/dashboard');
     }
   };
 

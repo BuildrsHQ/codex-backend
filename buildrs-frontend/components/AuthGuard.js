@@ -58,11 +58,11 @@ export default function AuthGuard({ children }) {
         }
       }
 
-      // Redirecting to the route we are already on re-triggers a route change on
-      // every render, and Next's head commit resets window scroll each time —
-      // which made /onboarding impossible to scroll. Only bounce from elsewhere.
-      if (current && !current.onboardingCompleted && currentPathname !== '/onboarding') {
-        routerRef.current.replace('/onboarding');
+      // Setup happens on the dashboard. Until it is finished, every other
+      // signed-in route comes back here. Replacing the current route would
+      // retrigger the change and reset scroll, so the dashboard stays put.
+      if (current && !current.onboardingCompleted && router.pathname !== '/dashboard') {
+        router.replace('/dashboard');
       }
     };
 
