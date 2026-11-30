@@ -18,7 +18,7 @@ const DEFAULT_PROVIDER_CURRENCY = {
 
 const TRIAL_VERIFICATION_MINOR = {
     NGN: 10000, // ₦100 refundable/verification card check
-    USD: 50,    // $0.50 card check
+    USD: 100,   // $1.00 card check (Flutterwave rejects amounts under 1)
     GHS: 100,   // GH₵1 card check
     ZAR: 1000,  // R10 card check
     KES: 10000, // KSh100 card check

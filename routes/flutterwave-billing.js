@@ -211,7 +211,7 @@ router.post('/initialize', authenticateToken, async (req, res) => {
                 logo: 'https://your-logo-url.com/logo.png',
             },
             payment_options: mode === 'immediate'
-                ? 'card,banktransfer,ussd,mobilemoney'
+                ? 'card,banktransfer,ussd'
                 : 'card,banktransfer,ussd',
             meta: {
                 userId: String(userId),

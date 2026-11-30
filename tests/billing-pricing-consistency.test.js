@@ -37,7 +37,7 @@ describe('canonical tier pricing', () => {
     expect(resolveCheckoutPricing({ tier: 'pro', interval: 'yearly', provider: 'paystack' }))
       .toMatchObject({ currency: 'NGN', amount: 215000, amountMinor: 21500000 });
     expect(resolveCheckoutPricing({ tier: 'pro', interval: 'monthly', provider: 'flutterwave' }))
-      .toMatchObject({ currency: 'USD', amount: 20, amountMinor: 2000, verificationMinor: 50 });
+      .toMatchObject({ currency: 'USD', amount: 20, amountMinor: 2000, verificationMinor: 100 });
     expect(resolveCheckoutPricing({ tier: 'pro', interval: 'yearly', provider: 'flutterwave' }))
       .toMatchObject({ currency: 'USD', amount: 192, amountMinor: 19200 });
   });
