@@ -21,10 +21,14 @@ export default function DevGate({ title, children }) {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    // Public launch: once NEXT_PUBLIC_LAUNCH_AT (ISO time with offset) has
+    // passed, the gate opens for every visitor without a password.
+    const launchAt = Date.parse(process.env.NEXT_PUBLIC_LAUNCH_AT || '');
+    const launched = Number.isFinite(launchAt) && Date.now() >= launchAt;
     try {
-      setUnlocked(window.localStorage.getItem(FLAG) === '1');
+      setUnlocked(launched || window.localStorage.getItem(FLAG) === '1');
     } catch {
-      // storage unavailable — stay locked
+      setUnlocked(launched);
     }
     setChecked(true);
   }, []);
