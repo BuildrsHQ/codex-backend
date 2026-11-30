@@ -397,6 +397,9 @@ export default function Editor() {
   const parkedRef = useRef({});             // saved-but-closed GitHub drafts (still deploy/push-able)
   const persistTimerRef = useRef(null);
   const pendingRestoreRef = useRef(null);
+  // Set once we auto-open the first project on initial load so we don't keep
+  // re-selecting (or fight an explicit "Workspace" switch) on every render.
+  const autoOpenedProjectRef = useRef(false);
   const autoRedeployRef = useRef(new Set());
   const pollTimersRef = useRef({});
   const pollWhenDoneRef = useRef({});
@@ -589,6 +592,9 @@ export default function Editor() {
   const workspaceId = selectedCompany?._id;
 
   const [projects, setProjects] = useState([]);
+  // True while the project list is still being resolved, so the editor can
+  // show a loader instead of an empty file tree before we know what's available.
+  const [projectsLoading, setProjectsLoading] = useState(true);
   const [selectedProject, setSelectedProject] = useState(null);
   const gitWorkspaceId = selectedProject?.workspaceId || workspaceId;
   const gitProjectId = selectedProject?._id || selectedProject?.id || null;
@@ -1012,6 +1018,23 @@ export default function Editor() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projects, openFiles, selectedFile, loading, selectedProject]);
+
+  // When the editor loads with projects available but no project, repo, or
+  // deep-link selected, auto-open the first project so the user doesn't land
+  // on an empty editor and have to open a project manually. A saved session
+  // (pendingRestoreRef) and an explicit ?projectId= link take precedence.
+  useEffect(() => {
+    if (autoOpenedProjectRef.current) return;
+    if (!projects.length) return;
+    if (selectedProject || selectedRepo) return;
+    if (directProjectId) return;
+    const pend = pendingRestoreRef.current;
+    if (pend && (pend.projectId || pend.selectedKey)) return; // let session restore finish first
+    autoOpenedProjectRef.current = true;
+    setSelectedProject(projects[0]);
+    setSelectedRepo(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projects, selectedProject, selectedRepo, directProjectId]);
 
   useEffect(() => {
     setRepoPending([]); // pending repo entries don't follow you across scopes
@@ -1516,10 +1539,15 @@ export default function Editor() {
   }
 
   async function loadProjects() {
+    setProjectsLoading(true);
     try {
       const data = await projectApi.list();
       setProjects(data.projects || []);
-    } catch {}
+    } catch {
+      setProjects([]);
+    } finally {
+      setProjectsLoading(false);
+    }
   }
 
   async function loadProjectFiles(projectId) {
@@ -3721,6 +3749,11 @@ export default function Editor() {
                         <div className="ed-empty">
                           <Loader2 className="w-5 h-5 animate-spin" />
                           <span className="text-xs">Loading files...</span>
+                        </div>
+                      ) : projectsLoading ? (
+                        <div className="ed-empty">
+                          <Loader2 className="w-5 h-5 animate-spin" />
+                          <span className="text-xs">Loading projects...</span>
                         </div>
                       ) : files.length === 0 && !inlineCreate ? (
                         <div className="ed-empty">
