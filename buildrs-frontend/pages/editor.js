@@ -529,6 +529,9 @@ export default function Editor() {
   const parkedRef = useRef({});             // saved-but-closed GitHub drafts (still deploy/push-able)
   const persistTimerRef = useRef(null);
   const pendingRestoreRef = useRef(null);
+  // Set once we auto-open the first project on initial load so we don't keep
+  // re-selecting (or fight an explicit "Workspace" switch) on every render.
+  const autoOpenedProjectRef = useRef(false);
   const autoRedeployRef = useRef(new Set());
   const pollTimersRef = useRef({});
   const pollWhenDoneRef = useRef({});
@@ -1303,6 +1306,22 @@ export default function Editor() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projects, openFiles, selectedFile, loading, selectedProject]);
+
+  // Auto-open the first available project on initial load when projects exist,
+  // so the user doesn't land on an empty editor and have to open one manually.
+  // A ?projectId= deep link and saved-session restore take precedence.
+  useEffect(() => {
+    if (autoOpenedProjectRef.current) return;
+    if (!projects.length || projectsLoading) return;
+    if (selectedProject || selectedRepo) return;
+    if (directProjectId) return;
+    const pend = pendingRestoreRef.current;
+    if (pend && (pend.projectId || pend.selectedKey)) return; // let session restore finish first
+    autoOpenedProjectRef.current = true;
+    setSelectedProject(projects[0]);
+    setSelectedRepo(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projects, projectsLoading, selectedProject, selectedRepo, directProjectId]);
 
   useEffect(() => {
     setRepoPending([]); // pending repo entries don't follow you across scopes
@@ -4640,6 +4659,11 @@ export default function Editor() {
                               <div className="ed-empty">
                                 <Loader2 className="w-5 h-5 animate-spin" />
                                 <span className="text-xs">Loading files...</span>
+                              </div>
+                            ) : projectsLoading ? (
+                              <div className="ed-empty">
+                                <Loader2 className="w-5 h-5 animate-spin" />
+                                <span className="text-xs">Loading projects...</span>
                               </div>
                             ) : files.length === 0 && !inlineCreate ? (
                               <div className="ed-empty">
