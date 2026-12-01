@@ -8,6 +8,7 @@ const User = require('../models/User');
 const BillingScheduler = require('../utils/paystackScheduler');
 const { notifyPaymentEvent } = require('../utils/notificationTriggers');
 const { requireVerifiedWebhook } = require('../utils/webhookSecurity');
+const { processWebhookOnce } = require('../utils/webhookIdempotency');
 const {
     PAID_TIERS,
     DEFAULT_TIER,
@@ -521,29 +522,44 @@ router.post('/cancel', authenticateToken, async (req, res) => {
 router.post('/webhook', requireVerifiedWebhook('paystack', async (req, res) => {
     const event = req.verifiedWebhookEvent;
     console.log('Paystack webhook received:', event.event);
+    const eventId = String(
+        (event && event.data && (event.data.id || event.data.reference)) || `${event.event || 'event'}:${(event && event.data && event.data.reference) || ''}`
+    );
 
-    switch (event.event) {
-        case 'charge.success':
-            await handleChargeSuccess(event.data);
-            break;
+    try {
+        const outcome = await processWebhookOnce({
+            provider: 'paystack',
+            eventId,
+            apply: async () => {
+                switch (event.event) {
+                    case 'charge.success':
+                        await handleChargeSuccess(event.data);
+                        break;
 
-        case 'charge.failed':
-            await handleChargeFailed(event.data);
-            break;
+                    case 'charge.failed':
+                        await handleChargeFailed(event.data);
+                        break;
 
-        case 'subscription.create':
-            console.log('Subscription created:', event.data.subscription_code);
-            break;
+                    case 'subscription.create':
+                        console.log('Subscription created:', event.data.subscription_code);
+                        break;
 
-        case 'subscription.disable':
-            await handleSubscriptionDisabled(event.data);
-            break;
+                    case 'subscription.disable':
+                        await handleSubscriptionDisabled(event.data);
+                        break;
 
-        default:
-            console.log('Unhandled webhook event:', event.event);
+                    default:
+                        console.log('Unhandled webhook event:', event.event);
+                }
+            },
+        });
+        if (!outcome.applied && outcome.reason === 'in_progress') {
+            return res.status(409).json({ success: false, message: 'Event is being processed' });
+        }
+        return res.status(200).json({ success: true, ...outcome });
+    } catch (error) {
+        return res.status(500).json({ success: false, message: 'Webhook processing failed' });
     }
-
-    res.status(200).json({ success: true });
 }));
 
 async function handleChargeSuccess(data) {

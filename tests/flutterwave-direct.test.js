@@ -21,6 +21,12 @@ process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-for-automated-te
 mongoose.set('bufferCommands', false);
 
 jest.mock('axios');
+jest.mock('../models/WebhookEvent', () => ({
+  create: jest.fn(async (doc) => ({ ...doc, attempts: 1 })),
+  findOne: jest.fn(async () => null),
+  findOneAndUpdate: jest.fn(async () => null),
+  updateOne: jest.fn(async () => ({ matchedCount: 1 })),
+}));
 jest.doMock('../middleware/auth', () => ({
   authenticateToken: (req, res, next) => {
     req.userId = '507f1f77bcf86cd799439011';
