@@ -74,7 +74,8 @@
   },
   "overrides": {
     "joi": "^17.13.4",
-    "engine.io": "^6.6.12"
+    "engine.io": "^6.6.12",
+    "cross-spawn": "^7.1.0"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^8.0.0",
