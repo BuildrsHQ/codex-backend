@@ -191,18 +191,18 @@ describe('Phase 2 - Spec-Driven & Autonomous Workflows', () => {
       expect(usage.totalInput).toBeDefined();
     });
 
-    test('should support Mistral provider', () => {
+    test('serves Mistral models through OpenRouter', () => {
       const aiRouter = require('../utils/aiRouterService');
-      const provider = aiRouter.getProvider('mistral');
-      expect(provider).toBeDefined();
-      expect(provider.type).toBe('cloud');
+      const { PROVIDER_TO_OPENROUTER_PREFIX } = require('../config/aiProviders');
+      expect(aiRouter.getProvider('openrouter')).not.toBeNull();
+      expect(PROVIDER_TO_OPENROUTER_PREFIX.mistral).toBeDefined();
     });
 
-    test('should support Groq provider', () => {
+    test('serves Groq models through OpenRouter', () => {
       const aiRouter = require('../utils/aiRouterService');
-      const provider = aiRouter.getProvider('groq');
-      expect(provider).toBeDefined();
-      expect(provider.type).toBe('cloud');
+      const { PROVIDER_TO_OPENROUTER_PREFIX } = require('../config/aiProviders');
+      expect(aiRouter.getProvider('openrouter')).not.toBeNull();
+      expect(PROVIDER_TO_OPENROUTER_PREFIX.groq).toBeDefined();
     });
 
     test('does not advertise unimplemented Claude or GPT-4o providers', () => {

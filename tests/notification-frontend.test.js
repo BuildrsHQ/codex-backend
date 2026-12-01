@@ -196,7 +196,8 @@ describe('store: dedupe and read bookkeeping', () => {
             deps: {
                 zustand: { create: makeZustand },
                 'socket.io-client': { io: () => ({ on: () => {}, emit: () => {}, disconnect: () => {} }) },
-                '../lib/api': { apiFetch: async () => ({ success: true, notifications: [] }) },
+                '../lib/api': { apiFetch: async () => ({ success: true, notifications: [] }), SOCKET_URL: 'http://localhost:3000' },
+                '../lib/realtimeClient': { dispatchDomainSync: () => {} },
                 '../store/toastStore': { default: toastStub },
                 '../lib/notificationSound': {
                     playNotificationSound: () => true,
@@ -305,7 +306,7 @@ describe('wiring', () => {
     test('the bell is mounted in the workspace header', () => {
         const header = read(path.resolve(__dirname, '../buildrs-frontend/components/WorkspaceGlobalHeader.js'));
         expect(header).toMatch(/import NotificationBell from/);
-        expect(header).toContain('<NotificationBell placement="down" look="header" />');
+        expect(header).toContain('<NotificationBell placement="down" look="header"');
     });
 
     test('the sidebar does not mount the bell directly', () => {

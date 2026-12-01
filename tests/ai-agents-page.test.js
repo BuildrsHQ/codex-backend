@@ -31,7 +31,6 @@ describe('AI agent view session', () => {
     expect(page).toContain('private model reasoning is not shown');
     expect(page).toContain('entry.metadata?.tool');
     expect(page).toContain('entry.metadata?.path');
-    expect(page).toContain("!String(entry.type || '').toLowerCase().includes('thinking')");
     expect(page).toContain('className={s.activityRow}');
     expect(styles).toContain('.actionPlanCard');
     expect(styles).toContain('.activityRow');

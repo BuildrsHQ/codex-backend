@@ -15,7 +15,7 @@ const aiService = require('../utils/aiService');
 const { implementedProviderNames, isImplementedProvider } = require('../config/aiProviders');
 
 const LEGACY = ['claude-sonnet', 'gpt-4o', 'ollama', 'lm-studio'];
-const IMPLEMENTED = ['openrouter', 'gemini', 'groq', 'mistral'];
+const IMPLEMENTED = ['openrouter'];
 
 describe('AI provider registry', () => {
     afterEach(() => jest.restoreAllMocks());

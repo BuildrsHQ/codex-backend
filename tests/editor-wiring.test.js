@@ -18,10 +18,10 @@ describe('Run wiring (Phase 3)', () => {
   });
 
   test('Run button and ⌘R are wired', () => {
-    expect(src()).toContain('onClick={handleRun}');
-    expect(src()).toContain('Run File (⌘R)');
+    expect(src()).toContain('runRef.current = handleRun');
     expect(src()).toMatch(/k === 'r'/);
     expect(src()).toContain('runRef.current?.()');
+    expect(src()).toContain('Run: Run File');
   });
 
   test('save shortcut uses the current handler and refreshes a static preview after save', () => {
