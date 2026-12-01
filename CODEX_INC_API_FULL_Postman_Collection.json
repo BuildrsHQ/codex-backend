@@ -660,7 +660,7 @@
   "variable": [
     {
       "key": "base_url",
-      "value": "https://codex-backend-7utu.onrender.com",
+      "value": "https://api.buildrshq.dev",
       "type": "string",
       "description": "Base URL for the API"
     },

@@ -289,6 +289,34 @@ describe('Server', () => {
     expect(res.body.success).toBe(false);
   });
 
+  test('the global JSON parser caps bodies at the documented 1mb limit', async () => {
+    // Blocker #4 (docs/ops/vps-status-2026-12-01.md, item 7): the global
+    // express.json() mount in server.js is explicitly 1mb. This route has no
+    // larger per-route parser in front of it, so the cap must apply here.
+    const res = await request(app)
+      .post('/api/no-such-route-xyz')
+      .set('Content-Type', 'application/json')
+      .send(JSON.stringify({ payload: 'x'.repeat(1100 * 1024) }));
+
+    expect(res.status).toBe(413);
+    expect(res.body).toMatchObject({
+      success: false,
+      code: 'PAYLOAD_TOO_LARGE',
+      limitBytes: 1024 * 1024,
+    });
+  });
+
+  test('bodies above Express\'s old 100kb default but under 1mb still parse', async () => {
+    // Proves the limit really is 1mb rather than Express's implicit default.
+    const res = await request(app)
+      .post('/api/no-such-route-xyz')
+      .set('Content-Type', 'application/json')
+      .send(JSON.stringify({ payload: 'x'.repeat(300 * 1024) }));
+
+    expect(res.status).toBe(404);
+    expect(res.body.success).toBe(false);
+  });
+
   test('disallowed Origin is rejected, not served', async () => {
     const res = await request(app).get('/api/health').set('Origin', 'https://evil.example');
     expect(res.status).toBe(403);
