@@ -1207,10 +1207,17 @@ async function runHealingAgent(deployment, { projectId, workspaceId, files = [],
           .map((i) => i.action.parameters || {}),
         timeoutMs: Math.min(AGENT_TIMEOUT_MS, 180000),
       });
-      validationErrors = Array.isArray(validation?.errors) ? validation.errors : [];
-      appendLog(validationErrors.length
-        ? `Validation found ${validationErrors.length} error(s); feeding them back to the agent.`
-        : 'Validation passed before redeploy.');
+      if (validation?.error === 'HOST_EXEC_FORBIDDEN') {
+        // Sealed host: the agent cannot fix this by editing files, so do not
+        // feed a phantom validation error back into the repair loop.
+        validationErrors = [];
+        appendLog('Validation unavailable: user-code execution is disabled on the application host; skipping disk verification before redeploy.');
+      } else {
+        validationErrors = Array.isArray(validation?.errors) ? validation.errors : [];
+        appendLog(validationErrors.length
+          ? `Validation found ${validationErrors.length} error(s); feeding them back to the agent.`
+          : 'Validation passed before redeploy.');
+      }
     } catch (validationErr) {
       logError('could not validate the self-heal edit', validationErr);
     }
