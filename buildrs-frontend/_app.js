@@ -8,6 +8,7 @@
 
 import React from 'react';
 import Head from 'next/head';
+import { scrubEvent, scrubBreadcrumb } from './lib/sentryPii';
 
 // ============================================================
 // Sentry React client SDK — DSN-gated. When NEXT_PUBLIC_SENTRY_DSN
@@ -21,19 +22,10 @@ if (typeof window !== 'undefined' && process.env.NEXT_PUBLIC_SENTRY_DSN) {
         environment: process.env.NEXT_PUBLIC_SENTRY_ENVIRONMENT || 'development',
         release: process.env.NEXT_PUBLIC_SENTRY_RELEASE || undefined,
         tracesSampleRate: parseFloat(process.env.NEXT_PUBLIC_SENTRY_TRACES_SAMPLE_RATE || '0'),
-        // Don't send request bodies or query strings that may contain secrets.
-        beforeSend(event, hint) {
-            if (event.request && event.request.url) {
-                try {
-                    const url = new URL(event.request.url);
-                    url.search = '';
-                    event.request.url = url.toString();
-                } catch {
-                    // leave as-is
-                }
-            }
-            return event;
-        },
+        // PII scrub — same rules as the backend (lib/sentryPii.js).
+        sendDefaultPii: false,
+        beforeSend: (event) => scrubEvent(event),
+        beforeBreadcrumb: (breadcrumb) => scrubBreadcrumb(breadcrumb),
     });
     // Expose on window so pages/components can call Sentry.captureException directly.
     window.Sentry = Sentry;

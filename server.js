@@ -146,25 +146,23 @@ app.get('/readyz', async (req, res) => {
 // ============================================================
 if (process.env.SENTRY_DSN) {
     const Sentry = require('@sentry/node');
+    const { scrubEvent: scrubSentryEvent, scrubBreadcrumb: scrubSentryBreadcrumb } = require('./utils/sentryPii');
     Sentry.init({
         dsn: process.env.SENTRY_DSN,
         environment: process.env.NODE_ENV || 'development',
         release: process.env.SENTRY_RELEASE || undefined,
         tracesSampleRate: parseFloat(process.env.SENTRY_TRACES_SAMPLE_RATE || '0'),
         profilesSampleRate: parseFloat(process.env.SENTRY_PROFILES_SAMPLE_RATE || '0'),
-        sendDefaultPii: true,
-        beforeSend(event, hint) {
-            // Never send request bodies or query strings that may contain secrets.
-            if (event.request && event.request.url) {
-                try {
-                    const url = new URL(event.request.url);
-                    url.search = '';
-                    event.request.url = url.toString();
-                } catch {
-                    // leave as-is if unparseable
-                }
-            }
-            return event;
+        // PII scrub (utils/sentryPii.js): request bodies, cookies, query strings,
+        // headers, emails and credentials never leave the process, and user
+        // context is reduced to an internal id. sendDefaultPii stays off so
+        // Sentry does not attach the client IP or identity by default.
+        sendDefaultPii: false,
+        beforeSend(event) {
+            return scrubSentryEvent(event);
+        },
+        beforeBreadcrumb(breadcrumb) {
+            return scrubSentryBreadcrumb(breadcrumb);
         },
     });
     // Request handler middleware may not exist in all Sentry Node versions;
