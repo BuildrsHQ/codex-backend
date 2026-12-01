@@ -39,7 +39,7 @@ Source: `BuildrsHQ_Budget_Breakdown_v2.pdf` (FX used in the file: NGN 1,370.55 /
 | **Hosting subtotal (excl. AI)** | | **≈ $25–55/mo** | **well under the $170/mo target and the earlier $66/mo infra-only target** |
 | AI usage (separate credit) | Groq/OpenRouter/Anthropic/Gemini/Mistral/HF | usage-based | loaded in portions; per-user caps |
 
-**Hosting remaining against the file:** the file set ~**$170/mo** for 6 months (~$1,020) plus AI credit within the **$1,300** envelope. At the current planned stack (~$25–55/mo hosting), **~$700–900 of the 6‑month infra envelope remains for AI credit and headroom**, i.e. the hosting part is **well within budget**.
+**Hosting remaining against the file:** the file set ~**$170/mo** (~$1,020 over 6 months) plus AI credit inside the **$1,300** envelope. At the current planned stack (~$25–55/mo hosting → ~**$150–330 over 6 months**), roughly **$970–1,150 of the $1,300 line remains** for AI credit and headroom — the hosting part is **well within budget**.
 
 **Hosting tasks still open:** DNS cutover (apex `buildrshq.dev` + `api.buildrshq.dev` → VPS) · backups/DR (Atlas restore test, R2 versioning, OVH snapshot) · separate sandbox VPS for agent jobs (budget allows 1–2 VPS; not provisioned) · prune Docker (reclaim ≈4.5 GB cache + 4.8 GB images) · monitoring/alerts.
 
