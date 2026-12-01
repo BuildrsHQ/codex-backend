@@ -212,6 +212,7 @@ const globalLimiter = rateLimit({
 
 // Import trial enforcement middleware
 const { checkTrialStatus, enforceProjectLimit, enforceAIAccess } = require('./middleware/trial');
+const { requireDeployments, requirePreviews, gateSandboxPreviewPaths } = require('./middleware/featureGate');
 const { enforceCreditPool, enforceCloudComputeLimit, enforceDeploymentLimit, enforceDebugRoomAccess, enforceDebugRoomLimit } = require('./middleware/tierEnforcement');
 const CreditPoolService = require('./utils/creditPoolService');
 const { enforceSecurityHeaders } = require('./utils/securityHeaders');
@@ -588,7 +589,7 @@ app.use('/api/ai-pair', enforceAIAccess, aiPairRoutes);
 app.use('/api/company', companyRoutes);
 app.use('/api/collaboration', collaborationRoutes);
 app.use('/api/collaboration', collaborationOverlayRoutes);
-app.use('/api/collaboration', debugHandoffRoutes);
+app.use('/api/collaboration', requirePreviews, debugHandoffRoutes);
 app.use('/api/collaboration', collabRealtimeRoutes);
 app.use('/api/collaboration/design-sync', designSyncRoutes);
 app.use('/api/code-editor', codeEditorRoutes);
@@ -634,13 +635,13 @@ app.use('/api/lsp', lspRoutes);
 app.use('/api/vfs', vfsRoutes);
 app.use('/api/terminal', terminalRoutes);
 app.use('/api/ide', ideRoutes);
-app.use('/api/sandbox', sandboxRoutes);
+app.use('/api/sandbox', gateSandboxPreviewPaths, sandboxRoutes);
 app.use('/api/git', gitRoutes);
 app.use('/api/debug', debugRoutes);
 // checkTrialStatus populates req.subscription; the quota itself is applied on
 // the create route (routes/deployments.js) so that hitting the limit blocks
 // provisioning but still lets a user list, inspect and delete deployments.
-app.use('/api/deployments', checkTrialStatus, deploymentRoutes);
+app.use('/api/deployments', checkTrialStatus, requireDeployments, deploymentRoutes);
 app.use('/api/agent-confirmation', agentConfirmationRoutes);
 // Stopping a run must never be blocked by trial or credit gates: otherwise a
 // user who hit a quota could not cancel the job that is consuming it.
