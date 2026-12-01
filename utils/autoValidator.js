@@ -317,10 +317,24 @@ class AutoValidator {
         // Fail closed: project validation runs the project's install/check
         // commands (arbitrary user code). In production this must use an
         // isolated runner, never the application host.
+        //
+        // This is surfaced as a hard failure, not a "skipped" pass: callers
+        // that only look at `success`/`errors` would otherwise treat a sealed
+        // host as a clean validation and approve or redeploy unverified code.
         if (!hostExecPolicy.hostExecAllowed({ name: 'validator' })) {
             results.success = false;
-            results.skipped = true;
-            results.summary = 'Validation skipped: user-code execution is disabled on the application host in production. Configure an isolated sandbox runner instead.';
+            results.error = 'HOST_EXEC_FORBIDDEN';
+            results.commandsRun = [];
+            results.errors.push({
+                file: null,
+                line: null,
+                column: null,
+                severity: 'error',
+                source: 'validator',
+                code: 'HOST_EXEC_FORBIDDEN',
+                message: 'Project validation needs to run the project install/check commands, and user-code execution is disabled on the application host. Use the isolated sandbox or VPS runner to validate.',
+            });
+            results.summary = `Validation unavailable: user-code execution is disabled on the application host (NODE_ENV=${hostExecPolicy.nodeEnv() || 'unset'}). No commands were run.`;
             return results;
         }
 

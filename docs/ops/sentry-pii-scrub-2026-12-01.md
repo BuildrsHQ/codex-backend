@@ -21,7 +21,9 @@ Backend (`server.js`):
 Frontend: the only Sentry client lived in `buildrs-frontend/_app.js` at the
 package root. Next only loads `pages/_app.js`, so **that file is never bundled
 and the browser SDK was not initialized at all** — scrubbing it alone would have
-been a no-op. `pages/_app.js` now holds the DSN-gated init.
+been a no-op. `pages/_app.js` now holds the DSN-gated init, and the dead
+root-level `buildrs-frontend/_app.js` was deleted so it cannot be mistaken for
+the entry point again.
 
 Second backend client: `utils/sentry.js` also called `Sentry.init()` with no
 `beforeSend`. It is not required anywhere today, but a second `init()` replaces

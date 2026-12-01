@@ -941,6 +941,18 @@ router.post('/approve', authenticateToken, async (req, res) => {
       try {
         const autoValidator = require('../utils/autoValidator');
         const autoValidation = await autoValidator.validate({ workspaceId, timeoutMs: 60000 });
+        // A sealed host is not a validation pass: nothing was run, so there is
+        // no evidence the change is safe to merge.
+        if (autoValidation && autoValidation.error === 'HOST_EXEC_FORBIDDEN') {
+          execution.validationResult = { ...(execution.validationResult || {}), autoValidation, ranAt: new Date() };
+          await AgentExecution.updateOne({ _id: execution._id }, { $set: { validationResult: execution.validationResult } });
+          return res.status(409).json({
+            success: false,
+            message: 'Auto-validation cannot run on this host: user-code execution is disabled in production. Approval is blocked until an isolated validator is available.',
+            execution,
+            autoValidation,
+          });
+        }
         if (autoValidation && !autoValidation.success && autoValidation.errors.length > 0) {
           execution.validationResult = { ...(execution.validationResult || {}), autoValidation, ranAt: new Date() };
           await AgentExecution.updateOne({ _id: execution._id }, { $set: { validationResult: execution.validationResult } });

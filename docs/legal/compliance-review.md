@@ -18,7 +18,7 @@ Scope: Privacy Policy, Terms of Service, Cookie Notice — reviewed against **wh
 | Security / ops | audit log (email, **IP address**, event, details), admin audit, rate-limit/lockout keys, **per-user daily activity** (`UserActivityDay` → MAU/engagement/retention cohorts) | `AuditLog`, `AdminAudit`, `UserActivityDay`, `utils/*` | security, abuse prevention, **internal usage metrics** | audit 90d; activity per-account |
 | AI | prompts (may include source code), agent/subagent runs, AI spend counters | `AIPairSession`, `AgentExecution`, `SubagentExecution`, `AiSpend` | AI features, spend caps | per policy |
 | Waitlist | name, email | `Waitlist` | launch outreach | until launch/opt-out |
-| Crash diagnostics | error events, **internal user id**, page route, device/browser, performance traces (10%); no request bodies, no replays, query strings stripped | `utils/sentry.js`, `buildrs-frontend/_app.js` | stability | per Sentry plan (≈30–90d) |
+| Crash diagnostics | error events, **internal user id**, page route, device/browser, performance traces (10%); no request bodies, no replays, query strings stripped | `utils/sentryPii.js`, `buildrs-frontend/lib/sentryPii.js`, `buildrs-frontend/pages/_app.js` | stability | per Sentry plan (≈30–90d) |
 | Comms | support conversations, feedback, emails (Resend) | `SupportTicket`, `EmailJob` | support | per policy |
 
 **Not collected:** precise geolocation, biometrics, government IDs, card/bank numbers, advertising profiles, third-party product-analytics/ad trackers, session replay.

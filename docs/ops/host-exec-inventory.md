@@ -5,8 +5,8 @@ Every child_process / docker / pty use, classified. Goal: **no user code runs in
 ## User-code execution (must fail closed in production)
 | File:line | What | Gate |
 |---|---|---|
-| `utils/autoValidator.js:336` | `exec` — project install command | `VALIDATOR_ALLOW_HOST_EXEC` opt-in (default: allowed only when `NODE_ENV!==production`) — **gated in this PR** |
-| `utils/autoValidator.js:362` | `exec` — project check/lint/test command | same as above — **gated in this PR** |
+| `utils/autoValidator.js` | `exec` — project install command | `hostExecPolicy` — hard seal, no override (see below) |
+| `utils/autoValidator.js` | `exec` — project check/lint/test command | `hostExecPolicy` — hard seal, no override (see below) |
 | `utils/specVerificationRunner.js:120` | `execFile('/bin/sh','-c',cmd)` — spec verification | already fails closed: `NODE_ENV===production` returns `not_evaluated`; Docker sandbox used when available (`:171`) |
 | `utils/sandboxExecutor.js:95` | `childSpawn` — host fallback for submitted code | `SANDBOX_ALLOW_HOST_EXEC=true` opt-in only (`:22`) |
 | `utils/terminalService.js:481` | `node-pty` local shell | `TERMINAL_ALLOW_HOST_EXEC=true` opt-in; fail-closed in prod (`:36`) |
@@ -42,4 +42,6 @@ Every child_process / docker / pty use, classified. Goal: **no user code runs in
 `utils/codeSearchService.js`, `utils/virtualFileSystem.js`, `utils/deployQueue.js` — database/redis query executors, not shell.
 
 ## Rule
-`utils/hostExecPolicy.js` is the single source of truth. Any new user-code exec path must call `hostExecPolicy.assertHostExecAllowed({ name })` and fail closed in production.
+`utils/hostExecPolicy.js` is the single source of truth for the validator gate. Any new user-code exec path must call `hostExecPolicy.assertHostExecAllowed({ name })` and fail closed in production.
+
+That gate is a **hard seal**: host execution is allowed only when `NODE_ENV` is explicitly `development` or `test`. Production, staging, an unset `NODE_ENV` and any unrecognised value are all sealed, and **no env var can override it** — the former `VALIDATOR_ALLOW_HOST_EXEC` opt-in is gone. Production validation must use the isolated sandbox or VPS runner.
