@@ -58,6 +58,8 @@ diagnose-*.bat
 !API_DOCUMENTATION.md
 !BACKEND_REQUIRED.md
 !.github/pull_request_template.md
+!docs/legal/*.md
+!docs/ops/*.md
 
 # HTML files (frontend - not needed in backend repo)
 *.html
