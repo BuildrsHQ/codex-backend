@@ -200,19 +200,26 @@ async createIsolatedContainer(userId, workspaceId, options = {}) {
    * `allowFailure` returns `{ output, exitCode, success }` for a non-zero exit
    * instead of throwing. Verification needs the exit code and output of a
    * failing test run to report it as a real failure.
+   *
+   * `image` selects a language toolchain for project validation. It is
+   * allowlist-validated (utils/sandboxImages.js) — unlike the env-configured
+   * provisioner image, which the operator sets deliberately.
    */
-  async runEphemeral({ hostDir, cmd, network = 'bridge', timeoutMs = 120000, allowFailure = false } = {}) {
+  async runEphemeral({ hostDir, cmd, image, network = 'bridge', timeoutMs = 120000, allowFailure = false } = {}) {
     if (!this.docker) throw new Error('Docker not available');
     if (!hostDir || !path.isAbsolute(String(hostDir))) throw new Error('hostDir must be an absolute path');
     if (!Array.isArray(cmd) || cmd.length === 0 || cmd.some((part) => typeof part !== 'string')) {
       throw new Error('cmd must be a non-empty array of strings');
     }
+    const containerImage = image
+      ? resolveSandboxImage(image)
+      : (process.env.SANDBOX_PROVISION_IMAGE || 'node:20');
 
     const memoryBytes = this.memoryLimitMB * 1024 * 1024;
     let container;
     try {
       container = await this.docker.createContainer({
-        Image: process.env.SANDBOX_PROVISION_IMAGE || 'node:20',
+        Image: containerImage,
         name: `sandbox_prov_${Date.now().toString(36)}_${Math.floor(Math.random() * 1e6)}`,
         Cmd: cmd,
         WorkingDir: '/workspace',

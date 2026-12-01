@@ -6,6 +6,8 @@
 
 const { exec } = require('child_process');
 const util = require('util');
+const fs = require('fs').promises;
+const path = require('path');
 const execPromise = util.promisify(exec);
 const CodeFile = require('../models/CodeFile');
 const hostExecPolicy = require('./hostExecPolicy');
@@ -315,27 +317,22 @@ class AutoValidator {
         };
 
         // Fail closed: project validation runs the project's install/check
-        // commands (arbitrary user code). In production this must use an
-        // isolated runner, never the application host.
+        // commands (arbitrary user code). On the application host that is
+        // refused; in production those commands run inside the isolated Docker
+        // sandbox (utils/sandboxValidator.js) instead.
         //
-        // This is surfaced as a hard failure, not a "skipped" pass: callers
-        // that only look at `success`/`errors` would otherwise treat a sealed
-        // host as a clean validation and approve or redeploy unverified code.
-        if (!hostExecPolicy.hostExecAllowed({ name: 'validator' })) {
-            results.success = false;
-            results.error = 'HOST_EXEC_FORBIDDEN';
-            results.commandsRun = [];
-            results.errors.push({
-                file: null,
-                line: null,
-                column: null,
-                severity: 'error',
-                source: 'validator',
-                code: 'HOST_EXEC_FORBIDDEN',
-                message: 'Project validation needs to run the project install/check commands, and user-code execution is disabled on the application host. Use the isolated sandbox or VPS runner to validate.',
-            });
-            results.summary = `Validation unavailable: user-code execution is disabled on the application host (NODE_ENV=${hostExecPolicy.nodeEnv() || 'unset'}). No commands were run.`;
-            return results;
+        // The hard refusal is only the fallback for when no sandbox exists, and
+        // it is a failure with a code (never a "skipped" pass): callers that
+        // only look at `success`/`errors` would otherwise treat it as a clean
+        // validation and approve or redeploy unverified code.
+        const sandboxed = !hostExecPolicy.hostExecAllowed({ name: 'validator' });
+        let sandboxValidator = null;
+        if (sandboxed) {
+            // eslint-disable-next-line global-require
+            sandboxValidator = require('./sandboxValidator');
+            if (!(await sandboxValidator.isAvailable())) {
+                return this._hostExecForbiddenResult('no isolated Docker sandbox is available');
+            }
         }
 
         try {
@@ -347,7 +344,35 @@ class AutoValidator {
 
             const gitService = require('./gitService');
             const workspacePath = gitService.getWorkspacePath ? gitService.getWorkspacePath(workspaceId) : null;
-            const cwd = workspacePath || process.cwd();
+
+            // Where the commands run: the isolated sandbox in production (its
+            // workspace bind-mounted read-write), or the host in dev/test.
+            // Both paths produce the same result shape.
+            let runCommand;
+            if (sandboxed) {
+                const prepared = await this._prepareSandboxWorkspace({
+                    gitService,
+                    sandboxValidator,
+                    workspacePath,
+                    workspaceId,
+                    language: config.language,
+                });
+                if (prepared.error) return prepared.error;
+                runCommand = (cmd, opts = {}) => sandboxValidator.runCommand({
+                    hostDir: prepared.hostDir,
+                    cmd,
+                    language: config.language,
+                    timeoutMs: opts.timeout,
+                });
+            } else {
+                const cwd = workspacePath || process.cwd();
+                runCommand = (cmd, opts = {}) => execPromise(cmd, {
+                    cwd,
+                    timeout: opts.timeout,
+                    maxBuffer: 20 * 1024 * 1024,
+                    ...(opts.isInstall ? { env: { ...process.env, CI: 'true', npm_config_audit: 'false' } } : {}),
+                });
+            }
 
             const effectiveTimeout = Math.max(timeoutMs, 60000);
 
@@ -358,12 +383,7 @@ class AutoValidator {
             if (config.installScript) {
                 const installTimeout = Math.max(effectiveTimeout, 120000);
                 try {
-                    const { stdout, stderr } = await execPromise(config.installScript, {
-                        cwd,
-                        timeout: installTimeout,
-                        maxBuffer: 20 * 1024 * 1024,
-                        env: { ...process.env, CI: 'true', npm_config_audit: 'false' },
-                    });
+                    await runCommand(config.installScript, { timeout: installTimeout, isInstall: true });
                     results.commandsRun.push(config.installScript);
                     results.details.install = { passed: true };
                 } catch (err) {
@@ -373,7 +393,10 @@ class AutoValidator {
                         results.errors.push(...installErrors.filter(e => e.severity === 'error'));
                     }
                     results.details.install = { passed: false, error: (err.message || '').slice(0, 500) };
-                    results.success = results.errors.length === 0;
+                    // Dependencies missing means nothing was actually checked: a
+                    // failed install is a failed validation even when the output
+                    // had no parseable error lines.
+                    results.success = false;
                     results.summary = `Install failed: ${(err.message || '').slice(0, 200)}`;
                     return results;
                 }
@@ -384,7 +407,7 @@ class AutoValidator {
             for (const check of config.checks || []) {
                 const cmd = typeof check.cmd === 'function' ? check.cmd({ scripts: config.scripts, manifest: config.manifests && config.manifests[0] }) : check.cmd;
                 try {
-                    const { stdout, stderr } = await execPromise(cmd, { cwd, timeout: effectiveTimeout, maxBuffer: 20 * 1024 * 1024 });
+                    const { stdout, stderr } = await runCommand(cmd, { timeout: effectiveTimeout });
                     const output = stderr || stdout || '';
                     results.commandsRun.push(`${check.name} (${cmd})`);
                     const errors = this.parseErrors(output, check.source);
@@ -410,16 +433,99 @@ class AutoValidator {
                 }
             }
 
-            results.success = results.errors.length === 0;
+            // A command that exited non-zero without parseable output (a
+            // crash, a timeout, a missing binary) is still a failure — it must
+            // not read as a pass just because `errors` stayed empty.
+            const failedChecks = Object.entries(results.details)
+                .filter(([, detail]) => detail && detail.passed === false)
+                .map(([name]) => name);
+
+            results.success = results.errors.length === 0 && failedChecks.length === 0;
             results.summary = results.success
                 ? `Validation passed (${results.commandsRun.join(', ')})`
-                : `Found ${results.errors.length} error(s), ${results.warnings.length} warning(s)`;
+                : results.errors.length
+                    ? `Found ${results.errors.length} error(s), ${results.warnings.length} warning(s)`
+                    : `Validation failed: ${failedChecks.join(', ')} exited non-zero without parseable errors`;
         } catch (error) {
             console.error('Validation error:', error);
             results.summary = `Validation error: ${error.message}`;
         }
 
         return results;
+    }
+
+    /**
+     * Give the sandbox a workspace directory to mount. Files may only live in
+     * Mongo (CodeFile) for a workspace nobody has checked out, so hydrate them
+     * first — but never over a directory that already has files, which may hold
+     * in-flight edits the host path would have validated as-is.
+     */
+    async _prepareSandboxWorkspace({ gitService, sandboxValidator, workspacePath, workspaceId, language }) {
+        if (!workspacePath || !path.isAbsolute(String(workspacePath))) {
+            return { error: this._validationUnavailableResult('this workspace has no on-disk directory to mount into the sandbox') };
+        }
+
+        let entries = await fs.readdir(workspacePath).catch(() => []);
+        if (!entries.length && typeof gitService.hydrateFromVFS === 'function') {
+            try {
+                await gitService.hydrateFromVFS(workspaceId);
+            } catch (err) {
+                console.warn(`Could not hydrate workspace for sandbox validation: ${err.message}`);
+            }
+            entries = await fs.readdir(workspacePath).catch(() => []);
+        }
+        if (!entries.length) {
+            // Mounting an empty directory would make the install step fail and
+            // the missing-input case look like a project error.
+            return { error: this._validationUnavailableResult('the workspace has no files on disk to mount into the sandbox') };
+        }
+
+        // Fail before running anything if the toolchain for this language has no
+        // allowlisted image.
+        if (!sandboxValidator.imageFor(language)) {
+            return { error: this._validationUnavailableResult(`no sandbox image is configured for ${language}`) };
+        }
+
+        return { hostDir: workspacePath };
+    }
+
+    /**
+     * No sandbox and no host execution: validation cannot run at all.
+     */
+    _hostExecForbiddenResult(reason) {
+        return {
+            success: false,
+            error: 'HOST_EXEC_FORBIDDEN',
+            errors: [{
+                file: null,
+                line: null,
+                column: null,
+                severity: 'error',
+                source: 'validator',
+                code: 'HOST_EXEC_FORBIDDEN',
+                message: 'Project validation needs to run the project install/check commands, and neither the isolated Docker sandbox nor host execution is available. Use the VPS runner to validate.',
+            }],
+            warnings: [],
+            commandsRun: [],
+            summary: `Validation unavailable: user-code execution is disabled on the application host and ${reason} (NODE_ENV=${hostExecPolicy.nodeEnv() || 'unset'}). No commands were run.`,
+            details: {},
+        };
+    }
+
+    /**
+     * The sandbox exists but this project cannot be validated in it. Not a code
+     * error, so `errors` stays empty: callers block on `success === false`.
+     */
+    _validationUnavailableResult(reason) {
+        return {
+            success: false,
+            error: 'VALIDATION_UNAVAILABLE',
+            errors: [],
+            warnings: [],
+            commandsRun: [],
+            summary: `Validation unavailable: ${reason}. No commands were run.`,
+            details: {},
+        };
     }
 }
 

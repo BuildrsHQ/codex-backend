@@ -941,27 +941,21 @@ router.post('/approve', authenticateToken, async (req, res) => {
       try {
         const autoValidator = require('../utils/autoValidator');
         const autoValidation = await autoValidator.validate({ workspaceId, timeoutMs: 60000 });
-        // A sealed host is not a validation pass: nothing was run, so there is
-        // no evidence the change is safe to merge.
-        if (autoValidation && autoValidation.error === 'HOST_EXEC_FORBIDDEN') {
+        // Any failure blocks. A validation that could not run (no sandbox,
+        // unmountable workspace) is not a pass: nothing was checked, so there
+        // is no evidence the change is safe to merge.
+        if (autoValidation && !autoValidation.success) {
           execution.validationResult = { ...(execution.validationResult || {}), autoValidation, ranAt: new Date() };
           await AgentExecution.updateOne({ _id: execution._id }, { $set: { validationResult: execution.validationResult } });
-          return res.status(409).json({
-            success: false,
-            message: 'Auto-validation cannot run on this host: user-code execution is disabled in production. Approval is blocked until an isolated validator is available.',
-            execution,
-            autoValidation,
-          });
-        }
-        if (autoValidation && !autoValidation.success && autoValidation.errors.length > 0) {
-          execution.validationResult = { ...(execution.validationResult || {}), autoValidation, ranAt: new Date() };
-          await AgentExecution.updateOne({ _id: execution._id }, { $set: { validationResult: execution.validationResult } });
-          return res.status(409).json({
-            success: false,
-            message: `Auto-validation found ${autoValidation.errors.length} error(s). Fix them or review carefully.`,
-            execution,
-            autoValidation,
-          });
+          const errorCount = (autoValidation.errors || []).length;
+          const message = autoValidation.error === 'HOST_EXEC_FORBIDDEN'
+            ? 'Auto-validation cannot run: user-code execution is disabled on this host and no isolated sandbox is available. Approval is blocked until validation is available.'
+            : autoValidation.error === 'VALIDATION_UNAVAILABLE'
+              ? `Auto-validation could not run: ${String(autoValidation.summary || 'the isolated sandbox is unavailable').replace(/^Validation unavailable:\s*/, '')} Approval is blocked until validation is available.`
+              : errorCount > 0
+                ? `Auto-validation found ${errorCount} error(s). Fix them or review carefully.`
+                : `Auto-validation failed: ${autoValidation.summary || 'unknown validation error'}`;
+          return res.status(409).json({ success: false, message, execution, autoValidation });
         }
       } catch (valErr) {
         // Fail closed: a validator that cannot run must not silently approve

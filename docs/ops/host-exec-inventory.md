@@ -5,8 +5,8 @@ Every child_process / docker / pty use, classified. Goal: **no user code runs in
 ## User-code execution (must fail closed in production)
 | File:line | What | Gate |
 |---|---|---|
-| `utils/autoValidator.js` | `exec` — project install command | `hostExecPolicy` — hard seal, no override (see below) |
-| `utils/autoValidator.js` | `exec` — project check/lint/test command | `hostExecPolicy` — hard seal, no override (see below) |
+| `utils/autoValidator.js` | project install command | production: isolated Docker sandbox (no caps, allowlisted image, workspace bind mount); dev/test: host. Hard refusal only when no sandbox exists |
+| `utils/autoValidator.js` | project check/lint/test command | same as above |
 | `utils/specVerificationRunner.js:120` | `execFile('/bin/sh','-c',cmd)` — spec verification | already fails closed: `NODE_ENV===production` returns `not_evaluated`; Docker sandbox used when available (`:171`) |
 | `utils/sandboxExecutor.js:95` | `childSpawn` — host fallback for submitted code | `SANDBOX_ALLOW_HOST_EXEC=true` opt-in only (`:22`) |
 | `utils/terminalService.js:481` | `node-pty` local shell | `TERMINAL_ALLOW_HOST_EXEC=true` opt-in; fail-closed in prod (`:36`) |
@@ -16,6 +16,7 @@ Every child_process / docker / pty use, classified. Goal: **no user code runs in
 ## Container-isolated execution (separate container, not the backend container)
 | File:line | What |
 |---|---|
+| `utils/sandboxValidator.js` | `runEphemeral` per project command (install, typecheck, lint, test) for `autoValidator` in production |
 | `utils/containerWorker.js:5,172` | dockerode over `/var/run/docker.sock`; `container.exec` |
 | `utils/sandboxSecurity.js:149` | `container.exec` (ephemeral sandbox) |
 | `utils/sandboxExecutor.js:176,257,388` | `container.exec` inside sandbox container |

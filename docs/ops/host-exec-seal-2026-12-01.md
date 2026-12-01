@@ -54,6 +54,11 @@ went on to approve the change, redeploy, or clear prior validation errors.
 No `skipped` flag: a sealed host is a failure with a code, and the error is in
 `errors` so any caller inspecting it sees a blocking problem.
 
+> Update (same day): that refusal blocked every production approval, so
+> production validation now runs the same commands in the isolated Docker
+> sandbox — see `validator-sandbox-2026-12-01.md`. `HOST_EXEC_FORBIDDEN` is the
+> fallback for when no sandbox is available.
+
 Callers, each surfacing it rather than swallowing it:
 
 | Caller | Behaviour on `HOST_EXEC_FORBIDDEN` |
@@ -83,5 +88,7 @@ Callers, each surfacing it rather than swallowing it:
   so sealing them is a product decision, not part of #85. They should be moved
   onto `hostExecPolicy` — with the same no-override rule — before any of them is
   exposed to untrusted tenants.
-- Production validation remains unavailable until an isolated validator runner is
-  wired up; the gate now says so explicitly instead of passing silently.
+- ~~Production validation remains unavailable until an isolated validator
+  runner is wired up~~ — wired to the Docker sandbox the same day
+  (`utils/sandboxValidator.js`); the hard refusal is now only the no-sandbox
+  fallback.
