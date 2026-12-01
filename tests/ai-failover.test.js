@@ -79,22 +79,32 @@ describe('aiService retries and failover', () => {
         expect(global.fetch).toHaveBeenCalledTimes(3);
     });
 
-    test('falls back to another configured provider when the preferred one is down', async () => {
-        const service = await freshService();
-        let calls = 0;
-        global.fetch = jest.fn(async () => {
-            calls += 1;
-            if (calls === 1) {
-                return jsonResponse(503, { error: 'Service Unavailable' });
-            }
-            return jsonResponse(200, completion('fallback reply'));
-        });
+    test('falls back to the next OpenRouter model when the primary model errors', async () => {
+        const service = await freshService({ OPENROUTER_FALLBACK_MODELS: 'anthropic/claude-fallback' });
+        global.fetch = jest.fn()
+            .mockResolvedValueOnce(jsonResponse(503, { error: 'Service Unavailable' }))
+            .mockResolvedValueOnce(jsonResponse(200, completion('fallback reply')));
 
         const result = await service.chat(messages, { provider: 'openrouter' });
 
         expect(result.success).toBe(true);
         expect(result.provider).toBe('openrouter');
         expect(global.fetch).toHaveBeenCalledTimes(2);
+        const bodies = global.fetch.mock.calls.map((call) => JSON.parse(call[1].body));
+        expect(bodies[1].model).toBe('anthropic/claude-fallback');
+    });
+
+    test('falls back to the next model when the primary model times out', async () => {
+        const service = await freshService({ OPENROUTER_FALLBACK_MODELS: 'anthropic/claude-fallback' });
+        const timeout = Object.assign(new Error('The operation was aborted'), { name: 'AbortError' });
+        global.fetch = jest.fn()
+            .mockRejectedValueOnce(timeout)
+            .mockResolvedValueOnce(jsonResponse(200, completion('after timeout')));
+
+        const result = await service.chat(messages, { provider: 'openrouter' });
+
+        expect(result.success).toBe(true);
+        expect(result.content).toBe('after timeout');
     });
 
     test('honours an explicit allowProviderFallback:false', async () => {
@@ -188,12 +198,11 @@ describe('aiService retries and failover', () => {
             .toThrow(/selected but not configured/i);
     });
 
-    test('prefers a provider that is not cooling down', async () => {
+    test('provider fallback is empty when the only provider is excluded, and cooling is tracked', async () => {
         const service = await freshService();
-        service.providerHealthEntry('openrouter').cooldownUntil = Date.now() + 60000;
-        service.providerHealthEntry('gemini').cooldownUntil = Date.now() + 60000;
+        expect(service.getFallbackProvider('openrouter')).toBeUndefined();
 
-        // mistral is current, openrouter and gemini are cooling, groq is ready.
-        expect(service.getFallbackProvider('mistral')).toBe('groq');
+        service.providerHealthEntry('openrouter').cooldownUntil = Date.now() + 60000;
+        expect(service.isProviderCooling('openrouter')).toBe(true);
     });
 });

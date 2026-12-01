@@ -19,6 +19,7 @@ function loadDraftsModule(store) {
   const names = [...source.matchAll(/^export\s+(?:const|function|let|var)\s+(\w+)/gm)].map((m) => m[1]);
   const body = source
     .replace(/^export\s+default\s+\{[^}]*\};?\s*$/gm, '')
+    .replace(/^export\s+default\s+.*;?\s*$/gm, '')
     .replace(/^export\s+/gm, '');
   const localStorage = {
     getItem: (k) => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null),
@@ -73,16 +74,16 @@ describe('session mirror scrubbing', () => {
         'github:acme/app@main:deploy/.env': { c: 'TOKEN=shh', n: '.env', p: 'deploy', s: 'gh', t: 3 },
         'parked-ok': { c: 'x', n: 'notes.md', p: '/', s: 'gh', t: 4 },
       },
-    });
+    }, 'user-1');
 
-    const saved = JSON.parse(mod.store[KEY]);
+    const saved = JSON.parse(mod.store['buildrs-editor-session-v2:user-1']);
     expect(Object.keys(saved.contents)).toEqual(['github:acme/app@main:src/app.js']);
     expect(Object.keys(saved.parked)).toEqual(['parked-ok']);
   });
 
   test('loadSession scrubs secret buffers already stored by older versions', () => {
     const store = {
-      [KEY]: JSON.stringify({
+      ['buildrs-editor-session-v2:user-1']: JSON.stringify({
         contents: {
           'github:acme/app@main:src/app.js': { c: 'ok', o: 'ok', n: 'app.js', s: 'gh' },
           '507f1f77bcf86cd799439011': { c: 'SECRET=1', n: 'credentials.json', s: 'db' },
@@ -91,7 +92,7 @@ describe('session mirror scrubbing', () => {
       }),
     };
     const mod = loadDraftsModule(store);
-    const session = mod.loadSession();
+    const session = mod.loadSession('user-1');
     expect(Object.keys(session.contents)).toEqual(['github:acme/app@main:src/app.js']);
     expect(session.parked).toEqual({});
   });
@@ -101,8 +102,8 @@ describe('session mirror scrubbing', () => {
     mod.saveSession({
       contents: { k1: { c: 'code', o: 'old', n: 'main.py', s: 'db', t: 5 } },
       parked: {},
-    });
-    const session = mod.loadSession();
+    }, 'user-1');
+    const session = mod.loadSession('user-1');
     expect(session.contents.k1).toEqual({ c: 'code', o: 'old', n: 'main.py', s: 'db', t: 5 });
     expect(typeof session.updatedAt).toBe('number');
   });

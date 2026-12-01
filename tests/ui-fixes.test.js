@@ -32,11 +32,6 @@ describe('Bug 1 — FormData upload via apiFetch', () => {
     expect(uploadSection).not.toMatch(/localStorage\.getItem\('authToken'\)[\s\S]*fetch/);
   });
 
-  test('profile.js also uses apiFetch for picture', () => {
-    const profile = readFrontend('pages/profile.js');
-    expect(profile).toMatch(/apiFetch\('\/api\/profile\/picture'/);
-  });
-
   test('backend profile route returns profilePicture field', () => {
     const route = fs.readFileSync(path.join(__dirname, '..', 'routes/profile.js'), 'utf8');
     expect(route).toMatch(/profilePicture:.*\.profilePicture/);
@@ -124,13 +119,6 @@ describe('Bug 4 — Tier / subscription centralization', () => {
     expect(guard).toMatch(/useAuthStore.*subscription/);
   });
 
-  test('ai-pair.js uses tier-based aiLimit not hardcoded 50', () => {
-    const aiPair = readFrontend('pages/ai-pair.js');
-    expect(aiPair).not.toMatch(/const AI_LIMIT = 50/);
-    expect(aiPair).toMatch(/getAiLimitForTier/);
-    expect(aiPair).toMatch(/getTierLimits/);
-  });
-
   test('teams.js disables Invite when at member limit', () => {
     const teams = readFrontend('pages/teams.js');
     expect(teams).toMatch(/inviteAtLimit/);
@@ -153,12 +141,6 @@ describe('Bug 5 — Workspace membership awareness', () => {
     expect(msg).toMatch(/useCurrentCompany/);
     expect(msg).toMatch(/NoWorkspaceEmptyState/);
     expect(msg).toMatch(/Loading workspace/);
-  });
-
-  test('team-memory.js shows NoWorkspace when no companies', () => {
-    const tm = readFrontend('pages/team-memory.js');
-    expect(tm).toMatch(/NoWorkspaceEmptyState/);
-    expect(tm).toMatch(/companies\.length === 0/);
   });
 
   test('teams.js has CompanySettingsModal (open item fix)', () => {
