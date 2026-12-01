@@ -38,6 +38,7 @@ COPY --chown=node:node config ./config
 COPY --chown=node:node middleware ./middleware
 COPY --chown=node:node server ./server
 COPY --chown=node:node scripts ./scripts
+COPY --chown=node:node docs/regionalPricing.json ./docs/regionalPricing.json
 
 # Writable runtime dirs owned by the non-root user (R2 is preferred; these are
 # only for local/fallback storage and scratch).
