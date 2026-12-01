@@ -72,6 +72,74 @@ const app = express();
 // including early CORS and authentication errors.
 app.disable('x-powered-by');
 
+// Liveness/readiness probes for Coolify, Docker, and load balancers. These
+// are intentionally registered before CORS/rate limiting: probes must not be
+// blocked by an Origin allowlist or a busy API. Neither route returns secrets.
+function probeTimeout(ms) {
+    return new Promise((_, reject) => {
+        const timer = setTimeout(() => reject(new Error('timeout')), ms);
+        if (typeof timer.unref === 'function') timer.unref();
+    });
+}
+
+app.get('/healthz', (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json({
+        status: 'ok',
+        service: 'buildrs-backend',
+        uptimeSeconds: Math.floor(process.uptime()),
+        timestamp: new Date().toISOString(),
+    });
+});
+
+app.get('/readyz', async (req, res) => {
+    const checks = {
+        mongo: { status: 'down' },
+        redis: { status: 'not_configured' },
+    };
+
+    try {
+        if (mongoose.connection.readyState === 1 && mongoose.connection.db) {
+            await Promise.race([
+                mongoose.connection.db.admin().ping(),
+                probeTimeout(2000),
+            ]);
+            checks.mongo = { status: 'up' };
+        } else {
+            checks.mongo = {
+                status: 'down',
+                reason: mongoose.connection.readyState === 1 ? 'no_database_handle' : 'disconnected',
+            };
+        }
+    } catch (error) {
+        checks.mongo = { status: 'down', reason: error.message === 'timeout' ? 'timeout' : 'ping_failed' };
+    }
+
+    if (process.env.REDIS_URL) {
+        try {
+            const { getRedisClients } = require('./utils/redis');
+            const clients = await getRedisClients();
+            if (!clients?.pub) {
+                checks.redis = { status: 'down', reason: 'unreachable' };
+            } else {
+                await Promise.race([clients.pub.ping(), probeTimeout(2000)]);
+                checks.redis = { status: 'up' };
+            }
+        } catch (error) {
+            checks.redis = { status: 'down', reason: error.message === 'timeout' ? 'timeout' : 'ping_failed' };
+        }
+    }
+
+    const ready = checks.mongo.status === 'up'
+        && (checks.redis.status === 'up' || checks.redis.status === 'not_configured');
+    res.set('Cache-Control', 'no-store');
+    res.status(ready ? 200 : 503).json({
+        status: ready ? 'ready' : 'not_ready',
+        checks,
+        timestamp: new Date().toISOString(),
+    });
+});
+
 // ============================================================
 // Sentry error tracking — initialized before middleware so every
 // request is captured. DSN-gated: no SENTRY_DSN, no traffic.

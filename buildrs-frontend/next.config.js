@@ -13,6 +13,8 @@ const API_ORIGIN = String(
 
 const nextConfig = {
   reactStrictMode: true,
+  // Emit .next/standalone for the minimal runtime image (see buildrs-frontend/Dockerfile).
+  output: 'standalone',
   outputFileTracingRoot: path.join(__dirname),
   // Do not advertise the framework in every frontend response.
   poweredByHeader: false,

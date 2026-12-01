@@ -1,6 +1,9 @@
 {
   "name": "codex-inc-backend",
   "version": "1.0.0",
+  "engines": {
+    "node": ">=22.22.2"
+  },
   "description": "Backend for CODEX INC authentication system",
   "main": "server.js",
   "scripts": {
