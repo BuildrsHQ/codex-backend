@@ -1,5 +1,5 @@
 const DEFAULTS = {
-  apiBase: 'https://codex-backend-7utu.onrender.com',
+  apiBase: 'https://api.buildrshq.dev',
   frontendBase: 'https://buildrshq.dev',
 };
 

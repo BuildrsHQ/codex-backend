@@ -432,10 +432,10 @@ app.use((req, res, next) => (
         ? figmaHelperCors(req, res, next)
         : appCors(req, res, next)
 ));
-// Large-payload routes (deployment file lists, GitHub push) exceed
-// express.json()'s 100kb default, which silently 413s big projects before
-// the route handler runs. Parse them with a bigger cap first; the global
-// parser below skips bodies already parsed (req._body set).
+// Large-payload routes (deployment file lists, GitHub push) exceed the 1mb
+// global cap below, which would 413 big projects before the route handler
+// runs. Parse them with a bigger cap first; the global parser below skips
+// bodies already parsed (req._body set).
 app.use([
     '/api/deployments',
     '/api/github-advanced',
@@ -444,13 +444,17 @@ app.use([
 // from the browser helper; the global 100kb default would 413 them.
 app.use(['/api/figma/snapshots', '/api/design-code', '/api/figma/helper/decode-scene'], express.json({ limit: '35mb' }));
 app.use(express.json({
+    // Explicit 1mb cap (item 7): Express's implicit 100kb default rejected
+    // ordinary project payloads with an unexplained 413. Routes that need more
+    // mount their own parser above.
+    limit: process.env.JSON_BODY_LIMIT || '1mb',
     // Phase 3 — capture exact raw bytes for payment webhook signature
     // verification (Stripe/Paystack/Flutterwave). express.json() consumes the
     // stream, so a later express.raw() mount would see an empty body —
     // the verify callback is the only reliable hook.
     verify: require('./server/services/securityHeaders').captureWebhookRawBody
 }));
-app.use(express.urlencoded({ extended: true }));
+app.use(express.urlencoded({ extended: true, limit: process.env.FORM_BODY_LIMIT || '1mb' }));
 
 // Phase 3 — COOP/COEP cross-origin isolation for WebContainer app routes.
 const { phase3SecurityHeaders } = require('./server/services/securityHeaders');
@@ -822,7 +826,9 @@ app.get('/api/docs', (req, res) => {
         status: 'OK',
         name: 'CODEX INC Backend API Documentation',
         version: '1.0.0',
-        baseUrl: 'https://codex-backend-7utu.onrender.com',
+        // Derived per request (trust proxy is set) so the docs follow the host
+        // this deployment is actually served from, with no hardcoded origin.
+        baseUrl: `${req.protocol}://${req.get('host')}`,
         documentation: {
             fullDocs: 'See API_DOCUMENTATION.md in repository',
             sections: [
@@ -931,7 +937,13 @@ app.use((err, req, res, next) => {
     if (err.type === 'entity.parse.failed' || (err instanceof SyntaxError && err.status === 400)) {
         return res.status(400).json({ success: false, message: 'Malformed JSON body' });
     }
-    return require('./utils/httpErrors').sendInternalError(req, res, err, {
+    // body-parser's entity.too.large (and any handler-thrown 413) must answer
+    // 413 with the envelope and the limit — not a 500 "something went wrong".
+    const httpErrors = require('./utils/httpErrors');
+    if (httpErrors.isPayloadTooLarge(err)) {
+        return httpErrors.payloadTooLargeResponse(req, res, err);
+    }
+    return httpErrors.sendInternalError(req, res, err, {
         message: 'Something went wrong!',
     });
 });

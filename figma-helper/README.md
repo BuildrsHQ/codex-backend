@@ -74,7 +74,7 @@ Buildrs web app
 Open the extension's **Settings** to change the Buildrs API base or web app
 base. The defaults are:
 
-- API: `https://codex-backend-7utu.onrender.com`
+- API: `https://api.buildrshq.dev`
 - Web app: `https://buildrshq.dev`
 
 The Buildrs web app writes `localStorage.buildrsApiBase` automatically, so

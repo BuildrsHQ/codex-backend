@@ -85,6 +85,31 @@ function sendError(req, res, error, options = {}) {
     });
 }
 
+/**
+ * Oversized request bodies are a client error, not a server fault. body-parser
+ * raises `entity.too.large` (status 413) after reading past the configured
+ * limit; route handlers can also throw their own 413. Without this branch both
+ * fall through to sendInternalError and answer 500.
+ */
+function isPayloadTooLarge(error) {
+    if (!error) return false;
+    if (error.type === 'entity.too.large') return true;
+    const status = Number(error.status ?? error.statusCode);
+    return status === 413;
+}
+
+function payloadTooLargeResponse(req, res, error) {
+    const limitBytes = Number(error?.limit);
+    const requestId = req?.id;
+    return res.status(413).json({
+        success: false,
+        message: 'Request body too large',
+        code: 'PAYLOAD_TOO_LARGE',
+        ...(Number.isFinite(limitBytes) && limitBytes > 0 ? { limitBytes } : {}),
+        ...(requestId ? { requestId } : {}),
+    });
+}
+
 function sendInternalError(req, res, error, options = {}) {
     const requestId = req?.id;
     const route = req ? `${req.method} ${req.originalUrl || req.path}` : '';
@@ -123,4 +148,6 @@ module.exports = {
     classifyError,
     sendError,
     sendInternalError,
+    isPayloadTooLarge,
+    payloadTooLargeResponse,
 };

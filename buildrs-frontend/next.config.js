@@ -4,7 +4,7 @@ const path = require('path');
 // Strip trailing slashes and a trailing `/api` so a `NEXT_PUBLIC_API_URL` such
 // as `https://host/api` can't double the prefix into `/api/api/...` in rewrites.
 const API_ORIGIN = String(
-  process.env.NEXT_PUBLIC_API_URL || 'https://codex-backend-7utu.onrender.com'
+  process.env.NEXT_PUBLIC_API_URL || 'https://api.buildrshq.dev'
 )
   .trim()
   .replace(/\/+$/, '')
