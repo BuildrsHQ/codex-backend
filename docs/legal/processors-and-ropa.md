@@ -41,7 +41,45 @@
 | 10 | Waitlist | prospects | name, email | outreach | consent | OVH, Atlas | until launch/opt-out | AU |
 | 11 | Calls/meetings | users | IP, connection metadata, transcripts | real-time meetings | contract | Metered, OVH | per policy | global |
 
-## 3. Actions
+## 3. DPA request — outreach
+Obtain each DPA from the provider's **Trust / Legal / GDPR** page, or email privacy/legal. Ask for all of:
+1. Their standard **DPA / data processing addendum**, for countersignature.
+2. The **EU SCCs (Module 2)** and **UK Addendum** (incorporated or added).
+3. **Processing location(s)/region** for our data.
+4. Current **sub-processor list** and change-notice process.
+5. **(AI providers)** written confirmation that API/prompt content is **not used to train** models.
+6. Security certifications (SOC 2 / ISO 27001) if available.
+
+Priority order (highest data exposure first): **MongoDB Atlas, OVHcloud, Cloudflare R2, Sentry, Resend, AI providers (OpenRouter + upstream), Metered, payments (Flutterwave/Paystack/Stripe)**, then the OAuth app providers.
+
+**Email template**
+```
+Subject: Data Processing Agreement request — CODEX ENTERPRISE LIMITED (BuildrsHQ)
+
+Hello,
+
+We are CODEX ENTERPRISE LIMITED (BuildrsHQ), a Nigerian data controller using
+<product> in production. Please provide:
+
+1. Your current Data Processing Agreement / addendum for us to execute.
+2. The EU Standard Contractual Clauses (Module 2) and UK Addendum, or
+   confirmation they are incorporated.
+3. The processing location(s) where our data is stored/processed.
+4. Your current sub-processor list and how you notify changes.
+5. [AI providers only] Written confirmation that API/prompt content is not
+   used to train your models.
+6. Your security certifications (SOC 2 / ISO 27001) if available.
+
+Company: CODEX ENTERPRISE LIMITED, 6 Igbile Street, Off Abuloma Road, Nigeria.
+Contact: privacy@buildrshq.dev.
+
+Thank you,
+[Name], [Role]
+```
+
+Track each reply in the status column in §1 (☐ requested → ☑ received → ☑ executed).
+
+## 4. Actions
 - [ ] Execute DPAs with every processor in §1; store in `docs/legal/dpas/` (not in git if they contain personal data).
 - [ ] Confirm each provider's data region + transfer mechanism; align with the privacy policy.
 - [ ] Keep the AI no-training confirmations on file.
