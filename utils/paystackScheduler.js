@@ -33,7 +33,7 @@ class PaystackScheduler {
             amountMinor: options.amountMinor,
         });
 
-        console.log(`✓ First charge scheduled for user ${userId} at ${scheduledFor}`);
+        console.log(`✓ First charge scheduled at ${scheduledFor}`);
         return billingSchedule;
     }
 
@@ -60,7 +60,7 @@ class PaystackScheduler {
         });
 
         await billingSchedule.save();
-        console.log(`✓ Second charge scheduled for user ${userId} at ${scheduledFor}`);
+        console.log(`✓ Second charge scheduled at ${scheduledFor}`);
         return billingSchedule;
     }
 
@@ -87,7 +87,7 @@ class PaystackScheduler {
         });
 
         await billingSchedule.save();
-        console.log(`✓ Recurring charge scheduled for user ${userId} at ${scheduledFor}`);
+        console.log(`✓ Recurring charge scheduled at ${scheduledFor}`);
         return billingSchedule;
     }
 
@@ -205,7 +205,7 @@ class PaystackScheduler {
                     },
                 });
 
-                console.log(`✓ Successfully processed ${billingSchedule.chargeType} for user ${subscription.userId}`);
+                console.log(`✓ Successfully processed ${billingSchedule.chargeType}`);
                 return { success: true, reference: response.data.reference };
             }
 
@@ -225,7 +225,7 @@ class PaystackScheduler {
             if (sub && sub.status !== 'past_due') {
                 sub.status = 'past_due';
                 await sub.save();
-                console.log(`✗ Payment failed for user ${sub.userId}, marked past_due`);
+                console.log(`✗ Payment failed, marked past_due`);
             }
 
             if (sub) {
@@ -296,7 +296,7 @@ class PaystackScheduler {
             { userId, status: 'pending' },
             { status: 'cancelled', cancelledAt: new Date() }
         );
-        console.log(`✓ Canceled all pending charges for user ${userId}`);
+        console.log(`✓ Canceled all pending charges`);
     }
 }
 

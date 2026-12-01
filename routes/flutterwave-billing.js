@@ -8,6 +8,8 @@ const Subscription = require('../models/Subscription');
 const User = require('../models/User');
 const FlutterwaveScheduler = require('../utils/flutterwaveScheduler');
 const { requireVerifiedWebhook } = require('../utils/webhookSecurity');
+const { processWebhookOnce } = require('../utils/webhookIdempotency');
+const crypto = require('crypto');
 const {
     PAID_TIERS,
     DEFAULT_TIER,
@@ -434,31 +436,47 @@ router.post('/webhook', requireVerifiedWebhook('flutterwave', async (req, res) =
         return res.json({ success: true, message: 'Already processed' });
     }
 
-    await activateFromFlutterwaveCharge({
-        userId,
-        user,
-        cardToken: cardToken || null,
-        customerId,
-        plan: check.plan,
-        interval: check.interval,
-        currency: check.currency,
-        mode: check.mode,
-        paidMinor: check.paidMinor,
-        reference: data.tx_ref,
-        transactionId: data.id,
-        paymentMethod: data.payment_type || 'card',
-    });
+    const eventType = String(event.event || data.event || 'charge.completed');
+    const reference = String(data.id || data.tx_ref || crypto.createHash('sha256').update(JSON.stringify(req.body || {})).digest('hex'));
 
-    if (check.mode === 'immediate') {
-        notifyPaymentEvent({
-            type: 'payment_succeeded',
-            userId,
-            detail: `Payment received (ref ${data.tx_ref}). Your ${check.plan} subscription is active.`,
-            data: { reference: data.tx_ref, provider: 'flutterwave' },
+    try {
+        const outcome = await processWebhookOnce({
+            provider: 'flutterwave',
+            eventType,
+            reference,
+            apply: async () => {
+                await activateFromFlutterwaveCharge({
+                    userId,
+                    user,
+                    cardToken: cardToken || null,
+                    customerId,
+                    plan: check.plan,
+                    interval: check.interval,
+                    currency: check.currency,
+                    mode: check.mode,
+                    paidMinor: check.paidMinor,
+                    reference: data.tx_ref,
+                    transactionId: data.id,
+                    paymentMethod: data.payment_type || 'card',
+                });
+
+                if (check.mode === 'immediate') {
+                    notifyPaymentEvent({
+                        type: 'payment_succeeded',
+                        userId,
+                        detail: `Payment received (ref ${data.tx_ref}). Your ${check.plan} subscription is active.`,
+                        data: { reference: data.tx_ref, provider: 'flutterwave' },
+                    });
+                }
+            },
         });
+        if (!outcome.applied && outcome.reason === 'in_progress') {
+            return res.status(409).json({ success: false, message: 'Event is being processed' });
+        }
+        return res.json({ success: true, message: 'Webhook processed', ...outcome });
+    } catch (error) {
+        return res.status(500).json({ success: false, message: 'Webhook processing failed' });
     }
-
-    res.json({ success: true, message: 'Webhook processed' });
 }));
 
 /**

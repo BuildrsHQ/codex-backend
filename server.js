@@ -275,6 +275,7 @@ async function startServer(port = process.env.PORT || 3000) {
     // Create indexes after connection so sort queries don't exceed MongoDB's
     // 32MB in-memory sort limit on large collections.
     await require('./models/CodeFile').createIndexes();
+    await require('./models/WebhookEvent').createIndexes();
     initAfterMongoConnect();
     await Promise.all([
         require('./models/BillingSchedule').collection.createIndex(

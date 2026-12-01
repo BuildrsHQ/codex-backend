@@ -8,6 +8,8 @@ const User = require('../models/User');
 const BillingScheduler = require('../utils/paystackScheduler');
 const { notifyPaymentEvent } = require('../utils/notificationTriggers');
 const { requireVerifiedWebhook } = require('../utils/webhookSecurity');
+const { processWebhookOnce } = require('../utils/webhookIdempotency');
+const crypto = require('crypto');
 const {
     PAID_TIERS,
     DEFAULT_TIER,
@@ -132,7 +134,7 @@ router.post('/initialize', authenticateToken, async (req, res) => {
         const user = await User.findById(userId);
 
         if (!user) {
-            console.error('User not found for ID:', userId);
+            console.error('User not found');
             return res.status(404).json({ success: false, message: 'User not found' });
         }
 
@@ -488,7 +490,7 @@ router.post('/cancel', authenticateToken, async (req, res) => {
 
         await subscription.save();
 
-        console.log(`✓ Subscription cancelled for user ${userId}, downgraded to developer (free) tier`);
+        console.log('Subscription cancelled, downgraded to free tier');
 
         res.json({
             success: true,
@@ -521,29 +523,47 @@ router.post('/cancel', authenticateToken, async (req, res) => {
 router.post('/webhook', requireVerifiedWebhook('paystack', async (req, res) => {
     const event = req.verifiedWebhookEvent;
     console.log('Paystack webhook received:', event.event);
+    const eventType = String(event.event || 'event');
+    const reference = String(
+        (event && event.data && (event.data.reference || event.data.id || event.data.subscription_code)) ||
+        crypto.createHash('sha256').update(JSON.stringify(event || {})).digest('hex')
+    );
 
-    switch (event.event) {
-        case 'charge.success':
-            await handleChargeSuccess(event.data);
-            break;
+    try {
+        const outcome = await processWebhookOnce({
+            provider: 'paystack',
+            eventType,
+            reference,
+            apply: async () => {
+                switch (event.event) {
+                    case 'charge.success':
+                        await handleChargeSuccess(event.data);
+                        break;
 
-        case 'charge.failed':
-            await handleChargeFailed(event.data);
-            break;
+                    case 'charge.failed':
+                        await handleChargeFailed(event.data);
+                        break;
 
-        case 'subscription.create':
-            console.log('Subscription created:', event.data.subscription_code);
-            break;
+                    case 'subscription.create':
+                        console.log('Paystack subscription.create received');
+                        break;
 
-        case 'subscription.disable':
-            await handleSubscriptionDisabled(event.data);
-            break;
+                    case 'subscription.disable':
+                        await handleSubscriptionDisabled(event.data);
+                        break;
 
-        default:
-            console.log('Unhandled webhook event:', event.event);
+                    default:
+                        console.log('Unhandled webhook event:', event.event);
+                }
+            },
+        });
+        if (!outcome.applied && outcome.reason === 'in_progress') {
+            return res.status(409).json({ success: false, message: 'Event is being processed' });
+        }
+        return res.status(200).json({ success: true, ...outcome });
+    } catch (error) {
+        return res.status(500).json({ success: false, message: 'Webhook processing failed' });
     }
-
-    res.status(200).json({ success: true });
 }));
 
 async function handleChargeSuccess(data) {
@@ -557,12 +577,12 @@ async function handleChargeSuccess(data) {
             return;
         }
 
-        console.log(`Charge successful for user ${userId}, reference: ${reference}`);
+        console.log('Charge successful');
 
         if (meta.isVerification || meta.mode === 'trial' || meta.mode === 'immediate') {
             const verified = verifyPaystackAmountAndCurrency(data, meta);
             if (!verified.ok) {
-                console.log('Ignoring checkout charge:', verified.reason);
+                console.log('Ignoring checkout charge');
                 return;
             }
             const authorizationCode = data.authorization && data.authorization.authorization_code;
@@ -612,7 +632,7 @@ async function handleChargeSuccess(data) {
             }
             subscription.status = 'active';
             await subscription.save();
-            console.log(`Subscription reactivated for user ${userId}`);
+            console.log('Subscription reactivated');
         }
     } catch (error) {
         console.error('Error handling charge success:', error);
@@ -629,7 +649,7 @@ async function handleChargeFailed(data) {
             return;
         }
 
-        console.log(`Charge failed for user ${userId}, reference: ${reference}`);
+        console.log('Charge failed');
 
         notifyPaymentEvent({
             type: 'payment_failed',
@@ -642,7 +662,7 @@ async function handleChargeFailed(data) {
         if (subscription && subscription.status !== 'past_due') {
             subscription.status = 'past_due';
             await subscription.save();
-            console.log(`✗ Payment failed for user ${userId}, marked past_due`);
+            console.log('Payment failed, marked past_due');
         }
     } catch (error) {
         console.error('Error handling charge failed:', error);
@@ -652,7 +672,7 @@ async function handleChargeFailed(data) {
 async function handleSubscriptionDisabled(data) {
     try {
         const subscriptionCode = data.subscription_code;
-        console.log(`Subscription disabled: ${subscriptionCode}`);
+        console.log('Subscription disabled');
 
         const subscription = await Subscription.findOne({
             paymentId: subscriptionCode
@@ -668,7 +688,7 @@ async function handleSubscriptionDisabled(data) {
             subscription.nextBillingDate = null;
             await subscription.save();
 
-            console.log(`✓ Subscription cancelled for user ${subscription.userId}, downgraded to developer (free) tier`);
+            console.log('Subscription cancelled, downgraded to free tier');
         }
     } catch (error) {
         console.error('Error handling subscription disabled:', error);
