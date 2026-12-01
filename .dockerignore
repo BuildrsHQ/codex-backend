@@ -11,6 +11,7 @@ uploads
 sandboxes
 temp
 docs
+!docs/regionalPricing.json
 tests
 .ui-review
 .tmp-hq
