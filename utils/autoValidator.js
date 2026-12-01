@@ -8,6 +8,7 @@ const { exec } = require('child_process');
 const util = require('util');
 const execPromise = util.promisify(exec);
 const CodeFile = require('../models/CodeFile');
+const hostExecPolicy = require('./hostExecPolicy');
 
 /**
  * Per-language validation toolchains. A project is validated by installing its
@@ -312,6 +313,16 @@ class AutoValidator {
             summary: '',
             details: {}
         };
+
+        // Fail closed: project validation runs the project's install/check
+        // commands (arbitrary user code). In production this must use an
+        // isolated runner, never the application host.
+        if (!hostExecPolicy.hostExecAllowed({ name: 'validator' })) {
+            results.success = false;
+            results.skipped = true;
+            results.summary = 'Validation skipped: user-code execution is disabled on the application host in production. Configure an isolated sandbox runner instead.';
+            return results;
+        }
 
         try {
             const config = await this.detectConfig(workspaceId);
