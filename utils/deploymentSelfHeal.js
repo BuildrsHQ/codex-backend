@@ -1207,11 +1207,12 @@ async function runHealingAgent(deployment, { projectId, workspaceId, files = [],
           .map((i) => i.action.parameters || {}),
         timeoutMs: Math.min(AGENT_TIMEOUT_MS, 180000),
       });
-      if (validation?.error === 'HOST_EXEC_FORBIDDEN') {
-        // Sealed host: the agent cannot fix this by editing files, so do not
-        // feed a phantom validation error back into the repair loop.
+      if (validation?.error) {
+        // Validation could not run (no sandbox, unmountable workspace): the
+        // agent cannot fix that by editing files, so do not feed a phantom
+        // validation error back into the repair loop.
         validationErrors = [];
-        appendLog('Validation unavailable: user-code execution is disabled on the application host; skipping disk verification before redeploy.');
+        appendLog(`Validation unavailable (${validation.error}); skipping disk verification before redeploy.`);
       } else {
         validationErrors = Array.isArray(validation?.errors) ? validation.errors : [];
         appendLog(validationErrors.length

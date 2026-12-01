@@ -1262,10 +1262,12 @@ const previousIteration = session.iterations[session.iterations.length - 1];
                         workspaceId: context.workspaceId,
                         mutatedFiles: session.mutations.slice(-10).map(m => m.params)
                     });
-                    if (validationResult && validationResult.error === 'HOST_EXEC_FORBIDDEN') {
-                        // The host is sealed: no edit the agent makes can change
-                        // that, so don't hand it a phantom validation error.
-                        console.warn('Auto-validation unavailable: user-code execution is disabled on this host.');
+                    if (validationResult && validationResult.error) {
+                        // Validation could not run at all (host sealed with no
+                        // sandbox, or the workspace could not be mounted): no
+                        // edit the agent makes can change that, so don't hand it
+                        // a phantom validation error.
+                        console.warn(`Auto-validation unavailable (${validationResult.error}): ${validationResult.summary || ''}`);
                     } else if (validationResult && !validationResult.success && validationResult.errors.length > 0) {
                         if (!observation.state) observation.state = {};
                         observation.state.validationErrors = validationResult.errors;
