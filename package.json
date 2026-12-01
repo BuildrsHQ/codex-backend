@@ -73,7 +73,8 @@
     "yjs": "^13.6.18"
   },
   "overrides": {
-    "joi": "^17.13.4"
+    "joi": "^17.13.4",
+    "engine.io": "^6.6.12"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^8.0.0",

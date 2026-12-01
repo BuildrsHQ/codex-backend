@@ -126,7 +126,7 @@ describe('Server mounts', () => {
 
   test('/api/ide and /api/sandbox are mounted', () => {
     expect(src()).toContain("app.use('/api/ide', ideRoutes)");
-    expect(src()).toContain("app.use('/api/sandbox', sandboxRoutes)");
+    expect(src()).toContain("app.use('/api/sandbox', gateSandboxPreviewPaths, sandboxRoutes)");
   });
 });
 
