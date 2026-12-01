@@ -5,10 +5,11 @@ const mongoose = require('mongoose');
 /**
  * Idempotency ledger for provider webhooks (P1-9).
  *
- * One row per (provider, eventId). The unique index makes a duplicate delivery
- * a no-op; the status field tracks the claim/apply lifecycle so an event that
- * was inserted but not applied (crash) can be retried exactly once. Rows expire
- * after 90 days.
+ * One row per (provider, reference). `reference` is the provider transaction
+ * id (Paystack `reference`, Flutterwave `id`/`tx_ref`): the unique index on it
+ * makes a duplicate delivery — or a second event type for the same transaction —
+ * a no-op. `eventId` records `eventType:reference` for traceability. Rows expire
+ * after 90 days (after which a replay is treated as new, by design).
  */
 
 const TTL_DAYS = 90;
@@ -23,6 +24,8 @@ const webhookEventSchema = new mongoose.Schema(
       index: true,
     },
     eventId: { type: String, required: true },
+    eventType: { type: String, default: '' },
+    reference: { type: String, required: true },
     status: {
       type: String,
       enum: ['received', 'processing', 'processed', 'failed'],
@@ -42,6 +45,7 @@ const webhookEventSchema = new mongoose.Schema(
 );
 
 webhookEventSchema.index({ provider: 1, eventId: 1 }, { unique: true });
+webhookEventSchema.index({ provider: 1, reference: 1 }, { unique: true });
 webhookEventSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 module.exports = mongoose.model('WebhookEvent', webhookEventSchema);

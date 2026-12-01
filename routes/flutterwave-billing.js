@@ -9,6 +9,7 @@ const User = require('../models/User');
 const FlutterwaveScheduler = require('../utils/flutterwaveScheduler');
 const { requireVerifiedWebhook } = require('../utils/webhookSecurity');
 const { processWebhookOnce } = require('../utils/webhookIdempotency');
+const crypto = require('crypto');
 const {
     PAID_TIERS,
     DEFAULT_TIER,
@@ -435,12 +436,14 @@ router.post('/webhook', requireVerifiedWebhook('flutterwave', async (req, res) =
         return res.json({ success: true, message: 'Already processed' });
     }
 
-    const eventId = String(data.id || data.tx_ref || '');
+    const eventType = String(event.event || data.event || 'charge.completed');
+    const reference = String(data.id || data.tx_ref || crypto.createHash('sha256').update(JSON.stringify(req.body || {})).digest('hex'));
 
     try {
         const outcome = await processWebhookOnce({
             provider: 'flutterwave',
-            eventId,
+            eventType,
+            reference,
             apply: async () => {
                 await activateFromFlutterwaveCharge({
                     userId,

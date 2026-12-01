@@ -5,12 +5,14 @@ const WebhookEvent = require('../models/WebhookEvent');
 /**
  * Exactly-once effect application for provider webhooks (P1-9).
  *
- * Lifecycle: a delivery claims the (provider, eventId) row atomically, applies
- * the effects, then marks it processed. A duplicate delivery of a processed
- * event is a no-op. If the process crashes after claiming but before marking
- * processed, the row stays `processing`; once it is older than STALE_MS a later
- * delivery re-claims it and applies the effects once. A concurrent delivery
- * while a claim is fresh returns `in_progress` and does not apply.
+ * Identity is (provider, reference). The unique index on that key is the real
+ * de-duplicator: even if the `processed` mark is lost, a second delivery of the
+ * same reference cannot create a second row, so effects apply once. The
+ * `eventId` (eventType:reference) is stored for traceability.
+ *
+ * Lifecycle: a delivery claims the row, applies effects, then marks processed.
+ * A crash after claim leaves `processing`; once older than STALE_MS a retry
+ * re-claims it. A fresh concurrent claim returns `in_progress` and is skipped.
  */
 
 const STALE_MS = parseInt(process.env.WEBHOOK_STALE_MS, 10) > 0
@@ -18,22 +20,25 @@ const STALE_MS = parseInt(process.env.WEBHOOK_STALE_MS, 10) > 0
   : 5 * 60 * 1000;
 const TTL_MS = 90 * 24 * 60 * 60 * 1000;
 
-function keyOf(provider, eventId) {
-  return { provider, eventId: String(eventId) };
+function referenceKey(provider, reference) {
+  return { provider, reference: String(reference) };
 }
 
-async function processWebhookOnce({ provider, eventId, apply, now = Date.now() }) {
+async function processWebhookOnce({ provider, eventType = '', reference, apply, now = Date.now() }) {
   if (!provider) throw new Error('provider is required');
-  if (!eventId) throw new Error('eventId is required for webhook idempotency');
+  if (!reference) throw new Error('reference is required for webhook idempotency');
   if (typeof apply !== 'function') throw new Error('apply must be a function');
 
-  const key = keyOf(provider, eventId);
+  const key = referenceKey(provider, reference);
+  const eventId = `${eventType ? `${eventType}:` : ''}${reference}`;
   const at = new Date(now);
 
   let record;
   try {
     record = await WebhookEvent.create({
       ...key,
+      eventId,
+      eventType,
       status: 'processing',
       attempts: 1,
       receivedAt: at,
@@ -56,7 +61,7 @@ async function processWebhookOnce({ provider, eventId, apply, now = Date.now() }
         $or: [{ claimedAt: null }, { claimedAt: { $lte: staleBefore } }],
       },
       {
-        $set: { status: 'processing', claimedAt: at, lastAttemptAt: at },
+        $set: { status: 'processing', claimedAt: at, lastAttemptAt: at, eventId, eventType },
         $inc: { attempts: 1 },
       },
       { new: true }

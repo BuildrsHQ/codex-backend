@@ -41,7 +41,7 @@ async function scheduleFirstCharge(userId, subscriptionId, cardAddedAt, tier = '
         amountMinor: options.amountMinor,
     });
 
-    console.log(`✓ First charge scheduled for user ${userId} at ${firstChargeTime}`);
+    console.log(`✓ First charge scheduled at ${firstChargeTime}`);
     return billingSchedule;
 }
 
@@ -67,7 +67,7 @@ async function scheduleSecondCharge(userId, subscriptionId, firstChargeDate, tie
     });
 
     await billingSchedule.save();
-    console.log(`✓ Second charge scheduled for user ${userId} at ${secondChargeTime}`);
+    console.log(`✓ Second charge scheduled at ${secondChargeTime}`);
     return billingSchedule;
 }
 
@@ -93,7 +93,7 @@ async function scheduleRecurringCharge(userId, subscriptionId, lastChargeDate, t
     });
 
     await billingSchedule.save();
-    console.log(`✓ Recurring charge scheduled for user ${userId} at ${nextChargeTime}`);
+    console.log(`✓ Recurring charge scheduled at ${nextChargeTime}`);
     return billingSchedule;
 }
 
@@ -103,7 +103,7 @@ async function scheduleRecurringCharge(userId, subscriptionId, lastChargeDate, t
 async function processCharge(billingSchedule) {
     let subscription = null;
     try {
-        console.log(`Processing ${billingSchedule.chargeType} for user ${billingSchedule.userId}...`);
+        console.log(`Processing ${billingSchedule.chargeType}...`);
 
         subscription = await Subscription.findById(billingSchedule.subscriptionId);
         if (!subscription) {
@@ -204,7 +204,7 @@ async function processCharge(billingSchedule) {
                 },
             });
 
-            console.log(`✓ Successfully processed ${billingSchedule.chargeType} for user ${billingSchedule.userId}`);
+            console.log(`✓ Successfully processed ${billingSchedule.chargeType}`);
             return { success: true, data: response.data };
         }
 
@@ -212,7 +212,7 @@ async function processCharge(billingSchedule) {
         billingSchedule.providerStatus = (response.data && response.data.status) || null;
         throw new Error(response.message || 'Charge failed');
     } catch (error) {
-        console.error(`✗ Charge failed for user ${billingSchedule.userId}:`, error.message);
+        console.error(`✗ Charge failed:`, error.message);
 
         billingSchedule.provider = 'flutterwave';
         billingSchedule.status = 'failed';
@@ -295,7 +295,7 @@ async function cancelUserCharges(userId) {
             { status: 'cancelled' }
         );
 
-        console.log(`✓ Canceled ${result.modifiedCount} pending charges for user ${userId}`);
+        console.log(`✓ Canceled ${result.modifiedCount} pending charges`);
         return result;
     } catch (error) {
         console.error('Error canceling charges:', error);

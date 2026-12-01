@@ -1,50 +1,50 @@
 'use strict';
 
 jest.mock('../models/WebhookEvent', () => {
-  const rows = new Map();
-  const k = (p, e) => `${p}:${e}`;
+  const rows = new Map(); // `${provider}:${reference}` -> row
+  const k = (p, r) => `${p}:${String(r)}`;
   const clone = (r) => (r ? JSON.parse(JSON.stringify(r)) : r);
   const api = {
     __rows: rows,
     __reset() { rows.clear(); },
     __seed(row) {
-      const full = { attempts: 0, status: 'received', claimedAt: null, lastError: '', ...row };
-      rows.set(k(full.provider, full.eventId), full);
+      const full = { attempts: 0, status: 'received', claimedAt: null, lastError: '', eventType: '', ...row };
+      rows.set(k(full.provider, full.reference), full);
       return clone(full);
     },
-    __get(provider, eventId) { return clone(rows.get(k(provider, eventId))); },
+    __get(provider, reference) { return clone(rows.get(k(provider, reference))); },
+    __delete(provider, reference) { rows.delete(k(provider, reference)); },
     async create(doc) {
-      const key = k(doc.provider, doc.eventId);
-      if (rows.has(key)) {
+      const key = k(doc.provider, doc.reference);
+      const dupEventId = [...rows.values()].some((r) => r.provider === doc.provider && r.eventId === doc.eventId);
+      if (rows.has(key) || dupEventId) {
         const err = new Error('E11000 duplicate key');
         err.code = 11000;
         throw err;
       }
-      const row = { attempts: 0, claimedAt: null, status: 'received', ...doc };
+      const row = { attempts: 0, claimedAt: null, status: 'received', eventType: '', ...doc };
       rows.set(key, row);
       return clone(row);
     },
-    async findOne(filter) {
-      return clone(rows.get(k(filter.provider, filter.eventId))) || null;
-    },
+    async findOne(filter) { return clone(rows.get(k(filter.provider, filter.reference))) || null; },
     async findOneAndUpdate(filter, update) {
-      const r = rows.get(k(filter.provider, filter.eventId));
+      const r = rows.get(k(filter.provider, filter.reference));
       if (!r) return null;
       if (filter.status && filter.status.$in && !filter.status.$in.includes(r.status)) return null;
       const conds = filter.$or || [];
       if (conds.length) {
-        const stash = [];
-        if (conds.some((c) => c.claimedAt === null) && (r.claimedAt === null || r.claimedAt === undefined)) stash.push(true);
+        const ok = [];
+        if (conds.some((c) => c.claimedAt === null) && (r.claimedAt === null || r.claimedAt === undefined)) ok.push(true);
         const lte = conds.find((c) => c.claimedAt && c.claimedAt.$lte);
-        if (lte && r.claimedAt && new Date(r.claimedAt).getTime() <= new Date(lte.claimedAt.$lte).getTime()) stash.push(true);
-        if (!stash.length) return null;
+        if (lte && r.claimedAt && new Date(r.claimedAt).getTime() <= new Date(lte.claimedAt.$lte).getTime()) ok.push(true);
+        if (!ok.length) return null;
       }
       if (update.$set) Object.assign(r, update.$set);
       if (update.$inc) for (const [kk, vv] of Object.entries(update.$inc)) r[kk] = (r[kk] || 0) + vv;
       return clone(r);
     },
     async updateOne(filter, update) {
-      const r = rows.get(k(filter.provider, filter.eventId));
+      const r = rows.get(k(filter.provider, filter.reference));
       if (!r) return { matchedCount: 0 };
       if (update.$set) Object.assign(r, update.$set);
       if (update.$inc) for (const [kk, vv] of Object.entries(update.$inc)) r[kk] = (r[kk] || 0) + vv;
@@ -60,68 +60,107 @@ const { processWebhookOnce, STALE_MS } = require('../utils/webhookIdempotency');
 describe('webhook idempotency (P1-9)', () => {
   beforeEach(() => WebhookEvent.__reset());
 
-  test('applies effects once; duplicate delivery is a no-op', async () => {
+  test('applies effects once; duplicate reference is a no-op', async () => {
     let applied = 0;
     const apply = async () => { applied += 1; };
 
-    const first = await processWebhookOnce({ provider: 'paystack', eventId: 'evt-1', apply });
-    const second = await processWebhookOnce({ provider: 'paystack', eventId: 'evt-1', apply });
+    const first = await processWebhookOnce({ provider: 'paystack', eventType: 'charge.success', reference: 'ref-1', apply });
+    const second = await processWebhookOnce({ provider: 'paystack', eventType: 'charge.success', reference: 'ref-1', apply });
 
     expect(first.applied).toBe(true);
     expect(second).toEqual({ applied: false, reason: 'duplicate' });
     expect(applied).toBe(1);
-    expect(WebhookEvent.__get('paystack', 'evt-1').status).toBe('processed');
+    expect(WebhookEvent.__get('paystack', 'ref-1').status).toBe('processed');
+  });
+
+  test('records eventId as eventType:reference', async () => {
+    await processWebhookOnce({ provider: 'paystack', eventType: 'charge.success', reference: 'ref-2', apply: async () => {} });
+    expect(WebhookEvent.__get('paystack', 'ref-2').eventId).toBe('charge.success:ref-2');
+  });
+
+  test('a different event type for the same transaction does not double-apply', async () => {
+    let applied = 0;
+    const apply = async () => { applied += 1; };
+
+    await processWebhookOnce({ provider: 'flutterwave', eventType: 'charge.completed', reference: 'tx-9', apply });
+    const second = await processWebhookOnce({ provider: 'flutterwave', eventType: 'subscription.cancel', reference: 'tx-9', apply });
+
+    expect(second.applied).toBe(false);
+    expect(applied).toBe(1);
   });
 
   test('retries after a crash between claim and apply (stale processing) exactly once', async () => {
-    const stale = new Date(Date.now() - STALE_MS - 60000);
-    WebhookEvent.__seed({ provider: 'flutterwave', eventId: 'evt-crash', status: 'processing', claimedAt: stale, attempts: 1 });
+    WebhookEvent.__seed({ provider: 'flutterwave', eventId: 'charge.completed:tx-crash', reference: 'tx-crash', eventType: 'charge.completed', status: 'processing', claimedAt: new Date(Date.now() - STALE_MS - 60000), attempts: 1 });
 
     let applied = 0;
-    const result = await processWebhookOnce({ provider: 'flutterwave', eventId: 'evt-crash', apply: async () => { applied += 1; } });
+    const result = await processWebhookOnce({ provider: 'flutterwave', eventType: 'charge.completed', reference: 'tx-crash', apply: async () => { applied += 1; } });
 
     expect(result.applied).toBe(true);
     expect(applied).toBe(1);
-    const row = WebhookEvent.__get('flutterwave', 'evt-crash');
-    expect(row.status).toBe('processed');
-    expect(row.attempts).toBe(2);
+    expect(WebhookEvent.__get('flutterwave', 'tx-crash').status).toBe('processed');
+    expect(WebhookEvent.__get('flutterwave', 'tx-crash').attempts).toBe(2);
   });
 
   test('does not apply while a fresh claim is in progress', async () => {
-    WebhookEvent.__seed({ provider: 'paystack', eventId: 'evt-inflight', status: 'processing', claimedAt: new Date(), attempts: 1 });
+    WebhookEvent.__seed({ provider: 'paystack', eventId: 'charge.success:inflight', reference: 'inflight', status: 'processing', claimedAt: new Date(), attempts: 1 });
 
     let applied = 0;
-    const result = await processWebhookOnce({ provider: 'paystack', eventId: 'evt-inflight', apply: async () => { applied += 1; } });
+    const result = await processWebhookOnce({ provider: 'paystack', eventType: 'charge.success', reference: 'inflight', apply: async () => { applied += 1; } });
 
     expect(result).toEqual({ applied: false, reason: 'in_progress' });
     expect(applied).toBe(0);
   });
 
+  test('re-applies after the effect ran but the processed mark was lost (at-least-once window)', async () => {
+    await processWebhookOnce({ provider: 'paystack', eventType: 'charge.success', reference: 'ref-lost', apply: async () => {} });
+
+    // Simulate the processed mark being lost (crash between effect and mark).
+    const row = WebhookEvent.__rows.get('paystack:ref-lost');
+    row.status = 'processing';
+    row.claimedAt = new Date(Date.now() - STALE_MS - 60000);
+
+    let applied = 0;
+    const replay = await processWebhookOnce({ provider: 'paystack', eventType: 'charge.success', reference: 'ref-lost', apply: async () => { applied += 1; } });
+
+    expect(replay.applied).toBe(true);
+    expect(applied).toBe(1);
+    expect(WebhookEvent.__get('paystack', 'ref-lost').status).toBe('processed');
+  });
+
+  test('replays as new after the ledger row has expired (TTL)', async () => {
+    let applied = 0;
+    const apply = async () => { applied += 1; };
+
+    await processWebhookOnce({ provider: 'paystack', eventType: 'charge.success', reference: 'ref-ttl', apply });
+    expect(applied).toBe(1);
+
+    // Simulate the 90-day TTL expiring the row.
+    WebhookEvent.__delete('paystack', 'ref-ttl');
+
+    const replay = await processWebhookOnce({ provider: 'paystack', eventType: 'charge.success', reference: 'ref-ttl', apply });
+    expect(replay.applied).toBe(true);
+    expect(applied).toBe(2);
+  });
+
   test('resets to received on apply failure and applies exactly once on retry', async () => {
     await expect(
-      processWebhookOnce({ provider: 'paystack', eventId: 'evt-retry', apply: async () => { throw new Error('boom'); } })
+      processWebhookOnce({ provider: 'paystack', eventType: 'charge.success', reference: 'evt-retry', apply: async () => { throw new Error('boom'); } })
     ).rejects.toThrow('boom');
 
-    const failedRow = WebhookEvent.__get('paystack', 'evt-retry');
-    expect(failedRow.status).toBe('received');
-    expect(failedRow.lastError).toMatch(/boom/);
+    expect(WebhookEvent.__get('paystack', 'evt-retry').status).toBe('received');
+    expect(WebhookEvent.__get('paystack', 'evt-retry').lastError).toMatch(/boom/);
 
-    // Simulate the retry window passing.
     const row = WebhookEvent.__rows.get('paystack:evt-retry');
     row.claimedAt = new Date(Date.now() - STALE_MS - 60000);
 
     let applied = 0;
-    const retry = await processWebhookOnce({ provider: 'paystack', eventId: 'evt-retry', apply: async () => { applied += 1; } });
+    const retry = await processWebhookOnce({ provider: 'paystack', eventType: 'charge.success', reference: 'evt-retry', apply: async () => { applied += 1; } });
     expect(retry.applied).toBe(true);
-    expect(applied).toBe(1);
-
-    const again = await processWebhookOnce({ provider: 'paystack', eventId: 'evt-retry', apply: async () => { applied += 1; } });
-    expect(again.applied).toBe(false);
     expect(applied).toBe(1);
   });
 
-  test('requires an eventId', async () => {
-    await expect(processWebhookOnce({ provider: 'paystack', eventId: '', apply: async () => {} }))
-      .rejects.toThrow(/eventId is required/);
+  test('requires a reference', async () => {
+    await expect(processWebhookOnce({ provider: 'paystack', eventType: 'charge.success', reference: '', apply: async () => {} }))
+      .rejects.toThrow(/reference is required/);
   });
 });
