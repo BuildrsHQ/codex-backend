@@ -2,16 +2,23 @@
  * Sentry error tracking. DSN-gated: no SENTRY_DSN, no traffic — the rest of
  * the app must never depend on this module.
  */
+const { scrubEvent, scrubBreadcrumb } = require('./sentryPii');
+
 let enabled = false;
 
 try {
   if (process.env.SENTRY_DSN) {
     // eslint-disable-next-line global-require
     const Sentry = require('@sentry/node');
+    // Same PII scrub as server.js: if this client is ever initialised after the
+    // main one it would otherwise replace the options and drop the scrub.
     Sentry.init({
       dsn: process.env.SENTRY_DSN,
       environment: process.env.NODE_ENV || 'development',
       tracesSampleRate: parseFloat(process.env.SENTRY_TRACES_SAMPLE_RATE || '0'),
+      sendDefaultPii: false,
+      beforeSend: scrubEvent,
+      beforeBreadcrumb: scrubBreadcrumb,
     });
     enabled = true;
   }
