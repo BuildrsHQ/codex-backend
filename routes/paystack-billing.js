@@ -159,7 +159,10 @@ router.post('/initialize', authenticateToken, async (req, res) => {
         const pricing = resolveCheckoutPricing({
             tier: requestedPlan,
             interval: body.interval || 'monthly',
-            currency: body.currency || 'NGN',
+            // Paystack is used for NGN only (international/USD goes through
+            // Flutterwave). Coerce so a client-supplied USD can't trigger
+            // Paystack's "Currency not supported by merchant" 403.
+            currency: 'NGN',
             provider: 'paystack',
         });
 
