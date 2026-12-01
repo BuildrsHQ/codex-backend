@@ -9,6 +9,7 @@ const API_ORIGIN = String(process.env.API_ORIGIN || process.env.NEXT_PUBLIC_API_
   .replace(/\/+$/, '');
 
 const nextConfig = {
+  output: 'standalone',
   reactStrictMode: true,
   poweredByHeader: false,
   // This app lives inside the backend repo (which has its own lockfile).
