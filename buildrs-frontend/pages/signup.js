@@ -19,6 +19,7 @@ export default function SignUp() {
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
   const [rateLimited, setRateLimited] = useState(false);
+  const [agreed, setAgreed] = useState(false);
 
   const passwordStrength = getPasswordStrength(password);
 
@@ -39,6 +40,11 @@ export default function SignUp() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+
+    if (!agreed) {
+      setError('Please agree to the Terms, Privacy Policy, and Cookie Notice to continue.');
+      return;
+    }
 
     if (!submitGuard.acquire()) return;
 
@@ -236,7 +242,12 @@ export default function SignUp() {
                 </div>
               </div>
 
-              <button type="submit" className="btn-gradient" disabled={loading || rateLimited}>
+              <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13, color: '#a9b7c4', margin: '2px 0 4px', textAlign: 'left' }}>
+                <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} style={{ marginTop: 3, flexShrink: 0 }} />
+                <span>I agree to the <Link href="/terms" style={{ color: '#a9b7c4', textDecoration: 'underline' }}>Terms</Link>, <Link href="/privacy" style={{ color: '#a9b7c4', textDecoration: 'underline' }}>Privacy Policy</Link>, and <Link href="/cookies" style={{ color: '#a9b7c4', textDecoration: 'underline' }}>Cookie Notice</Link>.</span>
+              </label>
+
+              <button type="submit" className="btn-gradient" disabled={loading || rateLimited || !agreed}>
                 {loading ? (
                   <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full" style={{ animation: 'spin 1s linear infinite' }} />
                 ) : (
