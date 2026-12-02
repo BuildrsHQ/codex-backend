@@ -1420,6 +1420,34 @@ router.post('/:projectId/tasks', authenticateToken, async (req, res) => {
     }
 });
 
+// Delete a task in a project
+router.delete('/:projectId/tasks/:taskId', authenticateToken, async (req, res) => {
+    try {
+        const userId = req.userId || req.user.userId || req.user.id;
+        const project = await LocalProject.findOne({ _id: req.params.projectId, userId }).select('_id');
+        if (!project) {
+            return res.status(404).json({ success: false, message: 'Project not found' });
+        }
+        const deleted = await LocalTask.findOneAndDelete({
+            _id: req.params.taskId,
+            userId,
+            projectId: project._id,
+        });
+        if (!deleted) {
+            return res.status(404).json({ success: false, message: 'Task not found' });
+        }
+        realtimeBus.emitProjectUpdate(userId, {
+            projectId: String(project._id),
+            taskId: String(deleted._id),
+            type: 'task:deleted',
+        });
+        return res.json({ success: true, message: 'Task deleted' });
+    } catch (error) {
+        console.error('Delete task error:', error.message);
+        return res.status(500).json({ success: false, message: 'Error deleting task' });
+    }
+});
+
 /**
  * @swagger
  * /api/projects/{projectId}/tasks:
