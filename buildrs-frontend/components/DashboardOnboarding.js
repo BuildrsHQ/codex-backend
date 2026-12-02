@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import Image from 'next/image';
 import {
   Bot,
   Box,
@@ -15,14 +16,12 @@ import {
   Loader2,
   MoreHorizontal,
   PenTool,
-  Route,
   Server,
   Smartphone,
   Sparkles,
   User,
   Users,
   X,
-  Zap,
 } from 'lucide-react';
 import useAuthStore from '../store/authStore';
 import { apiFetch } from '../lib/api';
@@ -75,11 +74,11 @@ const FOCUS_EXTRAS = {
 };
 
 const CLOUD_PROVIDERS = [
-  { id: 'anthropic', name: 'Anthropic', hint: 'Claude models for reasoning and agents', Icon: Sparkles, tint: '#e8a87c' },
-  { id: 'openrouter', name: 'OpenRouter', hint: 'One key for hundreds of models', Icon: Route, tint: '#a78bfa' },
-  { id: 'openai', name: 'OpenAI', hint: 'GPT models for chat and code', Icon: Hexagon, tint: '#d6d9e0' },
-  { id: 'grok', name: 'Grok', hint: 'Fast, low-latency open models', Icon: Zap, tint: '#d6d9e0' },
-  { id: 'gemini', name: 'Google Gemini', hint: 'Gemini models with long context', Icon: Sparkles, tint: '#7eb6ff' },
+  { id: 'anthropic', name: 'Anthropic', hint: 'Claude models for reasoning and agents', logo: '/images/providers/anthropic.svg' },
+  { id: 'openrouter', name: 'OpenRouter', hint: 'One key for hundreds of models', logo: '/images/providers/openrouter.svg' },
+  { id: 'openai', name: 'OpenAI', hint: 'GPT models for chat and code', logo: '/images/providers/openai.svg' },
+  { id: 'grok', name: 'Grok', hint: 'Fast, low-latency open models', logo: '/images/providers/grok.svg' },
+  { id: 'gemini', name: 'Google Gemini', hint: 'Gemini models with long context', logo: '/images/providers/google-gemini.svg' },
   { id: 'custom', name: 'Custom OpenAI-compatible', hint: 'Any endpoint with an OpenAI-style API', Icon: Hexagon, tint: '#9aaeba' },
 ];
 
@@ -515,7 +514,9 @@ function ProviderRow({ item, state, onToggle, onChange, onTest, onAdd }) {
   return (
     <div className={`dash-onb-provider ${state.open ? 'is-open' : ''}`}>
       <button type="button" className="dash-onb-provider-head" onClick={onToggle} aria-expanded={state.open}>
-        <span className="dash-onb-provider-icon" style={{ color: item.tint }}><Icon size={16} /></span>
+        <span className="dash-onb-provider-icon" style={{ color: item.tint }}>
+          {item.logo ? <Image src={item.logo} alt="" aria-hidden="true" width={20} height={20} /> : <Icon size={16} />}
+        </span>
         <span className="dash-onb-provider-copy">
           <strong>{item.name}</strong>
           <span>{item.hint}</span>
