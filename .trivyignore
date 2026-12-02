@@ -1,0 +1,12 @@
+# npm (bundled with the Node 24 base image and installed globally in the
+# Dockerfile) still ships tar 7.5.22, which is vulnerable to CVE-2026-140234/35/36
+# (path traversal on extract). npm has not yet adopted tar 8.0.0, so there is no
+# upgrade path through package.json overrides or the Dockerfile's npm pin.
+#
+# Exposure here is limited: tar is only used by `npm ci`/`npm install` during
+# image builds and project validation, never to extract untrusted archives at
+# runtime. Re-evaluate when npm bundles tar >= 8.0.0 (track under the infra
+# blocker, #84).
+CVE-2026-140234
+CVE-2026-140235
+CVE-2026-140236
