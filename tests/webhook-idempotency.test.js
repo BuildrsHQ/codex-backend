@@ -68,7 +68,8 @@ describe('webhook idempotency (P1-9)', () => {
     const second = await processWebhookOnce({ provider: 'paystack', eventType: 'charge.success', reference: 'ref-1', apply });
 
     expect(first.applied).toBe(true);
-    expect(second).toEqual({ applied: false, reason: 'duplicate' });
+    expect(first.kind).toBe('payment.succeeded');
+    expect(second).toEqual({ applied: false, reason: 'duplicate', kind: 'payment.succeeded' });
     expect(applied).toBe(1);
     expect(WebhookEvent.__get('paystack', 'ref-1').status).toBe('processed');
   });
@@ -107,7 +108,7 @@ describe('webhook idempotency (P1-9)', () => {
     let applied = 0;
     const result = await processWebhookOnce({ provider: 'paystack', eventType: 'charge.success', reference: 'inflight', apply: async () => { applied += 1; } });
 
-    expect(result).toEqual({ applied: false, reason: 'in_progress' });
+    expect(result).toEqual({ applied: false, reason: 'in_progress', kind: 'payment.succeeded' });
     expect(applied).toBe(0);
   });
 
@@ -157,6 +158,42 @@ describe('webhook idempotency (P1-9)', () => {
     const retry = await processWebhookOnce({ provider: 'paystack', eventType: 'charge.success', reference: 'evt-retry', apply: async () => { applied += 1; } });
     expect(retry.applied).toBe(true);
     expect(applied).toBe(1);
+  });
+
+  test('records the classified kind on the ledger row', async () => {
+    await processWebhookOnce({ provider: 'stripe', eventType: 'customer.subscription.updated', reference: 'sub-1', apply: async () => {} });
+
+    const row = WebhookEvent.__get('stripe', 'sub-1');
+    expect(row.kind).toBe('subscription.updated');
+    expect(row.eventType).toBe('customer.subscription.updated');
+  });
+
+  test('an unclassified event is recorded as unknown, not dropped', async () => {
+    let applied = 0;
+    const result = await processWebhookOnce({
+      provider: 'paystack',
+      eventType: 'customer.identification.failed',
+      reference: 'unclassified-1',
+      apply: async () => { applied += 1; },
+    });
+
+    expect(result.kind).toBe('unknown');
+    // Route-level handling still decides whether to apply; classification is
+    // descriptive. What matters is the delivery is on the ledger.
+    expect(applied).toBe(1);
+    expect(WebhookEvent.__get('paystack', 'unclassified-1').kind).toBe('unknown');
+  });
+
+  test('a caller-supplied kind wins over classification', async () => {
+    const result = await processWebhookOnce({
+      provider: 'paystack',
+      eventType: 'charge.success',
+      reference: 'override-1',
+      kind: 'payment.succeeded',
+      apply: async () => {},
+    });
+
+    expect(result.kind).toBe('payment.succeeded');
   });
 
   test('requires a reference', async () => {

@@ -25,6 +25,9 @@ const webhookEventSchema = new mongoose.Schema(
     },
     eventId: { type: String, required: true },
     eventType: { type: String, default: '' },
+    // Stable classification (utils/webhookClassification.js). `unknown` means
+    // the provider sent an event type we do not handle — recorded, not dropped.
+    kind: { type: String, default: 'unknown', index: true },
     reference: { type: String, required: true },
     status: {
       type: String,

@@ -40,9 +40,41 @@ function gateSandboxPreviewPaths(req, res, next) {
   return next();
 }
 
+/**
+ * Socket.IO equivalent of the HTTP gates.
+ *
+ * A namespace that exists only to serve a gated feature is refused at handshake
+ * rather than merely hidden in the UI, so a client cannot reach a disabled
+ * surface by speaking the socket protocol directly. The client receives a
+ * connect_error shaped like the HTTP 404 (`Not found`) — no feature detail, no
+ * auth work done behind a disabled flag.
+ *
+ * Execution namespaces (agent, terminal, IDE, rooms' owners) are NOT gated
+ * here: they are the parts of the product that must keep working.
+ */
+function socketNamespaceGate(flagName) {
+  return function namespaceGate(socket, next) {
+    if (flagEnabled(flagName)) return next();
+    const err = new Error('Not found');
+    err.data = { code: 'NOT_FOUND', status: 404 };
+    return next(err);
+  };
+}
+
+/**
+ * Shared namespaces (/collab) carry both always-on traffic (presence, cursors)
+ * and gated traffic (sandbox preview rooms). The namespace stays open and the
+ * gated subscription is refused instead.
+ */
+function sandboxPreviewRoomsAllowed() {
+  return flagEnabled('FEATURE_SANDBOX_PREVIEWS');
+}
+
 module.exports = {
   flagEnabled,
   requireDeployments,
   requirePreviews,
   gateSandboxPreviewPaths,
+  socketNamespaceGate,
+  sandboxPreviewRoomsAllowed,
 };

@@ -1,6 +1,7 @@
 'use strict';
 
 const WebhookEvent = require('../models/WebhookEvent');
+const { classifyWebhook } = require('./webhookClassification');
 
 /**
  * Exactly-once effect application for provider webhooks (P1-9).
@@ -13,6 +14,10 @@ const WebhookEvent = require('../models/WebhookEvent');
  * Lifecycle: a delivery claims the row, applies effects, then marks processed.
  * A crash after claim leaves `processing`; once older than STALE_MS a retry
  * re-claims it. A fresh concurrent claim returns `in_progress` and is skipped.
+ *
+ * Every row also carries a classified `kind` (utils/webhookClassification.js),
+ * so a delivery is readable without provider-specific strings and an event we
+ * do not handle is recorded as `unknown` rather than vanishing.
  */
 
 const STALE_MS = parseInt(process.env.WEBHOOK_STALE_MS, 10) > 0
@@ -24,7 +29,7 @@ function referenceKey(provider, reference) {
   return { provider, reference: String(reference) };
 }
 
-async function processWebhookOnce({ provider, eventType = '', reference, apply, now = Date.now() }) {
+async function processWebhookOnce({ provider, eventType = '', reference, kind, apply, now = Date.now() }) {
   if (!provider) throw new Error('provider is required');
   if (!reference) throw new Error('reference is required for webhook idempotency');
   if (typeof apply !== 'function') throw new Error('apply must be a function');
@@ -32,6 +37,7 @@ async function processWebhookOnce({ provider, eventType = '', reference, apply, 
   const key = referenceKey(provider, reference);
   const eventId = `${eventType ? `${eventType}:` : ''}${reference}`;
   const at = new Date(now);
+  const classifiedKind = kind || classifyWebhook(provider, eventType);
 
   let record;
   try {
@@ -39,6 +45,7 @@ async function processWebhookOnce({ provider, eventType = '', reference, apply, 
       ...key,
       eventId,
       eventType,
+      kind: classifiedKind,
       status: 'processing',
       attempts: 1,
       receivedAt: at,
@@ -50,7 +57,7 @@ async function processWebhookOnce({ provider, eventType = '', reference, apply, 
 
     const existing = await WebhookEvent.findOne(key);
     if (existing && existing.status === 'processed') {
-      return { applied: false, reason: 'duplicate' };
+      return { applied: false, reason: 'duplicate', kind: existing.kind || classifiedKind };
     }
 
     const staleBefore = new Date(now - STALE_MS);
@@ -61,14 +68,14 @@ async function processWebhookOnce({ provider, eventType = '', reference, apply, 
         $or: [{ claimedAt: null }, { claimedAt: { $lte: staleBefore } }],
       },
       {
-        $set: { status: 'processing', claimedAt: at, lastAttemptAt: at, eventId, eventType },
+        $set: { status: 'processing', claimedAt: at, lastAttemptAt: at, eventId, eventType, kind: classifiedKind },
         $inc: { attempts: 1 },
       },
       { new: true }
     );
 
     if (!record) {
-      return { applied: false, reason: 'in_progress' };
+      return { applied: false, reason: 'in_progress', kind: classifiedKind };
     }
   }
 
@@ -77,7 +84,7 @@ async function processWebhookOnce({ provider, eventType = '', reference, apply, 
     await WebhookEvent.updateOne(key, {
       $set: { status: 'processed', processedAt: new Date(), lastError: '' },
     });
-    return { applied: true, attempts: record.attempts };
+    return { applied: true, attempts: record.attempts, kind: classifiedKind };
   } catch (err) {
     await WebhookEvent.updateOne(key, {
       $set: { status: 'received', lastError: String(err && err.message ? err.message : err).slice(0, 500) },

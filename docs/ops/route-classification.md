@@ -31,3 +31,30 @@ Mounted `/api/deployments` (`routes/deployments.js`):
 - `app.use('/api/deployments', checkTrialStatus, requireDeployments, deploymentRoutes)`
 - `app.use('/api/collaboration', requirePreviews, debugHandoffRoutes)`
 - `app.use('/api/sandbox', gateSandboxPreviewPaths, sandboxRoutes)` — only `/preview*` is gated; `/start` passes
+
+## Socket.IO surfaces
+
+A flag that only hides HTTP routes leaves the socket protocol as a side door, so the gated surfaces are refused at the socket layer too, with the same fail-closed rule (only the literal `"true"` enables).
+
+| Surface | Gate |
+|---|---|
+| `/rooms` namespace (ephemeral debug rooms = handoff/preview) | `socketNamespaceGate('FEATURE_SANDBOX_PREVIEWS')` on `ns.use` **before** auth; handshake fails with `Not found` + `{ code: 'NOT_FOUND', status: 404 }` |
+| `/collab` → `room:join` for `sandbox:<key>` rooms | `sandboxPreviewRoomsAllowed()`; the namespace itself stays open because it also carries presence, cursors, terminals and agent progress |
+
+Not gated (must keep working): `/agent`, `/terminal`, `/collab` core events, `/notifications`, `/messaging`, `/meeting`, `/support`, `/admin`.
+
+## Webhook classification
+
+Payment provider callbacks must never be gated (they are the provider's entry point), but the idempotency ledger now classifies every delivery (`utils/webhookClassification.js`):
+
+| Kind | Examples |
+|---|---|
+| `payment.succeeded` | `charge.success`, `charge.completed`, `checkout.session.completed` |
+| `payment.failed` | `charge.failed`, `invoice.payment_failed` |
+| `subscription.activated` / `.updated` / `.cancelled` | `subscription.create`, `customer.subscription.updated`, `subscription.disable` |
+| `transfer.paid` / `transfer.failed` | `transfer.success`, `transfer.failed` |
+| `refund.processed` | `refund.processed`, `charge.refunded` |
+| `chargeback.opened` | `charge.dispute.created` |
+| `unknown` | anything the platform does not handle — **recorded, not dropped** |
+
+Classification is descriptive only: the route still decides what to apply. Its purpose is that a delivery is readable without provider-specific strings, and an unhandled event type shows up on the ledger as `unknown` instead of vanishing.
