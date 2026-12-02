@@ -8,7 +8,7 @@ jest.mock('../models/WebhookEvent', () => {
     __rows: rows,
     __reset() { rows.clear(); },
     __seed(row) {
-      const full = { attempts: 0, status: 'received', claimedAt: null, lastError: '', eventType: '', ...row };
+      const full = { attempts: 0, failureCount: 0, duplicateCount: 0, status: 'received', claimedAt: null, lastError: '', eventType: '', ...row };
       rows.set(k(full.provider, full.reference), full);
       return clone(full);
     },
@@ -22,7 +22,7 @@ jest.mock('../models/WebhookEvent', () => {
         err.code = 11000;
         throw err;
       }
-      const row = { attempts: 0, claimedAt: null, status: 'received', eventType: '', ...doc };
+      const row = { attempts: 0, failureCount: 0, duplicateCount: 0, claimedAt: null, status: 'received', eventType: '', ...doc };
       rows.set(key, row);
       return clone(row);
     },
@@ -31,6 +31,7 @@ jest.mock('../models/WebhookEvent', () => {
       const r = rows.get(k(filter.provider, filter.reference));
       if (!r) return null;
       if (filter.status && filter.status.$in && !filter.status.$in.includes(r.status)) return null;
+      if (filter.attempts && filter.attempts.$lt !== undefined && !(r.attempts < filter.attempts.$lt)) return null;
       const conds = filter.$or || [];
       if (conds.length) {
         const ok = [];
@@ -46,6 +47,9 @@ jest.mock('../models/WebhookEvent', () => {
     async updateOne(filter, update) {
       const r = rows.get(k(filter.provider, filter.reference));
       if (!r) return { matchedCount: 0 };
+      if (filter.status && filter.status.$in && !filter.status.$in.includes(r.status)) return { matchedCount: 0 };
+      if (filter.status && typeof filter.status === 'string' && r.status !== filter.status) return { matchedCount: 0 };
+      if (filter.attempts && filter.attempts.$gte !== undefined && !(r.attempts >= filter.attempts.$gte)) return { matchedCount: 0 };
       if (update.$set) Object.assign(r, update.$set);
       if (update.$inc) for (const [kk, vv] of Object.entries(update.$inc)) r[kk] = (r[kk] || 0) + vv;
       return { matchedCount: 1 };
@@ -69,7 +73,7 @@ describe('webhook idempotency (P1-9)', () => {
 
     expect(first.applied).toBe(true);
     expect(first.kind).toBe('payment.succeeded');
-    expect(second).toEqual({ applied: false, reason: 'duplicate', kind: 'payment.succeeded' });
+    expect(second).toEqual({ applied: false, reason: 'duplicate', kind: 'payment.succeeded', duplicateCount: 1 });
     expect(applied).toBe(1);
     expect(WebhookEvent.__get('paystack', 'ref-1').status).toBe('processed');
   });
@@ -194,6 +198,68 @@ describe('webhook idempotency (P1-9)', () => {
     });
 
     expect(result.kind).toBe('payment.succeeded');
+  });
+
+  test('counts duplicate deliveries atomically', async () => {
+    await processWebhookOnce({ provider: 'paystack', eventType: 'charge.success', reference: 'dup-count', apply: async () => {} });
+
+    const r1 = await processWebhookOnce({ provider: 'paystack', eventType: 'charge.success', reference: 'dup-count', apply: async () => {} });
+    const r2 = await processWebhookOnce({ provider: 'paystack', eventType: 'charge.success', reference: 'dup-count', apply: async () => {} });
+
+    expect(r1.duplicateCount).toBe(1);
+    expect(r2.duplicateCount).toBe(2);
+    expect(WebhookEvent.__get('paystack', 'dup-count').duplicateCount).toBe(2);
+  });
+
+  test('counts apply failures atomically', async () => {
+    await expect(
+      processWebhookOnce({ provider: 'paystack', eventType: 'charge.success', reference: 'fail-count', apply: async () => { throw new Error('boom'); } })
+    ).rejects.toThrow('boom');
+
+    expect(WebhookEvent.__get('paystack', 'fail-count').failureCount).toBe(1);
+    expect(WebhookEvent.__get('paystack', 'fail-count').status).toBe('received');
+
+    // A successful retry does not add to the failure count.
+    const row = WebhookEvent.__rows.get('paystack:fail-count');
+    row.claimedAt = new Date(Date.now() - STALE_MS - 60000);
+    await processWebhookOnce({ provider: 'paystack', eventType: 'charge.success', reference: 'fail-count', apply: async () => {} });
+
+    expect(WebhookEvent.__get('paystack', 'fail-count').failureCount).toBe(1);
+    expect(WebhookEvent.__get('paystack', 'fail-count').status).toBe('processed');
+  });
+
+  test('parks the row in failed and stops applying once MAX_ATTEMPTS is reached', async () => {
+    const { MAX_ATTEMPTS } = require('../utils/webhookLedgerState');
+    WebhookEvent.__seed({
+      provider: 'paystack', eventId: 'charge.success:exhausted', reference: 'exhausted',
+      eventType: 'charge.success', status: 'processing',
+      claimedAt: new Date(Date.now() - STALE_MS - 60000), attempts: MAX_ATTEMPTS,
+    });
+
+    let applied = 0;
+    const result = await processWebhookOnce({
+      provider: 'paystack', eventType: 'charge.success', reference: 'exhausted',
+      apply: async () => { applied += 1; },
+    });
+
+    expect(result.applied).toBe(false);
+    expect(result.reason).toBe('exhausted');
+    expect(result.attempts).toBe(MAX_ATTEMPTS);
+    expect(applied).toBe(0);
+    expect(WebhookEvent.__get('paystack', 'exhausted').status).toBe('failed');
+  });
+
+  test('a processed row is never resurrected by a late writer', async () => {
+    await processWebhookOnce({ provider: 'paystack', eventType: 'charge.success', reference: 'terminal', apply: async () => {} });
+    expect(WebhookEvent.__get('paystack', 'terminal').status).toBe('processed');
+
+    // A duplicate delivery of a processed row never applies effects again.
+    let applied = 0;
+    const dup = await processWebhookOnce({ provider: 'paystack', eventType: 'charge.success', reference: 'terminal', apply: async () => { applied += 1; } });
+    expect(dup.applied).toBe(false);
+    expect(dup.reason).toBe('duplicate');
+    expect(applied).toBe(0);
+    expect(WebhookEvent.__get('paystack', 'terminal').status).toBe('processed');
   });
 
   test('requires a reference', async () => {
