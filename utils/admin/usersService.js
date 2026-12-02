@@ -107,7 +107,7 @@ async function exportUserContacts(query = {}) {
     const filter = await userFilter(query, { excludeAdmins: true });
     const sortKey = { newest: { createdAt: -1 }, oldest: { createdAt: 1 }, name: { fullName: 1 }, last_login: { lastLogin: -1 } }[query.sort] || { createdAt: -1 };
     const users = await User.find(filter).select('fullName email').sort(sortKey).lean();
-    return users.map((user) => ({ name: user.fullName || '', email: user.email || '' }));
+    return { contacts: users.map((user) => ({ name: user.fullName || '', email: user.email || '' })) };
 }
 
 function assertId(id) {

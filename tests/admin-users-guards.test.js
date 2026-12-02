@@ -38,10 +38,12 @@ test('exports contact fields for non-admin users and applies requested filters',
   };
   User.find.mockReturnValue(chain);
 
-  await expect(users.exportUserContacts({ q: 'Ada', status: 'active', sort: 'name' })).resolves.toEqual([
-    { name: 'Ada User', email: 'ada@example.com' },
-    { name: '', email: 'unnamed@example.com' },
-  ]);
+  await expect(users.exportUserContacts({ q: 'Ada', status: 'active', sort: 'name' })).resolves.toEqual({
+    contacts: [
+      { name: 'Ada User', email: 'ada@example.com' },
+      { name: '', email: 'unnamed@example.com' },
+    ],
+  });
   expect(User.find).toHaveBeenCalledWith(expect.objectContaining({
     $or: expect.any(Array),
     isBanned: { $ne: true },
