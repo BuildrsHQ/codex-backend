@@ -113,6 +113,7 @@ export const adminApi = {
 
   usersSummary: () => get('/api/admin/users/summary'),
   users: (params, opts) => get('/api/admin/users', params, opts),
+  exportUserContacts: (params) => get('/api/admin/users/export', params),
   user: (id) => get(`/api/admin/users/${id}`),
   suspendUser: (id, reason) => post(`/api/admin/users/${id}/suspend`, { reason }),
   reinstateUser: (id) => post(`/api/admin/users/${id}/reinstate`, {}),
