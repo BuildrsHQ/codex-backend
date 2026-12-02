@@ -634,6 +634,7 @@ export default function Projects() {
                             )}
                           </span>
                           <span className="ml-2 flex shrink-0 items-center gap-2">
+                            <button type="button" onClick={async (event) => { event.stopPropagation(); if (!window.confirm('Delete this project and its tasks?')) return; try { await apiFetch(`/api/projects/${project.id || project._id}`, { method: 'DELETE' }); setProjects((current) => current.filter((item) => String(item.id || item._id) !== String(project.id || project._id))); } catch (err) { setProjectsError(err.message || 'Failed to delete project'); } }} title="Delete project" aria-label="Delete project" className="rounded border border-[#ec1414]/30 bg-[#ec1414]/10 px-1.5 py-0.5 text-[10px] font-medium text-[#ec8f8f] hover:border-[#ec1414]/60">Delete</button>
                             {project.provisioningStatus === 'failed' && (
                               <span className="text-[#ec8f8f] font-medium">Setup failed</span>
                             )}

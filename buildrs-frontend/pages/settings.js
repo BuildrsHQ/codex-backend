@@ -551,6 +551,7 @@ export default function Settings() {
                     <div className="set-card-head">
                       <h2 className="set-card-title">Account</h2>
                       <p className="set-card-sub">Manage your account settings</p>
+                      <button type="button" className="set-btn set-btn-secondary" style={{ marginLeft: 'auto' }} onClick={() => { clearAuth(); router.replace('/sign_in'); }}>Sign out</button>
                     </div>
 
                     <div className="set-form-grid">
