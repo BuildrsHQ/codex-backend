@@ -268,6 +268,15 @@ describe('sessionId-scoped packet guard', () => {
 });
 
 describe('room:join authorization', () => {
+  // Sandbox rooms are the flag-gated preview surface; the access checks below
+  // only run once the feature is enabled. The gate itself is asserted at the end.
+  const originalPreviewsFlag = process.env.FEATURE_SANDBOX_PREVIEWS;
+  beforeEach(() => { process.env.FEATURE_SANDBOX_PREVIEWS = 'true'; });
+  afterEach(() => {
+    if (originalPreviewsFlag === undefined) delete process.env.FEATURE_SANDBOX_PREVIEWS;
+    else process.env.FEATURE_SANDBOX_PREVIEWS = originalPreviewsFlag;
+  });
+
   test('agent:<id> rooms are denied (agent-progress leak)', async () => {
     const s = await connect('userB');
     s.emit('room:join', { room: 'agent:userA' });
@@ -316,6 +325,18 @@ describe('room:join authorization', () => {
     s.emit('room:join', { room: 'sandbox:sb_0123456789abcdef0123' });
     const err = await once(s, 'error');
     expect(err.message).toMatch(/expired/i);
+    s.disconnect();
+  });
+
+  test('sandbox rooms are refused entirely when previews are disabled', async () => {
+    // The namespace stays open (it also carries presence/agent progress), but
+    // the gated subscription must fail closed — even for the sandbox owner.
+    delete process.env.FEATURE_SANDBOX_PREVIEWS;
+
+    const s = await connect('userA');
+    s.emit('room:join', { room: 'sandbox:sb_0123456789abcdef0123' });
+    const err = await once(s, 'error');
+    expect(err.message).toMatch(/not found/i);
     s.disconnect();
   });
 });
