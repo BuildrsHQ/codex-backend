@@ -306,7 +306,7 @@ class AutoValidator {
     /**
      * Validate workspace across all supported languages.
      */
-    async validate({ workspaceId, mutatedFiles = [], timeoutMs = 180000 }) {
+    async validate({ workspaceId, mutatedFiles = [], timeoutMs = 180000, totalBudgetMs = null }) {
         const results = {
             success: true,
             errors: [],
@@ -315,6 +315,13 @@ class AutoValidator {
             summary: '',
             details: {}
         };
+
+        // A cold first run pays a full dependency install, so per-command
+        // timeouts are not a budget on their own: four commands at the cap could
+        // hold an approve request open four times as long. `totalBudgetMs`
+        // bounds the whole validation and every per-command timeout below is
+        // clamped to whatever is left of it.
+        const deadlineAt = Number(totalBudgetMs) > 0 ? Date.now() + Number(totalBudgetMs) : null;
 
         // Fail closed: project validation runs the project's install/check
         // commands (arbitrary user code). On the application host that is
@@ -381,7 +388,12 @@ class AutoValidator {
             // module" / "module not found" and the repair loop reports false
             // failures.
             if (config.installScript) {
-                const installTimeout = Math.max(effectiveTimeout, 120000);
+                // Install is the slow step — a cold `npm ci` on a large monorepo
+                // runs for minutes — so it gets a bigger floor than the checks.
+                const installTimeout = this._commandTimeoutMs(Math.max(effectiveTimeout, 180000), deadlineAt);
+                if (!installTimeout) {
+                    return this._validationTimeoutResult('the validation budget ran out before the dependency install');
+                }
                 try {
                     await runCommand(config.installScript, { timeout: installTimeout, isInstall: true });
                     results.commandsRun.push(config.installScript);
@@ -397,7 +409,12 @@ class AutoValidator {
                     // failed install is a failed validation even when the output
                     // had no parseable error lines.
                     results.success = false;
-                    results.summary = `Install failed: ${(err.message || '').slice(0, 200)}`;
+                    if (this._isTimeoutError(err)) {
+                        results.error = 'VALIDATION_TIMEOUT';
+                        results.summary = `Validation timed out during the dependency install (${installTimeout}ms). Raise VALIDATOR_APPROVE_COMMAND_TIMEOUT_MS or the overall budget for large workspaces.`;
+                    } else {
+                        results.summary = `Install failed: ${(err.message || '').slice(0, 200)}`;
+                    }
                     return results;
                 }
             }
@@ -406,8 +423,15 @@ class AutoValidator {
             // so one broken check does not cascade into unrelated noise.
             for (const check of config.checks || []) {
                 const cmd = typeof check.cmd === 'function' ? check.cmd({ scripts: config.scripts, manifest: config.manifests && config.manifests[0] }) : check.cmd;
+                const checkTimeout = this._commandTimeoutMs(effectiveTimeout, deadlineAt);
+                if (!checkTimeout) {
+                    results.success = false;
+                    results.error = 'VALIDATION_TIMEOUT';
+                    results.summary = `Validation budget exhausted before the ${check.name} check; ${results.commandsRun.length} command(s) ran. Raise VALIDATOR_APPROVE_BUDGET_MS for large workspaces.`;
+                    return results;
+                }
                 try {
-                    const { stdout, stderr } = await runCommand(cmd, { timeout: effectiveTimeout });
+                    const { stdout, stderr } = await runCommand(cmd, { timeout: checkTimeout });
                     const output = stderr || stdout || '';
                     results.commandsRun.push(`${check.name} (${cmd})`);
                     const errors = this.parseErrors(output, check.source);
@@ -429,6 +453,12 @@ class AutoValidator {
                         results.warnings.push(...errors.filter(e => e.severity === 'warning'));
                     }
                     results.details[check.name] = { passed: false, errors: errors.length };
+                    if (this._isTimeoutError(err)) {
+                        results.success = false;
+                        results.error = 'VALIDATION_TIMEOUT';
+                        results.summary = `Validation timed out during the ${check.name} check (${checkTimeout}ms). Raise VALIDATOR_APPROVE_COMMAND_TIMEOUT_MS or the overall budget for large workspaces.`;
+                        return results;
+                    }
                     break;
                 }
             }
@@ -487,6 +517,43 @@ class AutoValidator {
         }
 
         return { hostDir: workspacePath };
+    }
+
+    /**
+     * Clamp a per-command timeout to what is left of the overall budget.
+     * Returns 0 when the budget is exhausted (nothing more may run).
+     */
+    _commandTimeoutMs(perCommandTimeoutMs, deadlineAt) {
+        if (deadlineAt === null) return perCommandTimeoutMs;
+        const remaining = deadlineAt - Date.now();
+        if (remaining <= 0) return 0;
+        // Never hand out a timeout so small that a command is doomed on start.
+        return Math.max(5000, Math.min(perCommandTimeoutMs, remaining));
+    }
+
+    /**
+     * Detect a timeout from either runner: exec sets `killed`, the sandbox sets
+     * SANDBOX_TIMEOUT, and both surface it in the message.
+     */
+    _isTimeoutError(err) {
+        if (!err) return false;
+        if (err.killed === true || err.code === 'SANDBOX_TIMEOUT' || err.code === 'ETIMEDOUT') return true;
+        return /timed out|timeout/i.test(String(err.message || ''));
+    }
+
+    /**
+     * The overall budget ran out before anything could run.
+     */
+    _validationTimeoutResult(reason) {
+        return {
+            success: false,
+            error: 'VALIDATION_TIMEOUT',
+            errors: [],
+            warnings: [],
+            commandsRun: [],
+            summary: `Validation timed out: ${reason}. No commands were run.`,
+            details: {},
+        };
     }
 
     /**

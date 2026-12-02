@@ -33,6 +33,20 @@ const { buildCodebaseSnapshot, selectSnapshotContentFiles, shrinkContextSnapshot
 // jobs refund below so only executions that actually ran consume budget.
 const AGENT_JOB_CREDIT_COST = CreditPoolService.AGENT_JOB_CREDIT_COST;
 
+// Approval waits for auto-validation in-request, and a first run pays a cold
+// dependency install in the sandbox — 60s per command was not enough for a
+// large workspace. Budget: 3 minutes per command (install is floored higher
+// inside autoValidator), 10 minutes for the whole validation, so each command
+// gets clamped to what is left. Both are tunable without a deploy.
+const AUTO_VALIDATION_COMMAND_TIMEOUT_MS = Math.max(
+  30000,
+  parseInt(process.env.VALIDATOR_APPROVE_COMMAND_TIMEOUT_MS, 10) || 180000
+);
+const AUTO_VALIDATION_TOTAL_BUDGET_MS = Math.max(
+  60000,
+  parseInt(process.env.VALIDATOR_APPROVE_BUDGET_MS, 10) || 600000
+);
+
 function emitExecutionLifecycle(userId, executionId, status, extra = {}) {
   if (!userId || !executionId || !status) return;
   const payload = {
@@ -940,7 +954,11 @@ router.post('/approve', authenticateToken, async (req, res) => {
     if (!planOnly) {
       try {
         const autoValidator = require('../utils/autoValidator');
-        const autoValidation = await autoValidator.validate({ workspaceId, timeoutMs: 60000 });
+        const autoValidation = await autoValidator.validate({
+          workspaceId,
+          timeoutMs: AUTO_VALIDATION_COMMAND_TIMEOUT_MS,
+          totalBudgetMs: AUTO_VALIDATION_TOTAL_BUDGET_MS,
+        });
         // Any failure blocks. A validation that could not run (no sandbox,
         // unmountable workspace) is not a pass: nothing was checked, so there
         // is no evidence the change is safe to merge.
@@ -952,7 +970,9 @@ router.post('/approve', authenticateToken, async (req, res) => {
             ? 'Auto-validation cannot run: user-code execution is disabled on this host and no isolated sandbox is available. Approval is blocked until validation is available.'
             : autoValidation.error === 'VALIDATION_UNAVAILABLE'
               ? `Auto-validation could not run: ${String(autoValidation.summary || 'the isolated sandbox is unavailable').replace(/^Validation unavailable:\s*/, '')} Approval is blocked until validation is available.`
-              : errorCount > 0
+              : autoValidation.error === 'VALIDATION_TIMEOUT'
+                ? `Auto-validation timed out: ${String(autoValidation.summary || '').replace(/^Validation timed out:?\s*/, '')} Approval is blocked; retry, or raise VALIDATOR_APPROVE_COMMAND_TIMEOUT_MS / VALIDATOR_APPROVE_BUDGET_MS for large workspaces.`
+                : errorCount > 0
                 ? `Auto-validation found ${errorCount} error(s). Fix them or review carefully.`
                 : `Auto-validation failed: ${autoValidation.summary || 'unknown validation error'}`;
           return res.status(409).json({ success: false, message, execution, autoValidation });

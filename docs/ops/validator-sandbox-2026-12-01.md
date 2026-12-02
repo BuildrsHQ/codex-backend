@@ -104,15 +104,31 @@ defect.
   (`docker ps -a --filter name=sandbox_prov` empty). A `process.exit(3)` check
   produced `Validation failed: boom exited non-zero without parseable errors`.
 
+## Approval budget
+
+Approval runs auto-validation inside the request, so the timeouts are a product
+budget, not just a safety valve. A first sandbox run pays a cold `npm ci`, which
+was previously capped at 60 s per command — too small for a large workspace.
+
+| Knob | Default | Meaning |
+|---|---|---|
+| `VALIDATOR_APPROVE_COMMAND_TIMEOUT_MS` | 180000 (3 min) | Per-command cap for checks |
+| `VALIDATOR_APPROVE_BUDGET_MS` | 600000 (10 min) | Whole validation: every command is clamped to what is left |
+| install floor (internal) | 180000 (3 min) | The install step never gets less than this, even if the per-command cap is lower |
+
+When the budget runs out the result is `VALIDATION_TIMEOUT` with a summary naming
+the step, and approve returns 409 with that message rather than hanging. A
+command that hits its own timeout is reported as `VALIDATION_TIMEOUT` too, not as
+an unparseable code error. The orchestrator and self-heal loop ignore the code
+(same as the other availability errors) instead of asking the agent to "fix" it.
+
 ## Still open
 
 - **Install needs egress.** With `SANDBOX_VALIDATOR_NETWORK=none` the install
   step cannot fetch packages; a registry mirror or a pre-warmed
   `node_modules`/vendor cache is needed before that can be the default.
-- Auto-validation remains best-effort per project: a first validation of a large
-  workspace pays a full `npm ci` inside the container, which can exceed the 60 s
-  budget `approve` passes. Raise `timeoutMs` there if approvals time out rather
-  than treating it as a failure.
+- Approval budget is now explicit (see below) but still time-boxed: a workspace
+  whose install alone exceeds the total budget cannot be validated in-request.
 - `sandboxExecutor`, `terminalService`, `ideRunner` and `debugAdapter` still use
   their own host-exec flags (unchanged by this work).
 

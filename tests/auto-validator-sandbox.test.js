@@ -162,7 +162,7 @@ describe('autoValidator in the isolated sandbox', () => {
   test('a check that exits non-zero without parseable output still fails', async () => {
     sandboxValidator.runCommand
       .mockResolvedValueOnce({ stdout: '', stderr: '' })
-      .mockRejectedValueOnce(new Error('Container command timed out after 120000ms: sh'));
+      .mockRejectedValueOnce(new Error('Sandbox command failed (exit 137): npx tsc --noEmit'));
 
     const result = await autoValidator.validate({ workspaceId: 'workspace-1' });
 
@@ -239,5 +239,117 @@ describe('autoValidator in the isolated sandbox', () => {
 
     expect(result.success).toBe(true);
     expect(gitService.hydrateFromVFS).not.toHaveBeenCalled();
+  });
+
+  test('a check that times out is reported as a timeout, not a code error', async () => {
+    sandboxValidator.runCommand
+      .mockResolvedValueOnce({ stdout: '', stderr: '' })
+      .mockRejectedValueOnce(Object.assign(new Error('Container command timed out after 180000ms: sh'), {
+        code: 'SANDBOX_TIMEOUT',
+      }));
+
+    const result = await autoValidator.validate({ workspaceId: 'workspace-1' });
+
+    expect(result.success).toBe(false);
+    expect(result.error).toBe('VALIDATION_TIMEOUT');
+    expect(result.summary).toMatch(/timed out during the typecheck check/);
+    expect(result.summary).toMatch(/VALIDATOR_APPROVE_COMMAND_TIMEOUT_MS/);
+  });
+
+  test('an install that times out is reported as a timeout', async () => {
+    sandboxValidator.runCommand.mockRejectedValueOnce(Object.assign(new Error('Container command timed out'), {
+      code: 'SANDBOX_TIMEOUT',
+    }));
+
+    const result = await autoValidator.validate({ workspaceId: 'workspace-1' });
+
+    expect(result.success).toBe(false);
+    expect(result.error).toBe('VALIDATION_TIMEOUT');
+    expect(result.summary).toMatch(/timed out during the dependency install/);
+  });
+});
+
+describe('autoValidator validation budget', () => {
+  const originalDetectConfig = autoValidator.detectConfig;
+
+  beforeEach(() => {
+    process.env.NODE_ENV = 'production';
+    sandboxValidator.isAvailable.mockResolvedValue(true);
+    sandboxValidator.runCommand.mockReset().mockResolvedValue({ stdout: '', stderr: '' });
+    const budgetDir = fs.mkdtempSync(path.join(os.tmpdir(), 'validator-budget-'));
+    fs.writeFileSync(path.join(budgetDir, 'package.json'), '{"name":"demo"}');
+    gitService.getWorkspacePath.mockReturnValue(budgetDir);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    const dir = gitService.getWorkspacePath();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  afterAll(() => {
+    autoValidator.detectConfig = originalDetectConfig;
+  });
+
+  test('_commandTimeoutMs leaves the per-command timeout alone without a budget', () => {
+    expect(autoValidator._commandTimeoutMs(180000, null)).toBe(180000);
+  });
+
+  test('_commandTimeoutMs clamps to the remaining budget and never goes below 5s', () => {
+    const now = Date.now();
+    expect(autoValidator._commandTimeoutMs(180000, now + 180000)).toBe(180000);
+    expect(autoValidator._commandTimeoutMs(180000, now + 90000)).toBeLessThanOrEqual(90000);
+    expect(autoValidator._commandTimeoutMs(180000, now + 1000)).toBe(5000);
+    expect(autoValidator._commandTimeoutMs(180000, now - 1000)).toBe(0);
+  });
+
+  test('an exhausted budget stops before the install runs anything', async () => {
+    jest.spyOn(autoValidator, '_commandTimeoutMs').mockReturnValue(0);
+    autoValidator.detectConfig = async () => makeConfig();
+
+    const result = await autoValidator.validate({ workspaceId: 'workspace-1', totalBudgetMs: 600000 });
+
+    expect(result.success).toBe(false);
+    expect(result.error).toBe('VALIDATION_TIMEOUT');
+    expect(result.commandsRun).toEqual([]);
+    expect(result.summary).toMatch(/budget ran out before the dependency install/);
+    expect(sandboxValidator.runCommand).not.toHaveBeenCalled();
+  });
+
+  test('a budget spent by the install stops the checks instead of overrunning it', async () => {
+    jest.spyOn(autoValidator, '_commandTimeoutMs')
+      .mockReturnValueOnce(180000) // install
+      .mockReturnValue(0);         // everything after
+    autoValidator.detectConfig = async () => makeConfig();
+
+    const result = await autoValidator.validate({ workspaceId: 'workspace-1', totalBudgetMs: 600000 });
+
+    expect(sandboxValidator.runCommand).toHaveBeenCalledTimes(1);
+    expect(result.success).toBe(false);
+    expect(result.error).toBe('VALIDATION_TIMEOUT');
+    expect(result.summary).toMatch(/budget exhausted before the typecheck check/);
+    expect(result.commandsRun).toEqual(['npm ci']);
+  });
+
+  test('approve passes a budget instead of the old 60s per-command literal', () => {
+    const source = fs.readFileSync(path.join(__dirname, '..', 'routes', 'agent-v1.js'), 'utf8');
+
+    expect(source).not.toMatch(/autoValidator\.validate\(\{[^}]*timeoutMs:\s*60000/);
+    expect(source).toMatch(/timeoutMs:\s*AUTO_VALIDATION_COMMAND_TIMEOUT_MS/);
+    expect(source).toMatch(/totalBudgetMs:\s*AUTO_VALIDATION_TOTAL_BUDGET_MS/);
+    // Tunable without a deploy.
+    expect(source).toMatch(/VALIDATOR_APPROVE_COMMAND_TIMEOUT_MS/);
+    expect(source).toMatch(/VALIDATOR_APPROVE_BUDGET_MS/);
+  });
+
+  test('the budget is passed down as a per-command timeout cap', async () => {
+    autoValidator.detectConfig = async () => makeConfig();
+
+    await autoValidator.validate({ workspaceId: 'workspace-1', timeoutMs: 180000, totalBudgetMs: 600000 });
+
+    const timeouts = sandboxValidator.runCommand.mock.calls.map(([options]) => options.timeoutMs);
+    expect(timeouts[0]).toBeLessThanOrEqual(600000);
+    expect(timeouts[0]).toBeGreaterThanOrEqual(180000);
+    expect(timeouts[1]).toBeLessThanOrEqual(180000);
   });
 });
