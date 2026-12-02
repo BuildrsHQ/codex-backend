@@ -16,6 +16,9 @@ const { Server } = require('socket.io');
 const { io: ioClient } = require(path.resolve(__dirname, '../buildrs-frontend/node_modules/socket.io-client'));
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-for-automated-testing-32chars';
+// /rooms is the flag-gated preview surface, so the access contract below only
+// applies with the feature on. The gate itself is asserted at the end.
+process.env.FEATURE_SANDBOX_PREVIEWS = 'true';
 
 jest.mock('../server/services/roomService', () => ({
   getRoom: jest.fn(),
@@ -277,5 +280,18 @@ describe('closed rooms and chunk limits', () => {
     expect((await err).message).toMatch(/too large/i);
     expect(rooms['ROOM-1'].save).not.toHaveBeenCalled();
     host.disconnect();
+  });
+});
+
+describe('namespace gate', () => {
+  test('refuses the handshake when previews are disabled', async () => {
+    // The HTTP handoff routes 404 with the flag off; the socket must not stay
+    // a working side door to the same surface.
+    delete process.env.FEATURE_SANDBOX_PREVIEWS;
+    try {
+      await expect(connect(USER_A)).rejects.toMatchObject({ message: 'Not found' });
+    } finally {
+      process.env.FEATURE_SANDBOX_PREVIEWS = 'true';
+    }
   });
 });

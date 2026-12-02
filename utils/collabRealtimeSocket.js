@@ -300,6 +300,12 @@ module.exports = (io) => {
                     socket.emit('error', { message: 'Access denied' });
                     return;
                 }
+                // Sandbox previews are flag-gated on HTTP; without this the
+                // socket would stay a working side door to the same surface.
+                if (!require('../middleware/featureGate').sandboxPreviewRoomsAllowed()) {
+                    socket.emit('error', { message: 'Not found' });
+                    return;
+                }
                 const key = room.slice('sandbox:'.length);
                 const sandbox = await EphemeralSandbox.findOne({ sandboxKey: key });
                 if (!sandbox) {

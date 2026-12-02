@@ -131,6 +131,11 @@ async function clearBuffer(roomId) {
 module.exports = (io) => {
   const ns = io.of('/rooms');
 
+    // Debug rooms are the handoff/preview surface, so the namespace is refused
+    // outright when previews are off — same fail-closed rule as the HTTP gate.
+    // Registered before auth: a disabled flag must not do auth work.
+    ns.use(require('../../middleware/featureGate').socketNamespaceGate('FEATURE_SANDBOX_PREVIEWS'));
+
     ns.use(async (socket, next) => {
       try {
         const { userId, decoded } = await resolveSocketUser(socket);
