@@ -614,6 +614,7 @@ export const githubApi = {
   },
   getRepo: (owner, repo) => apiFetch(`/api/github/repos/${owner}/${repo}`),
   getBranches: (owner, repo) => apiFetch(`/api/github/repos/${owner}/${repo}/branches`),
+  getLanguages: (owner, repo) => apiFetch(`/api/github/repos/${owner}/${repo}/languages`),
   getCommits: (owner, repo, params = {}, options = {}) => {
     const qs = new URLSearchParams(params).toString();
     return apiFetch(`/api/github/repos/${owner}/${repo}/commits${qs ? `?${qs}` : ''}`, options);
