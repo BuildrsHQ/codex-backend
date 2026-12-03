@@ -95,6 +95,11 @@ jobs:
           ignore-unfixed: true
           severity: HIGH,CRITICAL
           vuln-type: os,library
+          # npm (bundled with the Node base image and installed globally) ships
+          # tar 7.5.22, vulnerable to the CVE-2026-14023x family; npm has not yet
+          # adopted tar 8.0.0, so these are unfixable in-image today. npm's
+          # bundled deps are not the application's runtime attack surface.
+          skip-dirs: '/usr/local/lib/node_modules/npm'
 
       - name: Push ${{ matrix.name }} image
         if: github.event_name != 'pull_request'
