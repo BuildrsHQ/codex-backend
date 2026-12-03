@@ -11,6 +11,7 @@ const path = require('path');
 const execPromise = util.promisify(exec);
 const CodeFile = require('../models/CodeFile');
 const hostExecPolicy = require('./hostExecPolicy');
+const sandboxRemote = require('./sandboxRemoteExecutor');
 
 /**
  * Per-language validation toolchains. A project is validated by installing its
@@ -23,7 +24,11 @@ const LANGUAGE_CONFIGS = {
     install: ({ lockfile }) => {
       if (lockfile === 'pnpm-lock.yaml') return 'pnpm install --frozen-lockfile';
       if (lockfile === 'yarn.lock') return 'yarn install --frozen-lockfile';
-      return 'npm ci';
+      // `npm ci` refuses to run without a lockfile. Agent-created and VFS-only
+      // workspaces frequently have package.json but no package-lock.json, so
+      // fall back to a normal install instead of failing validation at install.
+      if (lockfile === 'package-lock.json' || lockfile === 'npm-shrinkwrap.json') return 'npm ci';
+      return 'npm install --no-audit --no-fund';
     },
     checks: [
       { name: 'typecheck', source: 'tsc', cmd: ({ scripts }) => scripts.typecheck || 'npx tsc --noEmit --pretty false' },
@@ -195,6 +200,7 @@ class AutoValidator {
         if (nameSet.has('pnpm-lock.yaml')) return 'pnpm-lock.yaml';
         if (nameSet.has('yarn.lock')) return 'yarn.lock';
         if (nameSet.has('package-lock.json')) return 'package-lock.json';
+        if (nameSet.has('npm-shrinkwrap.json')) return 'npm-shrinkwrap.json';
         if (nameSet.has('poetry.lock')) return 'poetry.lock';
         if (nameSet.has('go.sum')) return 'go.sum';
         if (nameSet.has('cargo.lock')) return 'cargo.lock';
@@ -333,13 +339,17 @@ class AutoValidator {
         // only look at `success`/`errors` would otherwise treat it as a clean
         // validation and approve or redeploy unverified code.
         const sandboxed = !hostExecPolicy.hostExecAllowed({ name: 'validator' });
+        // Prefer the dedicated sandbox VPS when configured; otherwise fall back
+        // to the local Docker sandbox (and, with neither, fail closed).
+        const useRemoteSandbox = sandboxRemote.isConfigured();
+        let cleanupRemoteDir = null;
         let sandboxValidator = null;
-        if (sandboxed) {
+        if (sandboxed || useRemoteSandbox) {
             // eslint-disable-next-line global-require
             sandboxValidator = require('./sandboxValidator');
-            if (!(await sandboxValidator.isAvailable())) {
-                return this._hostExecForbiddenResult('no isolated Docker sandbox is available');
-            }
+        }
+        if (sandboxed && !useRemoteSandbox && !(await sandboxValidator.isAvailable())) {
+            return this._hostExecForbiddenResult('no isolated Docker sandbox is available');
         }
 
         try {
@@ -356,7 +366,28 @@ class AutoValidator {
             // workspace bind-mounted read-write), or the host in dev/test.
             // Both paths produce the same result shape.
             let runCommand;
-            if (sandboxed) {
+            if (useRemoteSandbox) {
+                const prepared = await this._prepareSandboxWorkspace({
+                    gitService,
+                    sandboxValidator,
+                    workspacePath,
+                    workspaceId,
+                    language: config.language,
+                });
+                if (prepared.error) return prepared.error;
+                try {
+                    const uploaded = await sandboxRemote.sync(prepared.hostDir, workspaceId);
+                    cleanupRemoteDir = uploaded.remoteDir;
+                    runCommand = (cmd, opts = {}) => sandboxRemote.runCommand({
+                        remoteDir: uploaded.remoteDir,
+                        cmd,
+                        language: config.language,
+                        timeoutMs: opts.timeout,
+                    });
+                } catch (err) {
+                    return this._validationUnavailableResult(`could not upload the workspace to the sandbox (${(err.message || '').slice(0, 200)})`);
+                }
+            } else if (sandboxed) {
                 const prepared = await this._prepareSandboxWorkspace({
                     gitService,
                     sandboxValidator,
@@ -479,6 +510,10 @@ class AutoValidator {
         } catch (error) {
             console.error('Validation error:', error);
             results.summary = `Validation error: ${error.message}`;
+        } finally {
+            if (cleanupRemoteDir) {
+                await sandboxRemote.cleanup(cleanupRemoteDir).catch(() => {});
+            }
         }
 
         return results;
