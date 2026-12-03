@@ -1686,7 +1686,16 @@ CMD ["app"]
   const rootNginx = inRoot('nginx.conf');
   if (rootNginx) return staticResult(ctxRelOf(rootNginx, ''));
   if (entries.some(e => e.dirKey === '' && e.name.endsWith('.php'))) return phpResult('');
-  const hasServerSource = entries.some(e => ['.ts', '.py', '.go', '.rb', '.java', '.rs', '.cs', '.fs', '.vb', '.ex', '.exs', '.dart', '.swift'].includes(path.extname(e.name).toLowerCase()));
+  const SERVER_SOURCE_EXTS = ['.ts', '.py', '.go', '.rb', '.java', '.rs', '.cs', '.fs', '.vb', '.ex', '.exs', '.dart', '.swift'];
+  // Helper/tooling directories don't make a frontend project "server-side":
+  // e.g. a static site with scripts/optimize-images.py must still deploy as
+  // static. Only server source at the root or in a real source dir counts.
+  const TOOLING_DIRS = new Set(['scripts', 'tools', 'bin', 'docs', 'doc', 'examples', 'example', 'tests', 'test', '__tests__', '.github', 'assets', 'ci', '.ci']);
+  const hasServerSource = entries.some(e => {
+    if (!SERVER_SOURCE_EXTS.includes(path.extname(e.name).toLowerCase())) return false;
+    const top = String(e.dirKey || '').split('/').filter(Boolean)[0] || '';
+    return !TOOLING_DIRS.has(top);
+  });
   if (entries.some(e => e.dirKey === '' && (e.name.endsWith('.html') || e.name.endsWith('.htm'))) && !hasServerSource) return staticResult();
 
   // Nested markers: build ONLY from the app dir (`docker build -f <dir>/Dockerfile <dir>`).

@@ -432,6 +432,18 @@ class TerminalService {
       throw err;
     }
 
+    // Container mode is a hard policy: never fall back to a simulated or host
+    // shell when no isolated transport is actually configured, even if the PTY
+    // runtime failed to load (the branch below only runs when usePty is true).
+    if (options.allowHostShell !== false && !terminalTransportEnabled() && terminalExecMode() === 'container') {
+      const err = new Error(
+        'Terminal execution requires an isolated backend: configure VPS transport ' +
+        '(DEPLOY_SSH_HOST + DEPLOY_SSH_KEY) instead of spawning shells on the application host.'
+      );
+      err.statusCode = 503;
+      throw err;
+    }
+
     // Create workspace directory
     const workspacePath = path.join(os.tmpdir(), 'codex-workspaces', sessionId);
     await fs.mkdir(workspacePath, { recursive: true });

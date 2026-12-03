@@ -1,6 +1,7 @@
 /** Admin › Users: suspend / reinstate / sign-out guards (self, super admin, validation). */
 jest.mock('../models/User', () => ({
   findById: jest.fn(),
+  find: jest.fn(),
   updateOne: jest.fn(async () => ({ modifiedCount: 1 })),
 }));
 jest.mock('../routes/admin', () => ({ setBanned: jest.fn(async () => {}) }));
@@ -23,6 +24,34 @@ beforeEach(() => jest.clearAllMocks());
 test('rejects malformed ids before touching the database', async () => {
   await expect(users.suspendUser('not-an-id', { reason: 'x' }, ADMIN)).rejects.toMatchObject({ statusCode: 400, code: 'INVALID_ID' });
   expect(User.findById).not.toHaveBeenCalled();
+});
+
+test('exports contact fields for non-admin users and applies requested filters', async () => {
+  const rows = [
+    { fullName: 'Ada User', email: 'ada@example.com' },
+    { fullName: '', email: 'unnamed@example.com' },
+  ];
+  const chain = {
+    select: jest.fn(() => chain),
+    sort: jest.fn(() => chain),
+    lean: jest.fn(async () => rows),
+  };
+  User.find.mockReturnValue(chain);
+
+  await expect(users.exportUserContacts({ q: 'Ada', status: 'active', sort: 'name' })).resolves.toEqual({
+    contacts: [
+      { name: 'Ada User', email: 'ada@example.com' },
+      { name: '', email: 'unnamed@example.com' },
+    ],
+  });
+  expect(User.find).toHaveBeenCalledWith(expect.objectContaining({
+    $or: expect.any(Array),
+    isBanned: { $ne: true },
+    isVerified: true,
+    $and: [{ platformRole: { $nin: ['admin', 'super_admin'] } }],
+  }));
+  expect(chain.select).toHaveBeenCalledWith('fullName email');
+  expect(chain.sort).toHaveBeenCalledWith({ fullName: 1 });
 });
 
 test('a suspension reason is required', async () => {

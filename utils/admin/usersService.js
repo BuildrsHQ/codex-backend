@@ -68,23 +68,8 @@ async function getSummary(now = new Date()) {
 }
 
 async function listUsers(query = {}) {
+    const filter = await userFilter(query);
     const { page, limit, skip } = parsePage(query, { defaultLimit: 10, maxLimit: 100 });
-    const filter = {};
-    const rx = searchRegex(query.q);
-    if (rx) filter.$or = [{ fullName: rx }, { email: rx }, { company: rx }];
-    if (query.status === 'active') Object.assign(filter, { isBanned: { $ne: true }, isVerified: true });
-    if (query.status === 'suspended') filter.isBanned = true;
-    if (query.status === 'unverified') Object.assign(filter, { isBanned: { $ne: true }, isVerified: false });
-    if (query.role === 'admin') filter.platformRole = { $in: ['admin', 'super_admin'] };
-
-    if (query.plan && /^[a-z_]+$/.test(query.plan)) {
-        const subs = await Subscription.find(query.plan === 'developer'
-            ? { tier: { $ne: 'developer' }, status: { $in: ['active', 'trial', 'past_due'] } }
-            : { tier: query.plan, status: { $in: ['active', 'trial', 'past_due'] } }).select('userId').lean();
-        const ids = subs.map((s) => s.userId);
-        filter._id = query.plan === 'developer' ? { $nin: ids } : { $in: ids };
-    }
-
     const sortKey = { newest: { createdAt: -1 }, oldest: { createdAt: 1 }, name: { fullName: 1 }, last_login: { lastLogin: -1 } }[query.sort] || { createdAt: -1 };
     const [total, users] = await Promise.all([
         User.countDocuments(filter),
@@ -94,6 +79,35 @@ async function listUsers(query = {}) {
         .select('userId tier status').lean();
     const subByUser = new Map(subs.map((s) => [String(s.userId), s]));
     return { users: users.map((u) => userRow(u, subByUser.get(String(u._id)))), ...pageMeta(total, page, limit) };
+}
+
+async function userFilter(query = {}, { excludeAdmins = false } = {}) {
+    const filter = {};
+    const rx = searchRegex(query.q);
+    if (rx) filter.$or = [{ fullName: rx }, { email: rx }, { company: rx }];
+    if (query.status === 'active') Object.assign(filter, { isBanned: { $ne: true }, isVerified: true });
+    if (query.status === 'suspended') filter.isBanned = true;
+    if (query.status === 'unverified') Object.assign(filter, { isBanned: { $ne: true }, isVerified: false });
+    if (query.role === 'admin') filter.platformRole = { $in: ['admin', 'super_admin'] };
+    if (excludeAdmins) {
+        filter.$and = [...(filter.$and || []), { platformRole: { $nin: ['admin', 'super_admin'] } }];
+    }
+
+    if (query.plan && /^[a-z_]+$/.test(query.plan)) {
+        const subs = await Subscription.find(query.plan === 'developer'
+            ? { tier: { $ne: 'developer' }, status: { $in: ['active', 'trial', 'past_due'] } }
+            : { tier: query.plan, status: { $in: ['active', 'trial', 'past_due'] } }).select('userId').lean();
+        const ids = subs.map((s) => s.userId);
+        filter._id = query.plan === 'developer' ? { $nin: ids } : { $in: ids };
+    }
+    return filter;
+}
+
+async function exportUserContacts(query = {}) {
+    const filter = await userFilter(query, { excludeAdmins: true });
+    const sortKey = { newest: { createdAt: -1 }, oldest: { createdAt: 1 }, name: { fullName: 1 }, last_login: { lastLogin: -1 } }[query.sort] || { createdAt: -1 };
+    const users = await User.find(filter).select('fullName email').sort(sortKey).lean();
+    return { contacts: users.map((user) => ({ name: user.fullName || '', email: user.email || '' })) };
 }
 
 function assertId(id) {
@@ -188,4 +202,4 @@ async function signOutEverywhere(id, admin) {
     return getUser(id);
 }
 
-module.exports = { getSummary, listUsers, getUser, suspendUser, reinstateUser, signOutEverywhere, accountStatus, userRow };
+module.exports = { getSummary, listUsers, exportUserContacts, getUser, suspendUser, reinstateUser, signOutEverywhere, accountStatus, userRow };
