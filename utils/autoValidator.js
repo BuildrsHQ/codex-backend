@@ -24,7 +24,11 @@ const LANGUAGE_CONFIGS = {
     install: ({ lockfile }) => {
       if (lockfile === 'pnpm-lock.yaml') return 'pnpm install --frozen-lockfile';
       if (lockfile === 'yarn.lock') return 'yarn install --frozen-lockfile';
-      return 'npm ci';
+      // `npm ci` refuses to run without a lockfile. Agent-created and VFS-only
+      // workspaces frequently have package.json but no package-lock.json, so
+      // fall back to a normal install instead of failing validation at install.
+      if (lockfile === 'package-lock.json' || lockfile === 'npm-shrinkwrap.json') return 'npm ci';
+      return 'npm install --no-audit --no-fund';
     },
     checks: [
       { name: 'typecheck', source: 'tsc', cmd: ({ scripts }) => scripts.typecheck || 'npx tsc --noEmit --pretty false' },
@@ -196,6 +200,7 @@ class AutoValidator {
         if (nameSet.has('pnpm-lock.yaml')) return 'pnpm-lock.yaml';
         if (nameSet.has('yarn.lock')) return 'yarn.lock';
         if (nameSet.has('package-lock.json')) return 'package-lock.json';
+        if (nameSet.has('npm-shrinkwrap.json')) return 'npm-shrinkwrap.json';
         if (nameSet.has('poetry.lock')) return 'poetry.lock';
         if (nameSet.has('go.sum')) return 'go.sum';
         if (nameSet.has('cargo.lock')) return 'cargo.lock';
