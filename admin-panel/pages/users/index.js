@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useEffect, useState } from 'react';
-import { ShieldCheck, Users as UsersIcon } from 'lucide-react';
+import { Download, ShieldCheck, Users as UsersIcon } from 'lucide-react';
 import Shell from '../../components/Shell';
 import {
   Avatar, Card, CardTitle, Delta, EmptyState, ErrorState, FilterSelect, PageHeader, Pagination, Pill, SearchInput, StatCard, StatusPill, Table, TableSkeleton,
@@ -11,11 +11,14 @@ import useAsync, { useDebounced } from '../../lib/useAsync';
 import { date, number, pct, relative, roleLabel } from '../../lib/format';
 import { PLAN_OPTIONS } from '../../lib/plans';
 import { useAdminRealtime } from '../../lib/realtime';
+import { downloadCsv } from '../../lib/csv';
+import { toast } from '../../store/toast';
 
 const LIMIT = 10;
 
 export default function UsersPage() {
   const router = useRouter();
+  const [exporting, setExporting] = useState(false);
   const [q, setQ] = useState('');
   const [status, setStatus] = useState('');
   const [plan, setPlan] = useState('');
@@ -42,9 +45,32 @@ export default function UsersPage() {
   const s = summary.data;
   const filtered = Boolean(term || status || plan);
 
+  const exportContacts = async () => {
+    setExporting(true);
+    try {
+      const { contacts } = await adminApi.exportUserContacts({ q: term, status, plan, sort });
+      downloadCsv(`buildrshq-user-contacts-${new Date().toISOString().slice(0, 10)}.csv`, [
+        { columns: ['Name', 'Email'], rows: contacts.map((contact) => [contact.name, contact.email]) },
+      ]);
+      toast.success(`${number(contacts.length)} user contacts exported`);
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <Shell title="Users">
-      <PageHeader title="Users" subtitle="Find accounts, review their plans and activity, and manage access." />
+      <PageHeader
+        title="Users"
+        subtitle="Find accounts, review their plans and activity, and manage access."
+        actions={(
+          <button type="button" className="btn-secondary h-11 text-[15px]" onClick={exportContacts} disabled={exporting}>
+            <Download className="h-4 w-4" /> {exporting ? 'Exporting…' : 'Export contacts'}
+          </button>
+        )}
+      />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard loading={!s} label="Total users" value={s && number(s.totalUsers.count)} delta={s && <Delta label={s.totalUsers.count ? 'All registered accounts' : 'No users yet'} />} />
@@ -67,7 +93,7 @@ export default function UsersPage() {
       {summary.error && <p className="mt-3 text-[13px] text-[#ff8a8a]">Could not load user metrics. <button type="button" className="link" onClick={summary.reload}>Retry</button></p>}
 
       <Card className="mt-6">
-        <CardTitle title="All users" subtitle="Every account on the platform" />
+        <CardTitle title="All users" subtitle="Every account on the platform. Exports exclude staff/admin accounts and follow current filters; unverified and suspended users are included unless filtered out." />
         <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <SearchInput value={q} onChange={setQ} placeholder="Search name, email or company" className="w-full lg:max-w-[340px]" />
           <div className="flex flex-wrap gap-3">

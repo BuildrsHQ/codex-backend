@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { githubApi, integrationApi, projectApi } from '../lib/api';
 import {
@@ -12,6 +12,8 @@ const STEPS = [
   { id: 3, title: 'Context', subtitle: 'Stack and intelligence' },
   { id: 4, title: 'Review', subtitle: 'Confirm configuration' },
 ];
+
+const FIXED_TECHNOLOGIES = ['TypeScript', 'React', 'Next.js', 'Python', 'PostgreSQL', 'Tailwind CSS'];
 
 export default function CreateProjectWizard({
   onClose,
@@ -53,6 +55,7 @@ export default function CreateProjectWizard({
     },
   });
   const [showCustomTechnologyInput, setShowCustomTechnologyInput] = useState(false);
+  const repoSelectionRef = useRef('');
 
   const loadGitHubRepositories = useCallback(async (force = false) => {
     if (demoMode) {
@@ -217,9 +220,27 @@ export default function CreateProjectWizard({
   const updateProject = (field, value) => {
     setProject((current) => ({ ...current, [field]: value }));
   };
+  const applyRepositoryLanguages = useCallback((languages = []) => {
+    const canonical = new Map(FIXED_TECHNOLOGIES.map((tech) => [tech.toLowerCase(), tech]));
+    const seen = new Set();
+    const known = [];
+    const extra = [];
+    for (const raw of languages) {
+      const name = String(raw || '').trim();
+      if (!name) continue;
+      const key = name.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (canonical.has(key)) known.push(canonical.get(key));
+      else extra.push(name);
+    }
+    setProject((current) => ({ ...current, technologies: known, customTechnologies: extra }));
+  }, []);
+
   const handleRepositoryChange = (fullName) => {
     const repo = githubRepos.find((item) => item.fullName === fullName);
     if (!repo) {
+      repoSelectionRef.current = '';
       setProject((current) => ({
         ...current,
         repositoryFullName: '',
@@ -229,6 +250,7 @@ export default function CreateProjectWizard({
       setGithubBranches([]);
       return;
     }
+    repoSelectionRef.current = repo.fullName;
     setProject((current) => ({
       ...current,
       repositoryFullName: repo.fullName,
@@ -236,9 +258,23 @@ export default function CreateProjectWizard({
       branch: repo.defaultBranch || 'main',
       name: current.name.trim() ? current.name : repo.name,
     }));
+    // Follow the languages GitHub detects for the repo instead of the wizard's
+    // default stack. Primary language is available immediately; the full
+    // breakdown (bytes per language) is fetched next and replaces it.
+    if (repo.language) applyRepositoryLanguages([repo.language]);
     if (demoMode) {
       setGithubBranches([repo.defaultBranch || 'main']);
       return;
+    }
+    if (repo.owner && repo.name) {
+      githubApi.getLanguages(repo.owner, repo.name)
+        .then((data) => {
+          const languages = Array.isArray(data?.languages) ? data.languages : [];
+          if (languages.length && repoSelectionRef.current === repo.fullName) {
+            applyRepositoryLanguages(languages);
+          }
+        })
+        .catch(() => {});
     }
     loadBranches(repo);
   };
@@ -650,7 +686,7 @@ export default function CreateProjectWizard({
                 <p className="text-[10px] text-zinc-500 mb-4">Select all that apply. Agents use this to tailor generated tasks, specs, and code suggestions.</p>
 
                 <div className="flex flex-wrap gap-2">
-                  {['TypeScript', 'React', 'Next.js', 'Python', 'PostgreSQL', 'Tailwind CSS'].map((tech) => {
+                  {FIXED_TECHNOLOGIES.map((tech) => {
                     const isSelected = project.technologies.includes(tech);
                     return (
                       <button
@@ -711,8 +747,8 @@ export default function CreateProjectWizard({
                       type="text"
                       value={project.customTechnology}
                       onChange={(event) => updateProject('customTechnology', event.target.value)}
-                      aria-label="Other technology"
-                      placeholder="Technology name"
+                      aria-label="Other language or technology"
+                      placeholder="Language or technology"
                       className="min-w-0 flex-1 rounded-lg border border-white/10 bg-[#182130] px-3 py-1.5 text-xs text-white placeholder-zinc-500 focus:border-cyan-500 focus:outline-none"
                     />
                     <button type="submit" className="rounded-lg border border-cyan-500/40 px-3 py-1.5 text-xs text-cyan-300 hover:bg-cyan-500/10">

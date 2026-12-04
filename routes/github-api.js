@@ -142,6 +142,38 @@ router.get('/repos/:owner/:repo', authenticateToken, async (req, res) => {
 
 /**
  * @swagger
+ * /api/github/repos/{owner}/{repo}/languages:
+ *   get:
+ *     summary: Get languages GitHub detects for a repository
+ *     tags:
+ *       - GitHub API
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Languages sorted by bytes of code
+ *       401:
+ *         description: Unauthorized
+ */
+router.get('/repos/:owner/:repo/languages', authenticateToken, async (req, res) => {
+    try {
+        const integration = await getGitHubIntegration(req.userId);
+        if (!integration?.accessToken) {
+            return res.json({ success: true, connected: false, languages: [] });
+        }
+        const { owner, repo } = req.params;
+        const languages = await githubAPI(integration.accessToken, `/repos/${owner}/${repo}/languages`);
+        const names = Object.entries(languages || {})
+            .sort((a, b) => (b[1] || 0) - (a[1] || 0))
+            .map(([name]) => name);
+        return res.json({ success: true, connected: true, languages: names });
+    } catch (error) {
+        return sendInternalError(req, res, error);
+    }
+});
+
+/**
+ * @swagger
  * /api/github/repos:
  *   post:
  *     summary: Create GitHub repository

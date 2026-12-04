@@ -34,7 +34,14 @@ const webhookEventSchema = new mongoose.Schema(
       enum: ['received', 'processing', 'processed', 'failed'],
       default: 'received',
     },
+    // Counters. Only ever changed by a single `$inc` alongside a state change
+    // (utils/webhookIdempotency.js), so concurrent deliveries cannot clobber
+    // them. `attempts` counts claims including the first; `failureCount` counts
+    // apply failures; `duplicateCount` counts later deliveries of a row that
+    // already processed (the provider retrying something we are done with).
     attempts: { type: Number, default: 0 },
+    failureCount: { type: Number, default: 0 },
+    duplicateCount: { type: Number, default: 0 },
     lastError: { type: String, default: '' },
     receivedAt: { type: Date, default: Date.now },
     claimedAt: { type: Date, default: null },

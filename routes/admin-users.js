@@ -2,6 +2,7 @@
  * Admin › Users.
  *   GET  /api/admin/users/summary
  *   GET  /api/admin/users?q&status&plan&role&sort&page&limit
+ *   GET  /api/admin/users/export?q&status&plan&sort
  *   GET  /api/admin/users/:id
  *   POST /api/admin/users/:id/suspend      { reason }
  *   POST /api/admin/users/:id/reinstate
@@ -16,6 +17,7 @@ const { broadcastAdminSync } = require('../utils/adminRealtime');
 const router = express.Router();
 
 router.get('/summary', route(() => users.getSummary(), 'Could not load user metrics'));
+router.get('/export', route((req) => users.exportUserContacts(req.query), 'Could not export user contacts'));
 router.get('/', route((req) => users.listUsers(req.query), 'Could not load users'));
 router.get('/:id', route((req) => users.getUser(req.params.id), 'Could not load this user'));
 
