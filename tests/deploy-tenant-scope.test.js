@@ -219,11 +219,15 @@ describe('deployment tenant scoping', () => {
             });
 
         expect(response.status).toBe(409);
+        const claim = Deployment.findOneAndUpdate.mock.calls[0][0];
+        expect(String(claim._id)).toBe('507f1f77bcf86cd799439015');
+        expect(claim.$or).toEqual(expect.arrayContaining([
+            expect.objectContaining({ status: { $nin: ['building', 'deploying'] }, buildRunId: null }),
+            expect.objectContaining({ status: { $in: ['failed', 'stopped', 'success'] } }),
+        ]));
+        expect(claim.$or.some((clause) => clause.updatedAt && clause.updatedAt.$lte instanceof Date)).toBe(true);
         expect(Deployment.findOneAndUpdate).toHaveBeenCalledWith(
-            expect.objectContaining({
-                status: { $nin: ['building', 'deploying'] },
-                buildRunId: { $in: [null] },
-            }),
+            claim,
             expect.objectContaining({
                 $set: expect.objectContaining({ status: 'building', buildRunId: expect.any(String) }),
             }),
