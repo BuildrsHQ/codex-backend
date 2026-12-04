@@ -481,7 +481,7 @@ export default function Index() {
               </p>
             </ScrollReveal>
             <ScrollReveal delay={0.1}>
-              <h2 className="mkt-h2 mx-auto max-w-[640px]">Pick a layer. Start there.</h2>
+              <h2 className="text-6xl font-bold mx-auto max-w-[640px]">Pick a layer. Start there.</h2>
             </ScrollReveal>
             <ScrollReveal delay={0.2}>
               <p className="mkt-sub mx-auto mt-5 max-w-[440px]">

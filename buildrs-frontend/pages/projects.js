@@ -414,8 +414,8 @@ export default function Projects() {
                   {
                     label: 'Active Projects',
                     status: 'In progress',
-                    dot: 'bg-[#56e5a9]',
-                    statusClass: 'border-[#56e5a9]/25 bg-[#56e5a9]/10 text-[#56e5a9]',
+                    dot: 'bg-[#e5b84a]',
+                    statusClass: 'border-[#e5b84a]/25 bg-[#e5b84a]/10 text-[#e5b84a]',
                     detail: `${completedProjectCount} completed`,
                     value: activeProjectCount,
                   },
@@ -432,8 +432,8 @@ export default function Projects() {
                   {
                     label: 'Average Progress',
                     status: 'Task completion',
-                    dot: 'bg-[#e5b84a]',
-                    statusClass: 'border-[#e5b84a]/25 bg-[#e5b84a]/10 text-[#e5b84a]',
+                    dot: 'bg-[#56e5a9]',
+                    statusClass: 'border-[#56e5a9]/25 bg-[#56e5a9]/10 text-[#56e5a9]',
                     detail: 'Calculated from live tasks',
                     value: `${averageProgress}%`,
                   },
