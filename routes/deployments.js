@@ -16,6 +16,7 @@ const { enforceDeploymentLimit } = require('../middleware/tierEnforcement');
 const depService = require('../utils/deploymentService');
 const { normalizeEnv, toEnvObject, redact } = require('../utils/deployEnv');
 const { redeployDeployment, resetSelfHealState } = require('../utils/agentAutoDeploy');
+const { buildDeployClaimFilter } = require('../utils/deployClaim');
 const { validateDeployFiles, backfillFileContent, mergeProjectFiles, repoRefFromProject, limits: deployLimits } = require('../utils/deployContent');
 const { emitDeploymentUpdate } = require('../utils/realtimeBus');
 const { normalizeDeployContext } = require('../utils/deployContext');
@@ -120,12 +121,7 @@ async function startReleaseOperation(req, res, deployment, {
 }) {
     const buildRunId = randomUUID();
     const claimed = await Deployment.findOneAndUpdate(
-        {
-            _id: deployment._id,
-            userId: req.userId,
-            status: { $nin: ['building', 'deploying'] },
-            buildRunId: { $in: [null] },
-        },
+        buildDeployClaimFilter({ id: deployment._id, userId: req.userId }),
         {
             $set: {
                 ...claimPatch,
@@ -553,12 +549,7 @@ router.post('/', authenticateToken, enforceDeploymentLimit(), async (req, res) =
         const buildRunId = randomUUID();
         if (deployment) {
             deployment = await Deployment.findOneAndUpdate(
-                {
-                    _id: deployment._id,
-                    userId: req.userId,
-                    status: { $nin: ['building', 'deploying'] },
-                    buildRunId: { $in: [null] },
-                },
+                buildDeployClaimFilter({ id: deployment._id, userId: req.userId }),
                 {
                     $set: {
                         userId: req.userId,
