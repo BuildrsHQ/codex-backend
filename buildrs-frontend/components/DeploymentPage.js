@@ -304,6 +304,7 @@ export default function DeploymentPage() {
     } catch (err) {
       if (!hasLoadedDeploymentsRef.current) {
         setError(err?.data?.message || err?.message || 'Failed to load deployments');
+        console.error(err)
       }
     } finally {
       setLoading(false);
@@ -496,7 +497,7 @@ export default function DeploymentPage() {
     setSelectedId(d._id);
     setDetailTab('overview');
     setDetail(d);
-    router.replace({ pathname: router.pathname, query: { ...router.query, deployment: d._id } }, undefined, { shallow: true }).catch(() => {});
+    router.replace({ pathname: router.pathname, query: { ...router.query, deployment: d._id } }, undefined, { shallow: true }).catch(() => { });
   };
 
   const closeDetail = () => {
@@ -504,7 +505,7 @@ export default function DeploymentPage() {
     setDetail(null);
     const rest = { ...router.query };
     delete rest.deployment;
-    router.replace({ pathname: router.pathname, query: rest }, undefined, { shallow: true }).catch(() => {});
+    router.replace({ pathname: router.pathname, query: rest }, undefined, { shallow: true }).catch(() => { });
   };
 
   const copyUrl = async (url) => {
@@ -1023,7 +1024,7 @@ export default function DeploymentPage() {
                                 const matchingStep = detailSteps.find((s) => s.name?.toLowerCase().includes(step.key)) || detailSteps[idx];
                                 const isSuccess = detail.status === 'success';
                                 const isFailed = detail.status === 'failed';
-                                
+
                                 let st = matchingStep?.status || 'pending';
                                 if (!matchingStep) {
                                   if (isSuccess) st = 'done';
@@ -1038,8 +1039,8 @@ export default function DeploymentPage() {
                                       <span className="deploy-step-title">{idx + 1}. {step.name}</span>
                                       {st === 'running' ? <Loader2 className="w-3.5 h-3.5 animate-spin" style={{ color: 'var(--deploy-accent)' }} />
                                         : st === 'done' ? <CheckCircle2 className="w-3.5 h-3.5" style={{ color: '#2ed573' }} />
-                                        : st === 'failed' ? <XCircle className="w-3.5 h-3.5" style={{ color: '#ff4757' }} />
-                                        : <span className="deploy-pill-dot" />}
+                                          : st === 'failed' ? <XCircle className="w-3.5 h-3.5" style={{ color: '#ff4757' }} />
+                                            : <span className="deploy-pill-dot" />}
                                     </div>
                                     <span className="deploy-step-duration">
                                       {matchingStep?.duration ? `${matchingStep.duration}s` : st === 'done' ? 'Completed' : st === 'running' ? 'Active' : st === 'failed' ? 'Failed' : 'Pending'}
