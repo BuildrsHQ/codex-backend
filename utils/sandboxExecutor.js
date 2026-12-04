@@ -19,9 +19,18 @@ const { DEFAULT_SANDBOX_IMAGE, resolveSandboxImage } = require('./sandboxImages'
  * therefore opt-in for local development ONLY, and must be explicitly refused
  * in production. Set SANDBOX_ALLOW_HOST_EXEC=true to enable it locally.
  */
+let warnedProductionHostExec = false;
 function hostExecAllowed() {
-    // Opt-in only. NODE_ENV !== 'production' let staging/review/dev boxes run
-    // user-submitted code on the application host.
+    // Hard seal in production: user-submitted code must never run directly on
+    // the application host, even if SANDBOX_ALLOW_HOST_EXEC is set. Local dev,
+    // test and staging may still opt in explicitly.
+    if (process.env.NODE_ENV === 'production') {
+        if (process.env.SANDBOX_ALLOW_HOST_EXEC === 'true' && !warnedProductionHostExec) {
+            warnedProductionHostExec = true;
+            console.warn('⚠ SANDBOX_ALLOW_HOST_EXEC=true is ignored in production; host execution is sealed.');
+        }
+        return false;
+    }
     return process.env.SANDBOX_ALLOW_HOST_EXEC === 'true';
 }
 
@@ -495,3 +504,5 @@ class SandboxExecutor {
 }
 
 module.exports = new SandboxExecutor();
+// Exposed for tests and diagnostics.
+module.exports.hostExecAllowed = hostExecAllowed;
