@@ -188,7 +188,7 @@ export default function CreateTaskWizard({
   );
 
   const readinessItems = [
-    { label: 'Project selected', done: Boolean(task.projectId), optional: true },
+    { label: 'Project selected', done: Boolean(task.projectId) },
     { label: 'Status and priority set', done: Boolean(task.status && task.priority) },
     { label: 'Assignee selected', done: Boolean(task.assignToMe) },
     { label: 'Task title added', done: Boolean(task.title.trim()) },
@@ -214,6 +214,14 @@ export default function CreateTaskWizard({
     const title = task.title.trim();
     if (!title) {
       setError('Enter a task title before creating the task.');
+      return;
+    }
+    if (!task.projectId) {
+      setError('Select a project before creating the task.');
+      return;
+    }
+    if (!task.assignToMe) {
+      setError('Select an assignee before creating the task.');
       return;
     }
     const taskWorkspaceId = companyId || selectedProject?.workspaceId || selectedProject?.companyId || null;
@@ -373,13 +381,12 @@ export default function CreateTaskWizard({
               </div>
 
               <div className="tsk-create-field">
-                <span>Assignee</span>
+                <span>Assignee <b>*</b></span>
                 <TaskDropdown
                   value={task.assignToMe ? 'me' : ''}
                   onChange={(val) => updateTask('assignToMe', val === 'me')}
                   options={[
                     { value: 'me', label: userName, icon: UserRound },
-                    { value: '', label: 'Unassigned' },
                   ]}
                   icon={UserRound}
                 />
@@ -399,7 +406,7 @@ export default function CreateTaskWizard({
               </label>
 
               <div className="tsk-create-field">
-                <span>Project</span>
+                <span>Project <b>*</b></span>
                 <TaskDropdown
                   value={task.projectId}
                   onChange={(val) => setTask((current) => ({ ...current, projectId: val, specIds: [] }))}
@@ -479,7 +486,7 @@ export default function CreateTaskWizard({
 
             <footer className="tsk-create-actions">
               <button type="button" className="tsk-create-cancel" onClick={onClose} disabled={submitting}>Cancel</button>
-              <button ref={focusTargetRef} type="submit" className="tsk-create-submit" disabled={submitting || !task.title.trim()}>
+              <button ref={focusTargetRef} type="submit" className="tsk-create-submit" disabled={submitting || !task.title.trim() || !task.projectId || !task.assignToMe}>
                 {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
                 {submitting ? 'Creating task...' : 'Create task'}
               </button>

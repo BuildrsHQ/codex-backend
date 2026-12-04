@@ -731,6 +731,10 @@ router.post('/tasks', authenticateToken, async (req, res) => {
             return res.status(400).json({ success: false, message: 'Task title is required' });
         }
 
+        if (!projectId) {
+            return res.status(400).json({ success: false, message: 'Project is required' });
+        }
+
         if (!['critical', 'high', 'medium', 'low', 'urgent'].includes(priority || 'medium')) {
             return res.status(400).json({ success: false, message: 'Invalid task priority' });
         }
@@ -739,6 +743,9 @@ router.post('/tasks', authenticateToken, async (req, res) => {
         }
         if (typeof assignToMe !== 'boolean') {
             return res.status(400).json({ success: false, message: 'assignToMe must be a boolean' });
+        }
+        if (!assignToMe) {
+            return res.status(400).json({ success: false, message: 'An assignee is required' });
         }
         if (!Array.isArray(labels) || labels.some((label) => typeof label !== 'string' || !label.trim())) {
             return res.status(400).json({ success: false, message: 'Labels must be an array of non-empty strings' });
@@ -1379,10 +1386,15 @@ router.delete('/:projectId', authenticateToken, async (req, res) => {
 router.post('/:projectId/tasks', authenticateToken, async (req, res) => {
     try {
         const userId = req.userId || req.user.userId || req.user.id;
-        const { title, description, priority, taskType, dueDate } = req.body;
+        const { title, description, priority, taskType, dueDate, assignToMe = false, assignee = null } = req.body;
 
         if (!title) {
             return res.status(400).json({ success: false, message: 'Task title is required' });
+        }
+
+        const assigneeId = assignToMe ? userId : (assignee || null);
+        if (!assigneeId) {
+            return res.status(400).json({ success: false, message: 'An assignee is required' });
         }
 
         // Verify project ownership
@@ -1400,6 +1412,8 @@ router.post('/:projectId/tasks', authenticateToken, async (req, res) => {
             taskType: taskType || 'local',
             dueDate: dueDate ? new Date(dueDate) : null,
             status: 'pending',
+            assignee: assigneeId,
+            assigneeName: assignToMe ? ((req.user && (req.user.fullName || req.user.name)) || '') : '',
             companyId: project.workspaceId ? String(project.workspaceId) : null
         });
 
