@@ -56,6 +56,24 @@ function shellQuote(value) {
   return `'${String(value).replace(/'/g, `'\\''`)}'`;
 }
 
+/**
+ * Extraction command run on the sandbox. The uploaded workspace is written by
+ * the SSH user (often non-root), but validation containers run as root with
+ * `--cap-drop ALL` (no DAC_OVERRIDE), so they cannot write `node_modules` into
+ * a directory owned by that user. Normalise to root ownership when possible
+ * (direct chown, or sudo -n), else make it world-writable.
+ */
+function buildSyncCommand(remoteDir) {
+  const q = shellQuote(remoteDir);
+  return [
+    'set -e',
+    'umask 022',
+    `mkdir -p ${q}`,
+    `tar --no-same-owner --no-same-permissions -xzf - -C ${q}`,
+    `if chown -R 0:0 ${q} 2>/dev/null; then chmod -R u+rwX,go+rX ${q}; elif sudo -n chown -R 0:0 ${q} 2>/dev/null; then sudo -n chmod -R u+rwX,go+rX ${q}; else chmod -R a+rwX ${q}; fi`,
+  ].join('; ');
+}
+
 function ensureMaterialized() {
   const c = config();
   if (materialized && materialized.host === c.host && materialized.port === c.port) {
@@ -163,11 +181,7 @@ async function sync(localDir, workspaceId) {
   const ssh = spawn('ssh', [
     ...sshArgs(),
     `${c.user}@${c.host}`,
-    [
-      `umask 022; mkdir -p ${shellQuote(remoteDir)}`,
-      `tar --no-same-owner --no-same-permissions -xzf - -C ${shellQuote(remoteDir)}`,
-      `chmod -R a+rX ${shellQuote(remoteDir)}`,
-    ].join(' && '),
+    buildSyncCommand(remoteDir),
   ], { stdio: ['pipe', 'pipe', 'pipe'] });
 
   let sshErr = '';
@@ -276,5 +290,5 @@ module.exports = {
   sync,
   runCommand,
   cleanup,
-  _internals: { config, sanitizeId, shellQuote },
+  _internals: { config, sanitizeId, shellQuote, buildSyncCommand },
 };
