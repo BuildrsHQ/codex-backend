@@ -15,6 +15,7 @@ test('sync command normalises workspace ownership for the container', () => {
   expect(cmd).toContain("chown -R 0:0 '/opt/sandbox/work/abc-123'");
   expect(cmd).toContain("sudo -n chown -R 0:0");
   expect(cmd).toContain("chmod -R u+rwX,go+rX");
+  expect(cmd).toContain("sudo -n chmod -R u+rwX,go+rX");
   expect(cmd).toContain("chmod -R a+rwX");
 });
 

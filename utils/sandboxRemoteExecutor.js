@@ -70,7 +70,7 @@ function buildSyncCommand(remoteDir) {
     'umask 022',
     `mkdir -p ${q}`,
     `tar --no-same-owner --no-same-permissions -xzf - -C ${q}`,
-    `if chown -R 0:0 ${q} 2>/dev/null || sudo -n chown -R 0:0 ${q} 2>/dev/null; then chmod -R u+rwX,go+rX ${q}; else chmod -R a+rwX ${q}; fi`,
+    `if chown -R 0:0 ${q} 2>/dev/null; then chmod -R u+rwX,go+rX ${q}; elif sudo -n chown -R 0:0 ${q} 2>/dev/null; then sudo -n chmod -R u+rwX,go+rX ${q}; else chmod -R a+rwX ${q}; fi`,
   ].join('; ');
 }
 
