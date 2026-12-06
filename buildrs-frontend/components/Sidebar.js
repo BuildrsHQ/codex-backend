@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { getAvatarUrl } from '../lib/utils';
 import WorkspaceGlobalHeader from './WorkspaceGlobalHeader';
+import BuildrsMascot from './BuildrsMascot';
 
 // Grouped by the order a session actually moves: pick the work, build it, ship
 // it, work on it with others, then administer it.
@@ -158,7 +159,16 @@ export default function Sidebar({
           ))}
         </nav>
 
-        <div className="sidebar-user">
+        <div className="sidebar-user relative">
+          <div className="pointer-events-auto absolute -top-[34px] right-3 z-20">
+            <BuildrsMascot
+              variant="companion"
+              peeking
+              size={54}
+              speechAlign="right"
+              speechText="Nothing touches main without you ✓"
+            />
+          </div>
           <Link
             href="/settings"
             className="sidebar-user-card"

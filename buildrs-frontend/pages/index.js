@@ -2,6 +2,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import SiteShell from '../components/SiteShell';
+import BuildrsMascot from '../components/BuildrsMascot';
 import WorkflowDemo from '../components/WorkflowDemo';
 import {
   ScrollReveal,
@@ -230,7 +231,17 @@ export default function Index() {
         </section>
 
         {/* ── Live strip ───────────────────────────────────── */}
-        <section className="border-y border-[#ffffff0f]">
+        <section className="relative border-y border-[#ffffff0f]">
+          <div className="pointer-events-none relative mx-auto max-w-[1200px] px-5 sm:px-8">
+            <div className="pointer-events-auto absolute -top-[56px] right-8 z-20 hidden md:block">
+              <BuildrsMascot
+                variant="welcome"
+                peeking
+                size={96}
+                speechText="Nothing touches main without you ✓"
+              />
+            </div>
+          </div>
           <StaggerChildren className="mx-auto grid max-w-[1200px] grid-cols-2 gap-px px-5 py-0 sm:px-8 lg:grid-cols-4" stagger={0.08}>
             {[
               { k: '10+', v: 'tools replaced by one workspace', note: 'github · slack · figma · notion' },
@@ -510,6 +521,9 @@ export default function Index() {
           <div className="mkt-hero-bg" />
           <div className="relative mx-auto max-w-[1200px] px-5 py-28 text-center sm:px-8">
             <ScrollReveal>
+              <div className="mb-5 flex justify-center">
+                <BuildrsMascot variant="welcome" size={92} />
+              </div>
               <p className="mkt-eyebrow mb-6">
                 <span className="dot">●</span> get started
               </p>

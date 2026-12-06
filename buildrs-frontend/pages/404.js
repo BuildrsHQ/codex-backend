@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { Search, Info, ArrowLeft, Home, HelpCircle } from 'lucide-react';
 import BrandLogo from '../components/BrandLogo';
+import BuildrsMascot from '../components/BuildrsMascot';
 import useAuthStore from '../store/authStore';
 
 export default function Custom404() {
@@ -71,9 +72,17 @@ export default function Custom404() {
         {/* Middle Content */}
         <main className="relative z-10 mx-auto flex w-full max-w-2xl flex-1 flex-col items-center justify-center py-10 text-center">
           {/* Subtle Logo Link */}
-          <Link href={homeHref} className="mb-6 inline-flex hover:opacity-90 transition">
+          <Link href={homeHref} className="mb-4 inline-flex hover:opacity-90 transition">
             <BrandLogo />
           </Link>
+
+          <BuildrsMascot
+            variant="lost"
+            size={116}
+            showSpeech
+            speechText="404 — even my AST scanner couldn’t find this route."
+            className="mb-4 mt-2"
+          />
 
           {/* Error Pill Badge */}
           <div className="inline-flex items-center gap-1.5 rounded-full border border-[#12dce5]/35 bg-[#12dce5]/[0.08] px-3.5 py-1 text-[11px] font-mono uppercase tracking-wider text-[#12dce5] shadow-[0_0_18px_rgba(18,220,229,0.15)]">

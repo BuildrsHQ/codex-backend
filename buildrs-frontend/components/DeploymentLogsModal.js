@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import useDeploymentRealtime, { applyDeploymentPatch } from '../lib/useDeploymentRealtime';
+import BuildrsMascot from './BuildrsMascot';
 
 const POLL_MS = 2000;
 const TERMINAL = ['success', 'failed', 'stopped'];
@@ -361,6 +362,11 @@ export function DeploymentLogsModal({ deploymentId, onClose, onUpdate }) {
                 background: 'rgba(10,13,21,0.65)', border: '1px solid var(--figma-border-strong)',
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', minWidth: 0, flex: 1 }}>
+                  <BuildrsMascot
+                    variant={healDone ? 'approval' : healActive ? 'selfheal' : 'companion'}
+                    size={28}
+                    interactive={false}
+                  />
                   {healActive && <RefreshCw className="w-3.5 h-3.5 animate-spin" style={{ color: '#e5b84a', flexShrink: 0 }} />}
                   {healDone && <CheckCircle2 className="w-3.5 h-3.5" style={{ color: '#56e5a9', flexShrink: 0 }} />}
                   {(healNeedsEnv || healFailed) && <AlertTriangle className="w-3.5 h-3.5" style={{ color: '#e5b84a', flexShrink: 0 }} />}

@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import useAuthStore from '../store/authStore';
 import { apiFetch } from '../lib/api';
+import BuildrsMascot from './BuildrsMascot';
 
 const STEPS = ['Collaborate', 'Use Case', 'Primary Focus', 'BYOM'];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -312,10 +313,14 @@ export default function DashboardOnboarding({ user }) {
 
       {phase === 'welcome' ? (
         <section className="dash-onb-card dash-onb-welcome">
-          <span className="dash-onb-welcome-icon" aria-hidden="true">
-            <User size={28} strokeWidth={1.6} />
-            <Briefcase size={16} strokeWidth={1.7} />
-          </span>
+          <div className="mb-3 flex justify-center">
+            <BuildrsMascot
+              variant="welcome"
+              size={92}
+              showSpeech
+              speechText="Hey! Let’s set up your workspace."
+            />
+          </div>
           <p className="dash-onb-kicker">Welcome to BuildrsHQ</p>
           <h2>Set up your workspace</h2>
           <p>Tell us about yourself and how you build, we&apos;ll shape your workspace around it.</p>

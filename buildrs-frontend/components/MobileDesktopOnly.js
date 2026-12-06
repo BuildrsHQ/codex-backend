@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/router';
 import BrandLogo from './BrandLogo';
+import BuildrsMascot from './BuildrsMascot';
 
 // Workspace and dashboard screens are built for desktop. On phone browsers
 // they are not usable, so we show a short message instead. Public marketing
@@ -72,11 +73,13 @@ export default function MobileDesktopOnly({ children }) {
           <div className="mdo-brand">
             <BrandLogo />
           </div>
-          <div className="mdo-icon" aria-hidden="true">
-            <svg width="28" height="28" fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24">
-              <rect x="2" y="3" width="20" height="14" rx="2" />
-              <path d="M8 21h8M12 17v4" />
-            </svg>
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 18 }}>
+            <BuildrsMascot
+              variant="welcome"
+              size={104}
+              showSpeech
+              speechText="Open me on a laptop or desktop!"
+            />
           </div>
           <h1>Continue on a computer</h1>
           <p>

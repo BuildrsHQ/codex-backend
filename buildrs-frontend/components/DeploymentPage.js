@@ -8,6 +8,7 @@ import { apiFetch, peekApiCache, projectApi } from '../lib/api';
 import useDeploymentRealtime, { applyDeploymentPatch } from '../lib/useDeploymentRealtime';
 import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 import PageHeader from './PageHeader';
+import BuildrsMascot from './BuildrsMascot';
 import {
   ArrowLeft,
   ExternalLink,
@@ -1112,6 +1113,11 @@ export default function DeploymentPage() {
                                 <div className={cardClass}>
                                   <div className="deploy-heal-head">
                                     <div className="deploy-heal-title">
+                                      <BuildrsMascot
+                                        variant={isHealed ? 'approval' : isHealerActive ? 'selfheal' : 'companion'}
+                                        size={34}
+                                        interactive={false}
+                                      />
                                       {isHealerActive ? (
                                         <Loader2 className="w-4 h-4 animate-spin shrink-0" />
                                       ) : isHealed ? (
