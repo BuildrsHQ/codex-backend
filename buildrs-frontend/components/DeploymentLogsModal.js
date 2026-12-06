@@ -372,15 +372,6 @@ export function DeploymentLogsModal({ deploymentId, onClose, onUpdate }) {
                   </span>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                  {selfHeal?.agentExecutionId && (
-                    <Link
-                      href={`/ai-agents?session=${encodeURIComponent(selfHeal.agentExecutionId)}`}
-                      className="text-xs"
-                      style={{ color: '#12dce5', textDecoration: 'underline', whiteSpace: 'nowrap' }}
-                    >
-                      {healActive ? 'Watch AI Session' : 'View AI Session'}
-                    </Link>
-                  )}
                   {healNeedsEnv && (
                     <Link
                       href={`/deploy?deployment=${encodeURIComponent(deploymentId)}`}

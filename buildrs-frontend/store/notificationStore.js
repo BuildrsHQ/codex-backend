@@ -213,7 +213,11 @@ export function connectNotifications() {
   socket.on('notification:new', handleIncoming);
   // Server-owned rows (the trial reminder) are removed when they stop applying.
   socket.on('notification:removed', ({ id } = {}) => {
-    if (id) useNotificationStore.getState().remove(id);
+    if (id) {
+      useNotificationStore.getState().remove(id);
+      dispatchDomainSync('notifications', { id });
+      dispatchDomainSync('dashboard', { id });
+    }
   });
   socket.on('notification:count', ({ count, byCategory }) =>
     useNotificationStore.getState().setCount(count || 0, byCategory)

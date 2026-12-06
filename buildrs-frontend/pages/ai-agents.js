@@ -41,7 +41,9 @@ function readAgentSessionsSnapshot(userId) {
     const raw = window.sessionStorage.getItem(`${AGENT_SESSIONS_CACHE_PREFIX}:${userId || 'anon'}`);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : null;
+    return Array.isArray(parsed)
+      ? parsed.filter((item) => item?.metadata?.startedFrom !== 'deployment-self-heal')
+      : null;
   } catch {
     return null;
   }
@@ -1837,10 +1839,11 @@ function AiAgentsPage() {
   }, []);
 
   const mergeLiteSessions = useCallback((incomingList) => {
-    writeAgentSessionsSnapshot(userId, incomingList);
+    const filtered = (incomingList || []).filter((item) => item?.metadata?.startedFrom !== 'deployment-self-heal');
+    writeAgentSessionsSnapshot(userId, filtered);
     setSessions((prev) => {
       const prevById = new Map(prev.map((item) => [String(item._id), item]));
-      return incomingList.map((item) => mergeSessionRecord(prevById.get(String(item._id)), item, { isLite: true }));
+      return filtered.map((item) => mergeSessionRecord(prevById.get(String(item._id)), item, { isLite: true }));
     });
   }, [userId]);
 

@@ -806,12 +806,16 @@ router.get('/sessions', authenticateToken, async (req, res) => {
   try {
     const isLite = req.query.lite === '1' || req.query.lite === 'true';
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 100, 1), 100);
+    const sessionFilter = {
+      userId: req.userId,
+      'metadata.startedFrom': { $ne: 'deployment-self-heal' },
+    };
     if (!isLite) {
-      const sessions = await AgentExecution.find({ userId: req.userId }).sort({ createdAt: -1 }).limit(limit).lean();
+      const sessions = await AgentExecution.find(sessionFilter).sort({ createdAt: -1 }).limit(limit).lean();
       return res.json({ success: true, sessions });
     }
     const sessions = await AgentExecution.find(
-      { userId: req.userId },
+      sessionFilter,
       {
         snapshots: 0,
         'contextSnapshot.files': 0,

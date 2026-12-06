@@ -4,6 +4,7 @@ import Sidebar from '../components/Sidebar';
 import AuthGuard from '../components/AuthGuard';
 import useAuthStore from '../store/authStore';
 import { apiFetch, API_BASE_URL } from '../lib/api';
+import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 import { getDemoApiResponse, isDemoTourActive } from '../lib/demoFixtures';
 import useToastStore from '../store/toastStore';
 import { MessageSquare, User, RefreshCw, Send } from 'lucide-react';
@@ -82,6 +83,13 @@ export default function SupportAdmin() {
 
   useEffect(() => {
     if (agent) loadTickets();
+  }, [agent, loadTickets]);
+
+  useEffect(() => {
+    if (!agent) return undefined;
+    return subscribeRealtimeDomain(['notifications', 'support', 'workspace'], () => {
+      loadTickets();
+    });
   }, [agent, loadTickets]);
 
   const getAgentToken = () => {

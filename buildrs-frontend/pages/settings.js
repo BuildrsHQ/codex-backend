@@ -5,6 +5,7 @@ import Sidebar from '../components/Sidebar';
 import AuthGuard from '../components/AuthGuard';
 import useAuthStore from '../store/authStore';
 import { apiFetch, isDemoTourActive } from '../lib/api';
+import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 import { rateLimit, validate, createSubmitGuard } from '../lib/security';
 import { getAvatarUrl } from '../lib/utils';
 import { normalizeTier } from '../lib/tier';
@@ -161,6 +162,12 @@ export default function Settings() {
   useEffect(() => {
     if (activeTab === 'ai' && !modelConfig) loadModelConfig();
   }, [activeTab, modelConfig, loadModelConfig]);
+
+  useEffect(() => {
+    return subscribeRealtimeDomain(['workspace', 'billing', 'agents'], () => {
+      if (activeTab === 'ai') loadModelConfig();
+    });
+  }, [activeTab, loadModelConfig]);
 
   const validateField = useCallback((value) => {
     const result = validate(value, ['required', 'fullName', 'noScript']);

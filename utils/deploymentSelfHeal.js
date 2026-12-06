@@ -313,7 +313,12 @@ async function markRetry(deployment, error, workspaceId) {
   // A provider token-limit rejection (Groq's 8k TPM on-demand tier) resets on
   // a whole-minute boundary. Retrying immediately just burns another attempt
   // on a request that cannot succeed, so wait past the window before retrying.
-  const delay = isTokenLimitError(message) ? TOKEN_LIMIT_BACKOFF_MS : backoffFor(attempts);
+  // Otherwise, when the first redeployment after a fix fails, start attempt 2
+  // immediately with the fresh failure logs; use exponential backoff thereafter.
+  const immediateRetry = !isTokenLimitError(message) && attempts === 1;
+  const delay = isTokenLimitError(message)
+    ? TOKEN_LIMIT_BACKOFF_MS
+    : (immediateRetry ? 0 : backoffFor(attempts));
   const nextAttemptAt = new Date(Date.now() + delay);
   const summary = `Attempt ${attempts}/${MAX_ATTEMPTS} failed: ${message}`;
   const progressText = `${summary}. Retrying automatically.`;
@@ -343,6 +348,13 @@ async function markRetry(deployment, error, workspaceId) {
     userId: deployment.userId,
     detail: `${summary}. Retrying automatically.`,
   });
+  if (immediateRetry && process.env.NODE_ENV !== 'test') {
+    setImmediate(() => {
+      processDeployment(deployment._id).catch((err) => {
+        logError('immediate self-heal retry failed', err);
+      });
+    });
+  }
   return { retry: true, attempts, nextAttemptAt };
 }
 
@@ -1484,8 +1496,18 @@ async function processDeployment(deploymentId) {
       }
       await Deployment.updateOne(
         { _id: deployment._id },
-        { $set: { 'selfHeal.agentExecutionId': agentResult.executionId } }
+        {
+          $set: {
+            'selfHeal.agentExecutionId': agentResult.executionId,
+            'selfHeal.progress': 'Fix applied — redeploying immediately...',
+          },
+        }
       ).catch(() => {});
+      emitSelfHealRealtime(deployment, {
+        status: 'running',
+        agentExecutionId: agentResult.executionId,
+        progress: 'Fix applied — redeploying immediately...',
+      });
       await redeployDeployment({
         deployment,
         userId: deployment.userId,
@@ -1568,7 +1590,7 @@ async function schedule(deploymentId, { delayMs = 0 } = {}) {
       {
         _id: deploymentId,
         status: 'failed',
-        'selfHeal.status': { $nin: ['pending', 'running', 'succeeded'] },
+        'selfHeal.status': { $nin: ['pending', 'running'] },
       },
       {
         $set: {

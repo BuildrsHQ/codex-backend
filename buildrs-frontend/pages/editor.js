@@ -2140,7 +2140,13 @@ export default function Editor() {
     const patch = update.deployment;
     if (!patch) return;
     const id = String(update.deploymentId);
-    setDeployments((prev) => prev.map((d) => (String(d._id) === id ? { ...d, ...patch } : d)));
+    setDeployments((prev) => prev.map((d) => (String(d._id) === id
+      ? {
+          ...d,
+          ...patch,
+          ...(patch.selfHeal ? { selfHeal: { ...(d.selfHeal || {}), ...patch.selfHeal } } : {}),
+        }
+      : d)));
   }, []));
 
   async function ensureAiSession() {

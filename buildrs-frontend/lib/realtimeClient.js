@@ -87,6 +87,33 @@ function handleServerCacheAndDomain(eventName, payload) {
       dispatchDomainSync('dashboard', payload);
       return;
     }
+    if (type.startsWith('billing:') || type.startsWith('subscription:')) {
+      invalidateApiCache('/api/v1/billing');
+      invalidateApiCache('/api/subscription');
+      invalidateApiCache('/api/paystack-billing');
+      invalidateApiCache('/api/dashboard');
+      dispatchDomainSync('billing', payload);
+      dispatchDomainSync('subscription', payload);
+      dispatchDomainSync('dashboard', payload);
+      return;
+    }
+    if (type.startsWith('debug-room:') || type.startsWith('room:')) {
+      invalidateApiCache('/api/debug-rooms');
+      invalidateApiCache('/api/v1/rooms');
+      invalidateApiCache('/api/dashboard');
+      dispatchDomainSync('debug-rooms', payload);
+      dispatchDomainSync('dashboard', payload);
+      return;
+    }
+    if (type.startsWith('support:') || type.startsWith('ticket:')) {
+      invalidateApiCache('/api/support');
+      invalidateApiCache('/api/notifications');
+      invalidateApiCache('/api/dashboard');
+      dispatchDomainSync('support', payload);
+      dispatchDomainSync('notifications', payload);
+      dispatchDomainSync('dashboard', payload);
+      return;
+    }
     invalidateApiCache('/api/projects');
     invalidateApiCache('/api/dashboard');
     invalidateApiCache('/api/v1/specs');
@@ -111,11 +138,26 @@ function handleServerCacheAndDomain(eventName, payload) {
     return;
   }
 
-  if (eventName === 'agent:execution-status') {
-    invalidateApiCache('/api/v1/agent');
+  if (eventName === 'workspace:change') {
+    invalidateApiCache('/api/company');
+    invalidateApiCache('/api/audit-logs');
     invalidateApiCache('/api/projects');
     invalidateApiCache('/api/dashboard');
-    dispatchDomainSync('agents', payload);
+    dispatchDomainSync('workspace', payload);
+    dispatchDomainSync('teams', payload);
+    dispatchDomainSync('audit', payload);
+    dispatchDomainSync('projects', payload);
+    dispatchDomainSync('dashboard', payload);
+    return;
+  }
+
+  if (eventName === 'agent:execution-status') {
+    if (payload?.startedFrom !== 'deployment-self-heal') {
+      invalidateApiCache('/api/v1/agent');
+      dispatchDomainSync('agents', payload);
+    }
+    invalidateApiCache('/api/projects');
+    invalidateApiCache('/api/dashboard');
     dispatchDomainSync('tasks', payload);
     dispatchDomainSync('projects', payload);
     dispatchDomainSync('dashboard', payload);
@@ -140,6 +182,7 @@ function attachSocketHandlers(socket) {
 
   const watchedEvents = [
     'project:update',
+    'workspace:change',
     'deployment:update',
     'agent:execution-status',
     'agent:progress',

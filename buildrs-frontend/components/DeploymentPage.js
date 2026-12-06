@@ -328,13 +328,21 @@ export default function DeploymentPage() {
       const summary = { ...update.deployment };
       delete summary.buildLogs;
       delete summary.runtimeLogs;
-      setDeployments((prev) => prev.map((d) => (String(d._id) === id ? { ...d, ...summary } : d)));
+      setDeployments((prev) => prev.map((d) => (String(d._id) === id
+        ? {
+            ...d,
+            ...summary,
+            ...(summary.selfHeal ? { selfHeal: { ...(d.selfHeal || {}), ...summary.selfHeal } } : {}),
+          }
+        : d)));
     }
     setDetail((prev) => (prev && String(prev._id) === id ? applyDeploymentPatch(prev, update) : prev));
   }, []));
 
-  // Keep the list fresh while anything is still building/deploying.
-  const anyInFlight = deployments.some((d) => !TERMINAL.includes(d.status));
+  // Keep the list fresh while anything is still building/deploying or auto-healing.
+  const anyInFlight = deployments.some(
+    (d) => !TERMINAL.includes(d.status) || ['pending', 'running'].includes(d.selfHeal?.status)
+  );
   useEffect(() => {
     if (!anyInFlight) return undefined;
     const id = setInterval(() => loadDeployments({ noCache: true }), 5000);
@@ -355,7 +363,12 @@ export default function DeploymentPage() {
           return data.deployment;
         });
         setDeployments((prev) => prev.map((d) => (d._id === id
-          ? { ...d, status: data.deployment.status, deployedUrl: data.deployment.deployedUrl }
+          ? {
+              ...d,
+              status: data.deployment.status,
+              deployedUrl: data.deployment.deployedUrl,
+              selfHeal: data.deployment.selfHeal,
+            }
           : d)));
         return data.deployment;
       }
@@ -370,13 +383,14 @@ export default function DeploymentPage() {
     fetchDetail(selectedId);
   }, [selectedId, fetchDetail]);
 
-  // Poll while the deployment is in flight: builds, and release operations
-  // (rollback, promotion, domain change) that set the status to "deploying".
+  // Poll while the deployment or self-heal is in flight: builds, auto-heal
+  // repairs, and release operations (rollback, promotion, domain change).
+  const detailHealActive = ['pending', 'running'].includes(detail?.selfHeal?.status);
   useEffect(() => {
-    if (!selectedId || !detail || TERMINAL.includes(detail.status)) return undefined;
+    if (!selectedId || !detail || (TERMINAL.includes(detail.status) && !detailHealActive)) return undefined;
     const id = setInterval(() => fetchDetail(selectedId, { noCache: true }), 2000);
     return () => clearInterval(id);
-  }, [selectedId, detail?.status, fetchDetail]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [selectedId, detail?.status, detailHealActive, fetchDetail]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (detail) {
@@ -1116,15 +1130,6 @@ export default function DeploymentPage() {
                                       </span>
                                     </div>
                                     <div className="deploy-heal-actions">
-                                      {sh.agentExecutionId && (
-                                        <button
-                                          type="button"
-                                          className="deploy-btn-outline"
-                                          onClick={() => router.push(`/ai-agents?session=${sh.agentExecutionId}`)}
-                                        >
-                                          <Sparkles className="w-3.5 h-3.5" /> {isHealerActive ? 'Watch AI Session' : 'View AI Session'}
-                                        </button>
-                                      )}
                                       {detail.status === 'failed' && !isHealerActive && (
                                         <button
                                           type="button"

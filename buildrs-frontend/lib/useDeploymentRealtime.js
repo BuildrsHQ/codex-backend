@@ -24,6 +24,9 @@ export function applyDeploymentPatch(current, update) {
   if (!current) return current;
   const patch = update?.deployment || {};
   const next = { ...current, ...patch };
+  if (patch.selfHeal && typeof patch.selfHeal === 'object') {
+    next.selfHeal = { ...(current.selfHeal || {}), ...patch.selfHeal };
+  }
   if (typeof update?.buildLogs === 'string') {
     next.buildLogs = update.buildLogs;
   } else if (typeof update?.logChunk === 'string') {
