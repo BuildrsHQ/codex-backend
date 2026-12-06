@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" version="1.2" baseProfile="tiny-ps" viewBox="0 0 512 512">
+  <title>BuildrsHQ</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0d1320"/>
+      <stop offset="1" stop-color="#070a12"/>
+    </linearGradient>
+    <linearGradient id="leftCyan" x1="86" y1="182" x2="206" y2="302" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#22f7ec"/>
+      <stop offset="1" stop-color="#12dce5"/>
+    </linearGradient>
+    <linearGradient id="midTeal" x1="206" y1="182" x2="314" y2="302" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0bc0d9"/>
+      <stop offset="1" stop-color="#089bc2"/>
+    </linearGradient>
+    <linearGradient id="rightNavy" x1="260" y1="238" x2="426" y2="302" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0a4a8f"/>
+      <stop offset="1" stop-color="#052158"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="512" height="512" fill="url(#bg)"/>
+  <path d="M86,242 L86,270 C86,303.137 112.863,330 146,330 L206,330 L206,302 L146,302 C112.863,302 86,275.137 86,242 Z" fill="#068396"/>
+  <rect x="146" y="302" width="60" height="28" fill="#06728b"/>
+  <rect x="206" y="302" width="54" height="28" fill="#05476e"/>
+  <rect x="260" y="302" width="54" height="28" fill="#2c84b8"/>
+  <path d="M366,302 C399.137,302 426,275.137 426,242 L426,270 C426,303.137 399.137,330 366,330 L314,330 L314,302 Z" fill="#031238"/>
+  <path d="M146,182 L206,182 L206,302 L146,302 C112.863,302 86,275.137 86,242 C86,208.863 112.863,182 146,182 Z" fill="url(#leftCyan)"/>
+  <rect x="146" y="248" width="60" height="54" fill="#12d2db"/>
+  <rect x="178" y="222" width="28" height="26" fill="#2afaf0"/>
+  <rect x="206" y="182" width="108" height="120" fill="url(#midTeal)"/>
+  <rect x="314" y="182" width="56" height="56" fill="#062666"/>
+  <path d="M260,238 L426,238 L426,242 C426,275.137 399.137,302 366,302 L260,302 Z" fill="url(#rightNavy)"/>
+  <rect x="260" y="266" width="54" height="36" fill="#186fa8"/>
+  <rect x="260" y="266" width="27" height="18" fill="#1e80bd"/>
+</svg>
