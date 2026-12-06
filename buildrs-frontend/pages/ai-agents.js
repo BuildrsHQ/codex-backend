@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import {
@@ -102,6 +102,19 @@ function formatDuration(start, end, nowMs = Date.now()) {
   if (hours > 0) return `${hours}h ${minutes % 60}m ${seconds % 60}s`;
   return `${minutes}m ${seconds % 60}s`;
 }
+
+// Isolated 1s timer so active sessions tick smoothly without re-rendering the
+// entire page, session table, or diff viewer every second.
+const LiveDuration = memo(function LiveDuration({ startedAt, endedAt, active }) {
+  const [tick, setTick] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active || !startedAt || endedAt) return undefined;
+    setTick(Date.now());
+    const id = setInterval(() => setTick(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [active, startedAt, endedAt]);
+  return <>{formatDuration(startedAt, endedAt, tick)}</>;
+});
 
 function formatClock(value) {
   if (!value) return '--:--:--';
@@ -399,11 +412,11 @@ function ResultPill({ status }) {
   return <span className={`${s.statusPill} ${className}`}>{label}</span>;
 }
 
-function InlineCodeDiff({ file }) {
+const InlineCodeDiff = memo(function InlineCodeDiff({ file }) {
   const [copyStatus, setCopyStatus] = useState('');
-  const rows = inlineDiffRows(file);
-  const additions = rows.filter((row) => row.type === 'added').length;
-  const removals = rows.filter((row) => row.type === 'removed').length;
+  const rows = useMemo(() => inlineDiffRows(file), [file]);
+  const additions = useMemo(() => rows.filter((row) => row.type === 'added').length, [rows]);
+  const removals = useMemo(() => rows.filter((row) => row.type === 'removed').length, [rows]);
   const copyText = file.diff || file.content || '';
 
   const copyChanges = async () => {
@@ -447,7 +460,7 @@ function InlineCodeDiff({ file }) {
       </div>
     </div>
   );
-}
+});
 
 function renderInlineCode(text) {
   const parts = String(text || '').split(/(`[^`]+`|\*\*[^*]+\*\*)/g);
@@ -654,7 +667,7 @@ function AgentApproachCard({ prompt, planSteps, latestLogMessage, time }) {
   );
 }
 
-function AgentResponseCard({ execution, files, running, nowMs }) {
+const AgentResponseCard = memo(function AgentResponseCard({ execution, files, running }) {
   const responseTime = execution.completedAt || execution.updatedAt;
   const fallbackText = running
     ? 'The agent is working on your request. Its response and code changes will appear here.'
@@ -669,7 +682,13 @@ function AgentResponseCard({ execution, files, running, nowMs }) {
           <span>AI Agent</span>
           {execution.model && <span>{execution.model}</span>}
           {(execution.startedAt || execution.createdAt) && (
-            <span>{formatDuration(execution.startedAt || execution.createdAt, endOf(execution), nowMs)}</span>
+            <span>
+              <LiveDuration
+                startedAt={execution.startedAt || execution.createdAt}
+                endedAt={endOf(execution)}
+                active={running}
+              />
+            </span>
           )}
         </div>
         {formatMessageTime(responseTime) && (
@@ -689,9 +708,9 @@ function AgentResponseCard({ execution, files, running, nowMs }) {
       {files.map((file) => <InlineCodeDiff key={file.path} file={file} />)}
     </article>
   );
-}
+});
 
-function SessionRow({ execution, onOpen, nowMs }) {
+const SessionRow = memo(function SessionRow({ execution, onOpen }) {
   const meta = statusMeta(execution.status);
   const progress = progressOf(execution);
   const running = IN_PROGRESS.includes(execution.status);
@@ -717,11 +736,17 @@ function SessionRow({ execution, onOpen, nowMs }) {
           )}
         </span>
       </div>
-      <span className={s.muted}>{formatDuration(execution.startedAt || execution.createdAt, endOf(execution), nowMs)}</span>
+      <span className={s.muted}>
+        <LiveDuration
+          startedAt={execution.startedAt || execution.createdAt}
+          endedAt={endOf(execution)}
+          active={running}
+        />
+      </span>
       <ChevronRight size={16} className={s.chevron} />
     </button>
   );
-}
+});
 
 export function formatModelName(modelId) {
   if (!modelId) return 'Claude Sonnet 3.5';
@@ -1035,7 +1060,7 @@ function ModelPicker({ current, onClose, onSave }) {
   );
 }
 
-function SessionDetail({ execution, liveStream = null, nowMs, tab, onTab, onBack, onTweak, onRefresh, onSubmitTweak, onOpenModelPicker, selectedModel, busy, notice, error, onApprove, onReject, onCancel, onRetry }) {
+function SessionDetail({ execution, liveStream = null, tab, onTab, onBack, onTweak, onRefresh, onSubmitTweak, onOpenModelPicker, selectedModel, busy, notice, error, onApprove, onReject, onCancel, onRetry }) {
   const [confirmReject, setConfirmReject] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [instruction, setInstruction] = useState('');
@@ -1277,7 +1302,11 @@ function SessionDetail({ execution, liveStream = null, nowMs, tab, onTab, onBack
                   Ephemeral Thought
                   {(execution.startedAt || execution.createdAt) && (
                     <span className={s.sessionActivityDuration}>
-                      {formatDuration(execution.startedAt || execution.createdAt, endOf(execution), nowMs)}
+                      <LiveDuration
+                        startedAt={execution.startedAt || execution.createdAt}
+                        endedAt={endOf(execution)}
+                        active={running}
+                      />
                     </span>
                   )}
                 </span>
@@ -1322,7 +1351,7 @@ function SessionDetail({ execution, liveStream = null, nowMs, tab, onTab, onBack
           )}
 
           {(execution.summary || files.length > 0 || running) && (
-            <AgentResponseCard execution={execution} files={files} running={running} nowMs={nowMs} />
+            <AgentResponseCard execution={execution} files={files} running={running} />
           )}
 
           {planSteps.length > 0 && (
@@ -1799,7 +1828,6 @@ function AiAgentsPage() {
   const [loadingSessions, setLoadingSessions] = useState(() => !Array.isArray(cachedSessions));
   const hasLoadedSessionsRef = useRef(Array.isArray(cachedSessions));
   const [liveStreamById, setLiveStreamById] = useState({});
-  const [nowMs, setNowMs] = useState(() => Date.now());
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [actionError, setActionError] = useState('');
@@ -1899,28 +1927,21 @@ function AiAgentsPage() {
   const [model, setModel] = useState(null);
   const [showModelPicker, setShowModelPicker] = useState(false);
 
-  // Live status arrives instantaneously via WebSocket. Smooth 1s timer ticks
-  // locally while any run is active; background poll stays only as a safety net.
+  // Live status arrives instantaneously via WebSocket. Individual timers tick
+  // inside LiveDuration; background poll stays only as a low-frequency safety net.
   const hasWorkingSession = sessions.some((session) => IN_PROGRESS.includes(session.status));
   const hasWaitingSession = sessions.some((session) => REVIEWABLE.includes(session.status));
 
   useEffect(() => {
-    if (!hasWorkingSession) return undefined;
-    setNowMs(Date.now());
-    const tickId = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(tickId);
-  }, [hasWorkingSession]);
-
-  useEffect(() => {
     if (!hasWorkingSession && !hasWaitingSession) return undefined;
-    const interval = setInterval(() => refreshSessions(), hasWorkingSession ? 15000 : 30000);
+    const interval = setInterval(() => refreshSessions(), hasWorkingSession ? 20000 : 45000);
     return () => clearInterval(interval);
   }, [refreshSessions, hasWorkingSession, hasWaitingSession]);
 
   useEffect(() => {
     return subscribeRealtimeDomain(['agents'], () => {
       refreshSessions();
-    }, { debounceMs: 250 });
+    }, { debounceMs: 600 });
   }, [refreshSessions]);
 
   useAgentExecutionRealtime(
@@ -1943,12 +1964,11 @@ function AiAgentsPage() {
           delete next[id];
           return next;
         });
+        if (String(sessionId) === id) {
+          loadSessionDetail(id, { forceRefresh: true });
+        }
       }
-      if (String(sessionId) === id) {
-        loadSessionDetail(id, { forceRefresh: true });
-      }
-      refreshSessions();
-    }, [refreshSessions, sessionId, loadSessionDetail]),
+    }, [sessionId, loadSessionDetail]),
     useCallback((progress) => {
       const id = String(progress.executionId);
       const message = progress.message || progress.status;
@@ -2257,7 +2277,6 @@ function AiAgentsPage() {
           <SessionDetail
             execution={session}
             liveStream={liveStreamById[String(session._id)] || null}
-            nowMs={nowMs}
             tab={activeTab}
             onTab={(next) => {
               setTab(next);
@@ -2620,7 +2639,7 @@ function AiAgentsPage() {
                 </div>
                 {filtered.length ? (
                   filtered.map((item) => (
-                    <SessionRow key={item._id} execution={item} nowMs={nowMs} onOpen={openSession} />
+                    <SessionRow key={item._id} execution={item} onOpen={openSession} />
                   ))
                 ) : (
                   <div className={s.stateBlock}>No sessions match “{search}”.</div>
