@@ -32,6 +32,55 @@
   }
 }
 
+.buildrs-brand-mark {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+.buildrs-logo-holiday {
+  display: none;
+}
+
+.holiday-season .buildrs-logo-default {
+  display: none;
+}
+
+.holiday-season .buildrs-logo-holiday {
+  display: block;
+}
+
+.seasonal-snowfall {
+  position: fixed;
+  z-index: 9999;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.seasonal-snowflake {
+  position: absolute;
+  top: -2rem;
+  left: var(--snow-left);
+  color: rgba(224, 246, 255, 0.62);
+  font-size: var(--snow-size);
+  line-height: 1;
+  text-shadow: 0 0 8px rgba(160, 220, 255, 0.24);
+  animation: seasonal-snowfall var(--snow-duration) var(--snow-delay) linear infinite;
+}
+
+@keyframes seasonal-snowfall {
+  to {
+    transform: translate3d(var(--snow-drift), 110vh, 0) rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seasonal-snowfall {
+    display: none;
+  }
+}
+
 @layer components {
   .cube-container {
     position: fixed;

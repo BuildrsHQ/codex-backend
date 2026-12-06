@@ -12,6 +12,7 @@ import ErrorBoundary from '../components/ErrorBoundary';
 import { ToastContainer } from '../components/Toast';
 import NotificationProvider from '../components/NotificationProvider';
 import MobileDesktopOnly from '../components/MobileDesktopOnly';
+import SeasonalEffects from '../components/SeasonalEffects';
 import ComingSoon, { COMING_SOON_ROUTES } from '../components/ComingSoon';
 import { useRouter } from 'next/router';
 import { scrubEvent, scrubBreadcrumb } from '../lib/sentryPii';
@@ -49,6 +50,7 @@ function MyApp({ Component, pageProps }) {
           <MobileDesktopOnly>
             {comingSoon ? <ComingSoon /> : <Component {...pageProps} />}
           </MobileDesktopOnly>
+          <SeasonalEffects />
           <ToastContainer />
         </NotificationProvider>
       </div>
