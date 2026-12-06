@@ -114,7 +114,7 @@ export default function Changelog() {
         <section className="relative overflow-hidden mt-20 border-t border-[#ffffff0f]">
           <div className="mkt-hero-bg" />
           <div className="relative mx-auto max-w-[1200px] px-5 py-24 text-center sm:px-8">
-            <h2 className="mkt-h2 mx-auto max-w-[560px]">New this week is shipping fast.</h2>
+            <h2 className="mkt-h2 !mx-auto max-w-[560px]">New this week is shipping fast.</h2>
             <p className="mkt-sub mx-auto mt-5 max-w-[400px]">
               The fastest way to test a release is to open the workspace.
             </p>

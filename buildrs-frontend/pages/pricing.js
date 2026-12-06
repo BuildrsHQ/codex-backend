@@ -291,79 +291,89 @@ export default function Pricing() {
 
         {/* Plans */}
         <section className="mx-auto max-w-[1200px] px-5 pb-20 sm:px-8">
-          <StaggerChildren className="grid gap-px overflow-hidden rounded-xl border border-[#ffffff10] bg-[#ffffff10] lg:grid-cols-3" stagger={0.12}>
+          <StaggerChildren className="grid gap-5 md:grid-cols-2 lg:grid-cols-3" stagger={0.08}>
             {PLANS.map((plan) => (
-              <StaggerItem key={plan.name}>
+              <StaggerItem key={plan.name} className="flex">
                 <div
-                  className={`relative h-full bg-[#121821] p-8 ${plan.featured ? 'lg:-my-4 lg:rounded-lg lg:border lg:border-[#12dce580] lg:bg-[#121821]' : ''} ${plan.featured ? 'shadow-[0_0_60px_-20px_rgba(18,220,229,0.35)]' : ''
-                    }`}
+                  className={`mkt-card relative flex w-full flex-col justify-between rounded-2xl border p-7 transition-all ${
+                    plan.featured
+                      ? 'border-[#12dce5]/50 bg-gradient-to-b from-[#0d1d2c] to-[#080f18] shadow-[0_0_50px_-18px_rgba(18,220,229,0.28)]'
+                      : 'border-[#1a2636] bg-[#0a1019] hover:border-[#2a3b52]'
+                  }`}
                 >
-                  {plan.featured && (
-                    <span className={`mkt-pill live absolute right-6 top-6 ${plan.badgeColor}`}>
-                      {plan.badge}
-                    </span>
-                  )}
-                  {!plan.featured && (
-                    <span className={`mkt-pill absolute right-6 top-6 ${plan.badgeColor}`}>
-                      {plan.badge}
-                    </span>
-                  )}
-                  <p className="mkt-mono text-[11px] uppercase tracking-widest text-[#748194]">
-                    {plan.name}
-                  </p>
-                  <p className="mt-2.5 text-[13.5px] text-[#a9b7c4]">{plan.blurb}</p>
-                  <div className="mt-7 flex items-end gap-2">
-                    <span className="text-[44px] font-semibold leading-none tracking-tight text-white">
-                      {getPrice(plan)}
-                    </span>
-                    <span className="mkt-mono pb-1 text-xs text-[#748194]">
-                      {getMonthlyNote(plan)}
-                    </span>
-                  </div>
-                  {yearly && plan.yearlyPrice && plan.price !== 'Custom' && (
-                    <p className="mkt-mono mt-1.5 text-[11px] text-figma-text-faint">
-                      or ${plan.yearlyPrice}/yr billed annually
-                    </p>
-                  )}
-                  {plan.price === 'Custom' && (
-                    <p className="mkt-mono mt-1.5 text-[11px] text-figma-text-faint">
-                      Contact sales for a custom quote
-                    </p>
-                  )}
+                  <div>
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="mkt-mono text-[11.5px] font-semibold uppercase tracking-[0.14em] text-[#94a3b8]">
+                        {plan.name}
+                      </p>
+                      <span className={`mkt-pill ${plan.featured ? 'live' : ''} ${plan.badgeColor}`}>
+                        {plan.badge}
+                      </span>
+                    </div>
 
-                  <Link
-                    href={
-                      user && !plan.comingSoon && plan.tierKey !== 'developer' && plan.tierKey !== 'enterprise'
-                        ? `/billing?upgrade=${plan.tierKey}&interval=${yearly ? 'yearly' : 'monthly'}`
-                        : plan.href
-                    }
-                    className={`mt-7 block rounded-lg py-3 text-center text-[14px] font-medium transition ${plan.featured
-                        ? 'mkt-btn-primary !border-0'
-                        : 'border border-[#ffffff1a] text-white hover:border-[#12dce580] hover:bg-white/5'
+                    <p className="mt-3 min-h-[42px] text-[13.5px] leading-relaxed text-[#a9b7c4]">
+                      {plan.blurb}
+                    </p>
+
+                    <div className="mt-6 flex items-baseline gap-2 border-t border-white/[0.06] pt-6">
+                      <span className="text-[42px] font-bold leading-none tracking-tight text-white">
+                        {getPrice(plan)}
+                      </span>
+                      <span className="mkt-mono text-xs text-[#748194]">
+                        {getMonthlyNote(plan)}
+                      </span>
+                    </div>
+
+                    <p className="mkt-mono mt-2 min-h-[18px] text-[11px] text-[#748194]">
+                      {yearly && plan.yearlyPrice && plan.price !== 'Custom'
+                        ? `or $${plan.yearlyPrice}/yr billed annually`
+                        : plan.price === 'Custom'
+                          ? 'Contact sales for a custom quote'
+                          : 'No credit card required to start'}
+                    </p>
+
+                    <Link
+                      href={
+                        user && !plan.comingSoon && plan.tierKey !== 'developer' && plan.tierKey !== 'enterprise'
+                          ? `/billing?upgrade=${plan.tierKey}&interval=${yearly ? 'yearly' : 'monthly'}`
+                          : plan.href
+                      }
+                      className={`mt-6 block rounded-xl py-3 text-center text-[14px] font-semibold transition ${
+                        plan.featured
+                          ? 'mkt-btn-primary !border-0'
+                          : 'border border-white/[0.12] bg-white/[0.02] text-white hover:border-[#12dce5]/50 hover:bg-[#12dce5]/[0.06]'
                       }`}
-                  >
-                    {plan.cta}
-                  </Link>
+                    >
+                      {plan.cta}
+                    </Link>
 
-                  <ul className="mt-8 space-y-3">
-                    {plan.features.map(([label, on]) => (
-                      <li key={label} className="flex items-start gap-3 text-[13px]">
-                        <span
-                          className={`mkt-mono mt-0.5 flex h-4 w-4 items-center justify-center text-[10px] ${typeof on === 'boolean' ? (on ? 'text-[#12dce5]' : 'text-[#3a3d46]') : 'text-figma-text-faint'
+                    <ul className="mt-7 space-y-3 border-t border-white/[0.06] pt-6">
+                      {plan.features.map(([label, on]) => (
+                        <li key={label} className="flex items-start gap-3 text-[13px] leading-snug">
+                          <span
+                            className={`mkt-mono mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded text-[10px] ${
+                              typeof on === 'boolean'
+                                ? on
+                                  ? 'bg-[#12dce5]/12 text-[#12dce5]'
+                                  : 'text-[#3a4556]'
+                                : 'text-[#748194]'
                             }`}
-                        >
-                          {typeof on === 'boolean' ? (on ? '✓' : '·') : on}
-                        </span>
-                        <span className={typeof on === 'boolean' ? (on ? 'text-[#a9b7c4]' : 'text-figma-text-faint') : 'text-[#a9b7c4]'}>{label}</span>
-                      </li>
-                    ))}
-                  </ul>
+                          >
+                            {typeof on === 'boolean' ? (on ? '✓' : '·') : on}
+                          </span>
+                          <span className={typeof on === 'boolean' ? (on ? 'text-[#cbd5e1]' : 'text-[#5b6778]') : 'text-[#cbd5e1]'}>
+                            {label}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 </div>
               </StaggerItem>
             ))}
           </StaggerChildren>
 
-          <p className="mkt-mono mt-6 text-center text-[11px] text-figma-text-faint">
+          <p className="mkt-mono mt-8 text-center text-[11px] text-figma-text-faint">
             all prices in USD · billed via Paystack &amp; Flutterwave (multi-rail coverage per region) · enterprise has custom terms
           </p>
         </section>
@@ -475,7 +485,7 @@ export default function Pricing() {
           <div className="mkt-hero-bg" />
           <div className="relative mx-auto max-w-[1200px] px-5 py-24 text-center sm:px-8">
             <ScrollReveal>
-              <h2 className="mkt-h2 mx-auto max-w-[600px]">
+              <h2 className="mkt-h2 !mx-auto max-w-[600px]">
                 Start free. Upgrade when it matters.
               </h2>
             </ScrollReveal>

@@ -156,7 +156,7 @@ export default function Careers() {
           <div className="mkt-hero-bg" />
           <div className="relative mx-auto max-w-[1200px] px-5 py-24 text-center sm:px-8">
             <ScrollReveal>
-              <h2 className="mkt-h2 mx-auto max-w-[560px]">Don’t see your role?</h2>
+              <h2 className="mkt-h2 !mx-auto max-w-[560px]">Don’t see your role?</h2>
             </ScrollReveal>
             <ScrollReveal delay={0.1}>
               <p className="mkt-sub mx-auto mt-5 max-w-[400px]">

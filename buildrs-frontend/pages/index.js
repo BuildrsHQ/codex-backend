@@ -1,5 +1,6 @@
 import Head from 'next/head';
 import Link from 'next/link';
+import { motion } from 'framer-motion';
 import SiteShell from '../components/SiteShell';
 import WorkflowDemo from '../components/WorkflowDemo';
 import {
@@ -170,52 +171,43 @@ export default function Index() {
         <MouseGlow />
         <ParticleField count={20} />
         {/* ── Hero ─────────────────────────────────────────── */}
-        <section className="relative overflow-hidden pt-32 pb-16 sm:pt-40">
+        <section className="relative overflow-hidden pt-24 pb-12 sm:pt-28 sm:pb-14">
           <div className="mkt-hero-bg" />
           <div className="mkt-dots" />
-          <div className="relative mx-auto max-w-[1240px] px-5 sm:px-8">
-            <div className="mx-auto max-w-[680px] text-center">
-              <ScrollReveal>
-                <p className="mkt-eyebrow mb-7">
-                  <span className="dot">●</span> buildrs · spec-driven agents with approval gate
-                </p>
-              </ScrollReveal>
-              <ScrollReveal delay={0.1}>
-                <h1 className="mkt-h1">
-                  Spec-driven agents.
-                  <br />
-                  <span className="accent">Your approval</span> before they touch main.
-                </h1>
-              </ScrollReveal>
-              <ScrollReveal delay={0.2}>
-                <p className="mkt-sub mt-7 max-w-[560px] mx-auto">
-                  Buildrs runs AI agents in isolated branches from your spec. They propose changes
-                  you review and approve — nothing merges without checks and your sign-off. Editor,
-                  terminal, git, Figma sync, and live deploys live in one workspace, built for solo builders.
-                </p>
-              </ScrollReveal>
-              <ScrollReveal delay={0.3}>
-                <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
-                  <MagneticButton strength={0.15}>
-                    <Link href="/signup" className="mkt-btn mkt-btn-primary !px-6 !py-3 !text-[15px]">
-                      Start building <span className="mkt-arrow">→</span>
-                    </Link>
-                  </MagneticButton>
-                  <Link href="/demo" className="mkt-btn !px-6 !py-3 !text-[15px]">
-                    Explore the platform <span className="mkt-arrow">↗</span>
+          <div className="relative mx-auto max-w-[1200px] px-5 sm:px-8">
+            <motion.div
+              className="max-w-[700px]"
+              initial={{ opacity: 0, y: 28 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+            >
+              <p className="mkt-eyebrow mb-7">
+                <span className="dot">●</span> buildrs · spec-driven agents with approval gate
+              </p>
+              <h1 className="mkt-h1">
+                Spec-driven agents.{' '}
+                <span className="accent">Your approval</span> before they touch main.
+              </h1>
+              <p className="mkt-sub mt-7 max-w-[560px]">
+                Buildrs runs AI agents in isolated branches from your spec. They propose changes
+                you review and approve — nothing merges without checks and your sign-off. Editor,
+                terminal, git, Figma sync, and live deploys live in one workspace, built for solo builders.
+              </p>
+              <div className="mt-9 flex flex-row flex-nowrap items-center gap-2.5 sm:gap-3">
+                <MagneticButton strength={0.15}>
+                  <Link href="/signup" className="mkt-btn mkt-btn-primary whitespace-nowrap !px-4 sm:!px-6 !py-2.5 sm:!py-3 !text-[13.5px] sm:!text-[15px]">
+                    Start building <span className="mkt-arrow">→</span>
                   </Link>
-                </div>
-                <p className="mkt-mono mt-8 text-xs text-figma-text-faint">
-                  free plan · no credit card · ready in under a minute
-                </p>
-              </ScrollReveal>
-            </div>
+                </MagneticButton>
+                <Link href="/demo" className="mkt-btn whitespace-nowrap !px-4 sm:!px-6 !py-2.5 sm:!py-3 !text-[13.5px] sm:!text-[15px]">
+                  Explore the platform <span className="mkt-arrow">↗</span>
+                </Link>
+              </div>
+              <p className="mkt-mono mt-8 text-xs text-figma-text-faint">
+                free plan · no credit card · ready in under a minute
+              </p>
+            </motion.div>
           </div>
-
-          {/* Self-running product walkthrough, presented as a full-bleed workspace. */}
-          {/* <div className="pdemo-full-bleed mt-16">
-            <WorkflowDemo />
-          </div> */}
         </section>
 
         {/* ── Live strip ───────────────────────────────────── */}
@@ -500,35 +492,6 @@ export default function Index() {
                 </Link>
               </div>
             </ScrollReveal>
-          </div>
-        </section>
-        <section className="mx-auto max-w-[1200px] px-5 sm:px-8 py-14">
-          <p className="mkt-eyebrow mb-3"><span className="dot">●</span> platform · full feature set</p>
-          <h2 className="mkt-h2 text-2xl sm:text-3xl md:text-4xl">All features</h2>
-          <p className="mt-3 max-w-2xl text-[14px] sm:text-[15px] text-[#a9b7c4]">Straight from our codebase — everything we have built, complete or in progress. <span className="mkt-pill live">live</span> is ready today; <span className="mkt-pill partial">partial</span> ships but is still being hardened. Nothing hidden.</p>
-          <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Spec-driven agents (proposed changes + approvals)</p><span className="mkt-pill partial">Partial</span></div></div>
-            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Branch-isolated execution (agent branches)</p><span className="mkt-pill partial">Partial</span></div></div>
-            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">SDD/spec verification (AST)</p><span className="mkt-pill partial">Partial</span></div></div>
-            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">VFS + editor integration</p><span className="mkt-pill partial">Partial</span></div></div>
-            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Real-time co-editing (Yjs)</p><span className="mkt-pill live">Live</span></div></div>
-            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Terminal (node-pty)</p><span className="mkt-pill live">Live</span></div></div>
-            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Git operations (branches/commits/diff)</p><span className="mkt-pill live">Live</span></div></div>
-            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Team rooms &amp; collaboration</p><span className="mkt-pill partial">Coming soon</span></div></div>
-            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Meetings / RTC</p><span className="mkt-pill live">Live</span></div></div>
-            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">AI Pair (chat/session)</p><span className="mkt-pill live">Live</span></div></div>
-            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">AI providers (Groq/Gemini/etc)</p><span className="mkt-pill live">Live</span></div></div>
-            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Multi-rail billing (Paystack/Flutterwave)</p><span className="mkt-pill partial">Partial</span></div></div>
-            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Verified webhooks (Paystack &amp; Flutterwave)</p><span className="mkt-pill live">Live</span></div></div>
-            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Entitlements & credit pool</p><span className="mkt-pill partial">Partial</span></div></div>
-            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Authentication (JWT/OAuth)</p><span className="mkt-pill live">Live</span></div></div>
-            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Projects / Tasks / Teams / Companies</p><span className="mkt-pill live">Live</span></div></div>
-            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Notifications</p><span className="mkt-pill live">Live</span></div></div>
-            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Deployments + VPS/SSH + Docker sandbox</p><span className="mkt-pill partial">Partial</span></div></div>
-            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Pipelines / CI</p><span className="mkt-pill partial">Partial</span></div></div>
-            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Specs CRUD</p><span className="mkt-pill partial">Partial</span></div></div>
-            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">Support tickets + dashboard</p><span className="mkt-pill partial">Partial</span></div></div>
-            <div className="rounded-xl border border-[#ffffff10] bg-[#121821] p-4"><div className="flex items-center justify-between"><p className="text-[13.5px] font-medium text-white">GitHub / Slack / Discord / Figma / Notion / MCP</p><span className="mkt-pill partial">Partial</span></div></div>
           </div>
         </section>
 

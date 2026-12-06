@@ -106,7 +106,18 @@
 .holiday-season .notif-row-card:first-child,
 .holiday-season .set-card,
 .holiday-season .ov-card,
-.holiday-season .dash-card {
+.holiday-season .dash-card,
+.holiday-season .dash-onb-card,
+.holiday-season .mkt-card,
+.holiday-season .pdemo,
+.holiday-season .auth-page .stat-card,
+.holiday-season .auth-page .form-card,
+.holiday-season .blp-card,
+.holiday-season .bill-trial,
+.holiday-season .bill-modal,
+.holiday-season .tsk-delegate-modal,
+.holiday-season .tsk-detail-panel,
+.holiday-season .dbgr-panel {
   position: relative;
   box-shadow:
     inset 0 1px 0 rgba(248, 251, 255, 0.24),
@@ -117,7 +128,16 @@
 .holiday-season .notif-empty-card::after,
 .holiday-season .set-card::after,
 .holiday-season .ov-card::after,
-.holiday-season .dash-card::after {
+.holiday-season .dash-card::after,
+.holiday-season .dash-onb-card::after,
+.holiday-season .mkt-card::after,
+.holiday-season .pdemo::after,
+.holiday-season .auth-page .stat-card::after,
+.holiday-season .auth-page .form-card::after,
+.holiday-season .blp-card::after,
+.holiday-season .bill-trial::after,
+.holiday-season .tsk-delegate-modal::after,
+.holiday-season .dbgr-panel::after {
   content: '';
   position: absolute;
   top: -2px;
@@ -133,8 +153,9 @@
   opacity: 0.88;
 }
 
-/* Subtle crystalline icicle accent on empty/hero cards */
-.holiday-season .notif-empty-card::before {
+/* Subtle crystalline icicle accent on empty/hero & onboarding cards */
+.holiday-season .notif-empty-card::before,
+.holiday-season .dash-onb-card::before {
   content: '';
   position: absolute;
   top: 2px;
@@ -147,13 +168,35 @@
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 11'%3E%3Cpath d='M2 0 L5 0 L3.5 9 Z M12 0 L14.5 0 L13.2 6.5 Z M21 0 L24 0 L22.5 10.5 Z' fill='%23d8f3ff' fill-opacity='0.48'/%3E%3C/svg%3E");
 }
 
+/* Dashboard onboarding selected tile & active step glow */
+.holiday-season .dash-onb-choice.is-selected {
+  position: relative;
+  box-shadow:
+    inset 0 1px 0 rgba(248, 251, 255, 0.28),
+    0 0 18px rgba(18, 220, 229, 0.12);
+}
+
+.holiday-season .dash-onb-step.is-active .dash-onb-step-dot {
+  box-shadow: 0 0 10px rgba(18, 220, 229, 0.65), 0 0 0 3px rgba(214, 243, 255, 0.16);
+}
+
+/* Marketing frosted header rim */
+.holiday-season .mkt-header {
+  box-shadow: inset 0 -1px 0 rgba(214, 243, 255, 0.12);
+}
+
 /* 2. Primary Buttons: Snow-dusted ridge that softly brushes off on hover */
 .holiday-season .ov-btn-primary,
 .holiday-season .btn-workspace.btn-primary,
 .holiday-season .deploy-btn-primary,
 .holiday-season .set-btn-primary,
 .holiday-season .supc-btn-primary,
-.holiday-season .dbgr-btn-primary {
+.holiday-season .dbgr-btn-primary,
+.holiday-season .mkt-btn-primary,
+.holiday-season .dash-onb-cta,
+.holiday-season .blp-btn-primary,
+.holiday-season .auth-page .submit-btn,
+.holiday-season .auth-page .btn-primary {
   position: relative;
 }
 
@@ -162,7 +205,12 @@
 .holiday-season .deploy-btn-primary::after,
 .holiday-season .set-btn-primary::after,
 .holiday-season .supc-btn-primary::after,
-.holiday-season .dbgr-btn-primary::after {
+.holiday-season .dbgr-btn-primary::after,
+.holiday-season .mkt-btn-primary::after,
+.holiday-season .dash-onb-cta::after,
+.holiday-season .blp-btn-primary::after,
+.holiday-season .auth-page .submit-btn::after,
+.holiday-season .auth-page .btn-primary::after {
   content: '';
   position: absolute;
   top: -2px;
@@ -182,7 +230,12 @@
 .holiday-season .deploy-btn-primary:hover::after,
 .holiday-season .set-btn-primary:hover::after,
 .holiday-season .supc-btn-primary:hover::after,
-.holiday-season .dbgr-btn-primary:hover::after {
+.holiday-season .dbgr-btn-primary:hover::after,
+.holiday-season .mkt-btn-primary:hover::after,
+.holiday-season .dash-onb-cta:hover::after,
+.holiday-season .blp-btn-primary:hover::after,
+.holiday-season .auth-page .submit-btn:hover::after,
+.holiday-season .auth-page .btn-primary:hover::after {
   opacity: 0;
   transform: translateY(3px) scaleX(0.92);
 }

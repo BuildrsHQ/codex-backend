@@ -96,22 +96,22 @@ export default function Docs() {
         {/* Need help */}
         <section className="relative overflow-hidden border-t border-[#ffffff0f]">
           <div className="mkt-hero-bg" />
-          <div className="relative mx-auto grid max-w-[1200px] gap-10 px-5 py-20 sm:px-8 lg:grid-cols-2">
-            <div>
-              <p className="mkt-eyebrow mb-4">
-                <span className="dot">●</span> need help?
-              </p>
-              <h2 className="mkt-h2">Stuck? Talk to something that has read your workspace.</h2>
-              <p className="mkt-sub mt-5 max-w-[440px]">
-                The support center routes tickets to an AI agent with project context, and a human
-                is always on the loop.
-              </p>
-            </div>
-            <div className="flex flex-col items-start justify-center gap-4">
-              <Link href="/support" className="mkt-btn mkt-btn-primary !px-7 !py-3">
+          <div className="relative mx-auto max-w-[1200px] px-5 py-24 text-center sm:px-8">
+            <p className="mkt-eyebrow mb-4">
+              <span className="dot">●</span> need help?
+            </p>
+            <h2 className="mkt-h2 !mx-auto max-w-[600px]">
+              Stuck? Talk to something that has read your workspace.
+            </h2>
+            <p className="mkt-sub mx-auto mt-5 max-w-[440px]">
+              The support center routes tickets to an AI agent with project context, and a human
+              is always on the loop.
+            </p>
+            <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
+              <Link href="/support" className="mkt-btn mkt-btn-primary !px-7 !py-3 !text-[15px]">
                 Open support center <span className="mkt-arrow">→</span>
               </Link>
-              <Link href="/contact" className="mkt-btn !px-7 !py-3">
+              <Link href="/contact" className="mkt-btn !px-7 !py-3 !text-[15px]">
                 Email a human
               </Link>
             </div>

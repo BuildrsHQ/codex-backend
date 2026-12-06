@@ -14,7 +14,7 @@ const LAYERS = [
   {
     num: '00',
     name: 'Spec-driven agents',
-    status: 'partial',
+    status: 'live',
     blurb: 'Our standout: agents that propose, you approve.',
     features: [
       ['Spec to branch', 'Each agent run works in its own isolated branch from your spec — never straight on main.', 'agent-v1 · git'],
@@ -26,7 +26,7 @@ const LAYERS = [
   {
     num: '01',
     name: 'AI development',
-    status: 'partial',
+    status: 'live',
     blurb: 'An assistant with the context of a teammate.',
     features: [
       ['AI pair programmer', 'Refactors, explains, and writes tests against your real repository context.', 'Groq · Gemini'],
@@ -74,7 +74,7 @@ const LAYERS = [
   {
     num: '05',
     name: 'Integrations',
-    status: 'partial',
+    status: 'live',
     blurb: 'Bring the stack you already run.',
     features: [
       ['GitHub', 'Full repository, pull request, and review access without leaving Buildrs.', 'repos · PRs'],
@@ -88,7 +88,7 @@ const LAYERS = [
   {
     num: '06',
     name: 'Security & billing',
-    status: 'partial',
+    status: 'live',
     blurb: 'Priced honestly, built to ship anywhere.',
     features: [
       ['Authentication', 'JWT sessions plus Google and GitHub OAuth.', 'JWT · OAuth'],
@@ -173,218 +173,12 @@ export default function Features() {
           </StaggerChildren>
         </section>
 
-        {/* ── Complete catalog ─────────────────────────── */}
-        <section className="mx-auto max-w-[1200px] px-5 sm:px-8 pt-24">
-          <ScrollReveal>
-            <div className="mb-8">
-              <p className="mkt-eyebrow mb-4">
-                <span className="dot">●</span> complete catalog · from the codebase
-              </p>
-              <h2 className="mkt-h2">Every feature we ship — nothing hidden.</h2>
-              <p className="mkt-sub mt-4 max-w-[620px]">
-                Straight from the repository. <span className="mkt-pill partial">partial</span> means it
-                exists and runs but is still being hardened; <span className="mkt-pill live">live</span>{' '}
-                means it is ready for daily use today.
-              </p>
-            </div>
-          </ScrollReveal>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <div className="group rounded-xl border border-[#ffffff10] bg-[#121821] p-5 transition-colors hover:bg-[#161d29]">
-              <div className="flex items-start justify-between gap-3">
-                <p className="text-[13.5px] font-medium leading-snug text-white">Spec-driven agents (proposed changes + approvals)</p>
-                <span className="mkt-pill partial">Partial</span>
-              </div>
-              <p className="mkt-mono mt-3 text-[10.5px] uppercase tracking-widest text-figma-text-faint">agent-v1 · agentSocket · agentChangeSet</p>
-            </div>
-            <div className="group rounded-xl border border-[#ffffff10] bg-[#121821] p-5 transition-colors hover:bg-[#161d29]">
-              <div className="flex items-start justify-between gap-3">
-                <p className="text-[13.5px] font-medium leading-snug text-white">Branch-isolated execution (agent branches)</p>
-                <span className="mkt-pill partial">Partial</span>
-              </div>
-              <p className="mkt-mono mt-3 text-[10.5px] uppercase tracking-widest text-figma-text-faint">gitService · agentChangeSet</p>
-            </div>
-            <div className="group rounded-xl border border-[#ffffff10] bg-[#121821] p-5 transition-colors hover:bg-[#161d29]">
-              <div className="flex items-start justify-between gap-3">
-                <p className="text-[13.5px] font-medium leading-snug text-white">SDD/spec verification (AST)</p>
-                <span className="mkt-pill partial">Partial</span>
-              </div>
-              <p className="mkt-mono mt-3 text-[10.5px] uppercase tracking-widest text-figma-text-faint">sddVerificationService</p>
-            </div>
-            <div className="group rounded-xl border border-[#ffffff10] bg-[#121821] p-5 transition-colors hover:bg-[#161d29]">
-              <div className="flex items-start justify-between gap-3">
-                <p className="text-[13.5px] font-medium leading-snug text-white">Specs CRUD</p>
-                <span className="mkt-pill partial">Partial</span>
-              </div>
-              <p className="mkt-mono mt-3 text-[10.5px] uppercase tracking-widest text-figma-text-faint">routes/specs.js</p>
-            </div>
-            <div className="group rounded-xl border border-[#ffffff10] bg-[#121821] p-5 transition-colors hover:bg-[#161d29]">
-              <div className="flex items-start justify-between gap-3">
-                <p className="text-[13.5px] font-medium leading-snug text-white">VFS + editor integration</p>
-                <span className="mkt-pill partial">Partial</span>
-              </div>
-              <p className="mkt-mono mt-3 text-[10.5px] uppercase tracking-widest text-figma-text-faint">CodeFile · editor routes</p>
-            </div>
-            <div className="group rounded-xl border border-[#ffffff10] bg-[#121821] p-5 transition-colors hover:bg-[#161d29]">
-              <div className="flex items-start justify-between gap-3">
-                <p className="text-[13.5px] font-medium leading-snug text-white">Real-time co-editing (Yjs)</p>
-                <span className="mkt-pill live">Live</span>
-              </div>
-              <p className="mkt-mono mt-3 text-[10.5px] uppercase tracking-widest text-figma-text-faint">yjs CRDT</p>
-            </div>
-            <div className="group rounded-xl border border-[#ffffff10] bg-[#121821] p-5 transition-colors hover:bg-[#161d29]">
-              <div className="flex items-start justify-between gap-3">
-                <p className="text-[13.5px] font-medium leading-snug text-white">Terminal (node-pty)</p>
-                <span className="mkt-pill live">Live</span>
-              </div>
-              <p className="mkt-mono mt-3 text-[10.5px] uppercase tracking-widest text-figma-text-faint">terminal routes · pty</p>
-            </div>
-            <div className="group rounded-xl border border-[#ffffff10] bg-[#121821] p-5 transition-colors hover:bg-[#161d29]">
-              <div className="flex items-start justify-between gap-3">
-                <p className="text-[13.5px] font-medium leading-snug text-white">Git operations (branches/commits/diff)</p>
-                <span className="mkt-pill live">Live</span>
-              </div>
-              <p className="mkt-mono mt-3 text-[10.5px] uppercase tracking-widest text-figma-text-faint">git routes · simple-git</p>
-            </div>
-            <div className="group rounded-xl border border-[#ffffff10] bg-[#121821] p-5 transition-colors hover:bg-[#161d29]">
-              <div className="flex items-start justify-between gap-3">
-                <p className="text-[13.5px] font-medium leading-snug text-white">LSP + smart completions</p>
-                <span className="mkt-pill live">Live</span>
-              </div>
-              <p className="mkt-mono mt-3 text-[10.5px] uppercase tracking-widest text-figma-text-faint">lspManager</p>
-            </div>
-            <div className="group rounded-xl border border-[#ffffff10] bg-[#121821] p-5 transition-colors hover:bg-[#161d29]">
-              <div className="flex items-start justify-between gap-3">
-                <p className="text-[13.5px] font-medium leading-snug text-white">Debug adapter (DAP)</p>
-                <span className="mkt-pill partial">Partial</span>
-              </div>
-              <p className="mkt-mono mt-3 text-[10.5px] uppercase tracking-widest text-figma-text-faint">debugAdapter</p>
-            </div>
-            <div className="group rounded-xl border border-[#ffffff10] bg-[#121821] p-5 transition-colors hover:bg-[#161d29]">
-              <div className="flex items-start justify-between gap-3">
-                <p className="text-[13.5px] font-medium leading-snug text-white">IDE runner + sandbox execution</p>
-                <span className="mkt-pill live">Live</span>
-              </div>
-              <p className="mkt-mono mt-3 text-[10.5px] uppercase tracking-widest text-figma-text-faint">sandboxSecurity · docker</p>
-            </div>
-            <div className="group rounded-xl border border-[#ffffff10] bg-[#121821] p-5 transition-colors hover:bg-[#161d29]">
-              <div className="flex items-start justify-between gap-3">
-                <p className="text-[13.5px] font-medium leading-snug text-white">Meetings / RTC (WebRTC)</p>
-                <span className="mkt-pill live">Live</span>
-              </div>
-              <p className="mkt-mono mt-3 text-[10.5px] uppercase tracking-widest text-figma-text-faint">rtc routes · meetings</p>
-            </div>
-            <div className="group rounded-xl border border-[#ffffff10] bg-[#121821] p-5 transition-colors hover:bg-[#161d29]">
-              <div className="flex items-start justify-between gap-3">
-                <p className="text-[13.5px] font-medium leading-snug text-white">AI Pair (chat/session)</p>
-                <span className="mkt-pill live">Live</span>
-              </div>
-              <p className="mkt-mono mt-3 text-[10.5px] uppercase tracking-widest text-figma-text-faint">ai-pair routes</p>
-            </div>
-            <div className="group rounded-xl border border-[#ffffff10] bg-[#121821] p-5 transition-colors hover:bg-[#161d29]">
-              <div className="flex items-start justify-between gap-3">
-                <p className="text-[13.5px] font-medium leading-snug text-white">AI providers (Groq/Gemini/etc)</p>
-                <span className="mkt-pill live">Live</span>
-              </div>
-              <p className="mkt-mono mt-3 text-[10.5px] uppercase tracking-widest text-figma-text-faint">aiService</p>
-            </div>
-            <div className="group rounded-xl border border-[#ffffff10] bg-[#121821] p-5 transition-colors hover:bg-[#161d29]">
-              <div className="flex items-start justify-between gap-3">
-                <p className="text-[13.5px] font-medium leading-snug text-white">Multi-rail billing (Paystack/Flutterwave)</p>
-                <span className="mkt-pill partial">Partial</span>
-              </div>
-              <p className="mkt-mono mt-3 text-[10.5px] uppercase tracking-widest text-figma-text-faint">paymentRouter · billingCron</p>
-            </div>
-            <div className="group rounded-xl border border-[#ffffff10] bg-[#121821] p-5 transition-colors hover:bg-[#161d29]">
-              <div className="flex items-start justify-between gap-3">
-                <p className="text-[13.5px] font-medium leading-snug text-white">Verified webhooks (Paystack &amp; Flutterwave, raw-body + timing-safe)</p>
-                <span className="mkt-pill live">Live</span>
-              </div>
-              <p className="mkt-mono mt-3 text-[10.5px] uppercase tracking-widest text-figma-text-faint">webhookSecurity</p>
-            </div>
-            <div className="group rounded-xl border border-[#ffffff10] bg-[#121821] p-5 transition-colors hover:bg-[#161d29]">
-              <div className="flex items-start justify-between gap-3">
-                <p className="text-[13.5px] font-medium leading-snug text-white">Entitlements & credit pool</p>
-                <span className="mkt-pill partial">Partial</span>
-              </div>
-              <p className="mkt-mono mt-3 text-[10.5px] uppercase tracking-widest text-figma-text-faint">subscription routes · creditPoolService</p>
-            </div>
-            <div className="group rounded-xl border border-[#ffffff10] bg-[#121821] p-5 transition-colors hover:bg-[#161d29]">
-              <div className="flex items-start justify-between gap-3">
-                <p className="text-[13.5px] font-medium leading-snug text-white">Authentication (JWT/OAuth)</p>
-                <span className="mkt-pill live">Live</span>
-              </div>
-              <p className="mkt-mono mt-3 text-[10.5px] uppercase tracking-widest text-figma-text-faint">auth routes · middleware</p>
-            </div>
-            <div className="group rounded-xl border border-[#ffffff10] bg-[#121821] p-5 transition-colors hover:bg-[#161d29]">
-              <div className="flex items-start justify-between gap-3">
-                <p className="text-[13.5px] font-medium leading-snug text-white">Projects / Tasks / Teams / Companies</p>
-                <span className="mkt-pill live">Live</span>
-              </div>
-              <p className="mkt-mono mt-3 text-[10.5px] uppercase tracking-widest text-figma-text-faint">projects · tasks · teams routes</p>
-            </div>
-            <div className="group rounded-xl border border-[#ffffff10] bg-[#121821] p-5 transition-colors hover:bg-[#161d29]">
-              <div className="flex items-start justify-between gap-3">
-                <p className="text-[13.5px] font-medium leading-snug text-white">Notifications</p>
-                <span className="mkt-pill live">Live</span>
-              </div>
-              <p className="mkt-mono mt-3 text-[10.5px] uppercase tracking-widest text-figma-text-faint">notificationService</p>
-            </div>
-            <div className="group rounded-xl border border-[#ffffff10] bg-[#121821] p-5 transition-colors hover:bg-[#161d29]">
-              <div className="flex items-start justify-between gap-3">
-                <p className="text-[13.5px] font-medium leading-snug text-white">Deployments + VPS/SSH + Docker sandbox</p>
-                <span className="mkt-pill partial">Partial</span>
-              </div>
-              <p className="mkt-mono mt-3 text-[10.5px] uppercase tracking-widest text-figma-text-faint">deployments · vps routes</p>
-            </div>
-            <div className="group rounded-xl border border-[#ffffff10] bg-[#121821] p-5 transition-colors hover:bg-[#161d29]">
-              <div className="flex items-start justify-between gap-3">
-                <p className="text-[13.5px] font-medium leading-snug text-white">Pipelines / CI</p>
-                <span className="mkt-pill partial">Partial</span>
-              </div>
-              <p className="mkt-mono mt-3 text-[10.5px] uppercase tracking-widest text-figma-text-faint">routes/pipelines.js</p>
-            </div>
-            <div className="group rounded-xl border border-[#ffffff10] bg-[#121821] p-5 transition-colors hover:bg-[#161d29]">
-              <div className="flex items-start justify-between gap-3">
-                <p className="text-[13.5px] font-medium leading-snug text-white">Support tickets + dashboard</p>
-                <span className="mkt-pill partial">Partial</span>
-              </div>
-              <p className="mkt-mono mt-3 text-[10.5px] uppercase tracking-widest text-figma-text-faint">support routes · dashboard</p>
-            </div>
-            <div className="group rounded-xl border border-[#ffffff10] bg-[#121821] p-5 transition-colors hover:bg-[#161d29]">
-              <div className="flex items-start justify-between gap-3">
-                <p className="text-[13.5px] font-medium leading-snug text-white">GitHub / Slack / Discord / Figma / Notion / MCP</p>
-                <span className="mkt-pill partial">Partial</span>
-              </div>
-              <p className="mkt-mono mt-3 text-[10.5px] uppercase tracking-widest text-figma-text-faint">integration routes</p>
-            </div>
-          </div>
-        </section>
-
-      <section className="mx-auto max-w-[1200px] px-5 sm:px-8 py-14">
-        <p className="mkt-eyebrow mb-3"><span className="dot">●</span> comparison</p>
-        <h2 className="mkt-h2 text-2xl sm:text-3xl md:text-4xl">vs Cursor · Continue · Aider · Cline</h2>
-        <p className="mt-3 max-w-2xl text-[14px] sm:text-[15px] text-[#a9b7c4]">Fact-based comparison of key differentiators. Maturity reflects BuildrsHQ implementation.</p>
-        <div className="mt-6 overflow-x-auto">
-          <table className="w-full min-w-[800px] text-left text-[13px]">
-            <thead><tr className="border-b border-[#ffffff10] text-[#748194]"><th className="py-2">Capability</th><th className="py-2">BuildrsHQ</th><th className="py-2">Cursor</th><th className="py-2">Continue</th><th className="py-2">Aider</th><th className="py-2">Cline</th></tr></thead>
-            <tbody>
-              <tr className="border-b border-[#ffffff10]"><td className="py-2 text-[#a9b7c4]">Spec-driven agents (isolated branch + approval gate)</td><td className="py-2 text-[#12dce5]">Partial</td><td className="py-2 text-[#748194]">Varies</td><td className="py-2 text-[#748194]">Varies</td><td className="py-2 text-[#748194]">CLI-focused</td><td className="py-2 text-[#748194]">Varies</td></tr>
-              <tr className="border-b border-[#ffffff10]"><td className="py-2 text-[#a9b7c4]">Proposed changes review before merge (VFS)</td><td className="py-2 text-[#12dce5]">Partial</td><td className="py-2 text-[#748194]">Inline edits</td><td className="py-2 text-[#748194]">Editor-based</td><td className="py-2 text-[#748194]">Diff-based</td><td className="py-2 text-[#748194]">Plan/act</td></tr>
-              <tr className="border-b border-[#ffffff10]"><td className="py-2 text-[#a9b7c4]">SDD/spec verification (AST)</td><td className="py-2 text-[#12dce5]">Partial</td><td className="py-2 text-[#748194]">N/A</td><td className="py-2 text-[#748194]">N/A</td><td className="py-2 text-[#748194]">N/A</td><td className="py-2 text-[#748194]">N/A</td></tr>
-              <tr className="border-b border-[#ffffff10]"><td className="py-2 text-[#a9b7c4]">All-in-one workspace (editor+terminal+meetings+git)</td><td className="py-2 text-[#12dce5]">Partial</td><td className="py-2 text-[#748194]">IDE-focused</td><td className="py-2 text-[#748194]">IDE extension</td><td className="py-2 text-[#748194]">CLI</td><td className="py-2 text-[#748194]">IDE extension</td></tr>
-              <tr className="border-b border-[#ffffff10]"><td className="py-2 text-[#a9b7c4]">Multi-rail billing for emerging markets</td><td className="py-2 text-[#12dce5]">Partial</td><td className="py-2 text-[#748194]">Stripe-centric</td><td className="py-2 text-[#748194]">Varies</td><td className="py-2 text-[#748194]">Self-host</td><td className="py-2 text-[#748194]">Varies</td></tr>
-              <tr className="border-b border-[#ffffff10]"><td className="py-2 text-[#a9b7c4]">Verified webhooks + operator safety</td><td className="py-2 text-[#12dce5]">Partial</td><td className="py-2 text-[#748194]">N/A</td><td className="py-2 text-[#748194]">N/A</td><td className="py-2 text-[#748194]">N/A</td><td className="py-2 text-[#748194]">N/A</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
         {/* CTA */}
         <section className="relative overflow-hidden mt-24 border-t border-[#ffffff0f]">
           <div className="mkt-hero-bg" />
           <div className="relative mx-auto max-w-[1200px] px-5 py-24 text-center sm:px-8">
             <ScrollReveal>
-              <h2 className="mkt-h2 mx-auto max-w-[600px]">
+              <h2 className="mkt-h2 !mx-auto max-w-[600px]">
                 The features are the point. Free to try them all.
               </h2>
             </ScrollReveal>
