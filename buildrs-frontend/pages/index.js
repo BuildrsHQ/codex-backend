@@ -131,6 +131,25 @@ const RUN = [
   },
 ];
 
+const SHIPPED_APPS = [
+  {
+    name: 'ClaCord',
+    url: 'https://clacord.buildrshq.dev/',
+    domain: 'clacord.buildrshq.dev',
+    image: '/shipped/clacord.png',
+    tag: 'Community Chat',
+    desc: 'Private servers, channels, invite codes, and live persistent group messaging.',
+  },
+  {
+    name: 'Gamify',
+    url: 'https://gamify.buildrshq.dev/',
+    domain: 'gamify.buildrshq.dev',
+    image: '/shipped/gamify.png',
+    tag: 'Play-Money Casino',
+    desc: 'Six classic casino games with play-money stakes, daily challenges, and weekly leaderboards.',
+  },
+];
+
 const WHY = [
   {
     num: '01',
@@ -434,30 +453,53 @@ export default function Index() {
           </div>
         </section>
 
-        {/* ── Community ────────────────────────────────────── */}
+        {/* ── Shipped on Buildrs ───────────────────────────── */}
         <section className="mx-auto max-w-[1200px] px-5 pb-24 sm:px-8">
           <ScrollReveal>
             <div className="mb-10">
               <p className="mkt-eyebrow mb-4">
-                <span className="dot">●</span> community
+                <span className="dot">●</span> shipped on buildrs
               </p>
-              <h2 className="mkt-h2">Built in the open. Join in.</h2>
+              <h2 className="mkt-h2">Real apps, shipped by real builders.</h2>
+              <p className="mkt-sub mt-4 max-w-[560px]">
+                Built, reviewed, and deployed live on BuildrsHQ subdomains.
+              </p>
             </div>
           </ScrollReveal>
-          <StaggerChildren className="mkt-grid grid-cols-1 md:grid-cols-3" stagger={0.08}>
-            {[
-
-              { name: 'Discord', handle: 'buildrshq community', desc: 'Talk to the builders — dev, feedback, and showcase.' },
-            ].map((c) => (
-              <StaggerItem key={c.name}>
-                <div className="mkt-cell h-full">
-                  <div className="flex items-center justify-between">
-                    <h3 className="mkt-h3">{c.name}</h3>
-                    <span className="mkt-link-arrow">↗</span>
+          <StaggerChildren className="grid grid-cols-1 gap-6 md:grid-cols-2" stagger={0.1}>
+            {SHIPPED_APPS.map((app) => (
+              <StaggerItem key={app.name}>
+                <a
+                  href={app.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mkt-card group flex h-full flex-col overflow-hidden rounded-2xl border border-[#ffffff14] bg-[#0a1019] transition-all hover:border-[#12dce5]/45"
+                >
+                  <div className="relative aspect-[16/10] w-full overflow-hidden border-b border-[#ffffff10] bg-[#060910]">
+                    <img
+                      src={app.image}
+                      alt={`${app.name} — shipped on BuildrsHQ`}
+                      className="h-full w-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.02]"
+                    />
                   </div>
-                  <p className="mkt-mono mt-1.5 text-xs text-[#748194]">{c.handle}</p>
-                  <p className="mt-3 text-[13.5px] leading-relaxed text-[#a9b7c4]">{c.desc}</p>
-                </div>
+                  <div className="flex flex-1 flex-col justify-between p-6">
+                    <div>
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-2.5">
+                          <h3 className="mkt-h3 text-white">{app.name}</h3>
+                          <span className="mkt-mono rounded bg-[#12dce5]/10 px-2 py-0.5 text-[10.5px] text-[#12dce5]">
+                            {app.tag}
+                          </span>
+                        </div>
+                        <span className="mkt-link-arrow">↗</span>
+                      </div>
+                      <p className="mt-2.5 text-[13.5px] leading-relaxed text-[#a9b7c4]">{app.desc}</p>
+                    </div>
+                    <p className="mkt-mono mt-4 text-[11.5px] text-[#748194] group-hover:text-[#12dce5]">
+                      {app.domain}
+                    </p>
+                  </div>
+                </a>
               </StaggerItem>
             ))}
           </StaggerChildren>
