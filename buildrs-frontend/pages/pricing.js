@@ -348,24 +348,32 @@ export default function Pricing() {
                     </Link>
 
                     <ul className="mt-7 space-y-3 border-t border-white/[0.06] pt-6">
-                      {plan.features.map(([label, on]) => (
-                        <li key={label} className="flex items-start gap-3 text-[13px] leading-snug">
-                          <span
-                            className={`mkt-mono mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded text-[10px] ${
-                              typeof on === 'boolean'
-                                ? on
-                                  ? 'bg-[#12dce5]/12 text-[#12dce5]'
-                                  : 'text-[#3a4556]'
-                                : 'text-[#748194]'
-                            }`}
-                          >
-                            {typeof on === 'boolean' ? (on ? '✓' : '·') : on}
-                          </span>
-                          <span className={typeof on === 'boolean' ? (on ? 'text-[#cbd5e1]' : 'text-[#5b6778]') : 'text-[#cbd5e1]'}>
-                            {label}
-                          </span>
-                        </li>
-                      ))}
+                      {plan.features.map(([label, on]) => {
+                        const isBool = typeof on === 'boolean';
+                        return (
+                          <li key={label} className="flex items-start gap-3 text-[13px] leading-snug">
+                            <span
+                              className={`mkt-mono mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded text-[10px] ${
+                                isBool
+                                  ? on
+                                    ? 'bg-[#12dce5]/12 text-[#12dce5]'
+                                    : 'text-[#3a4556]'
+                                  : 'bg-white/[0.04] text-[#64748b]'
+                              }`}
+                            >
+                              {isBool ? (on ? '✓' : '·') : '—'}
+                            </span>
+                            <span className={isBool ? (on ? 'text-[#cbd5e1]' : 'text-[#5b6778]') : 'text-[#94a3b8]'}>
+                              {label}
+                              {!isBool && (
+                                <span className="mkt-mono ml-2 inline-block rounded bg-white/[0.05] px-1.5 py-0.5 text-[10.5px] text-[#748194]">
+                                  {on}
+                                </span>
+                              )}
+                            </span>
+                          </li>
+                        );
+                      })}
                     </ul>
                   </div>
                 </div>
