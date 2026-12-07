@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import Sidebar from '../components/Sidebar';
 import AuthGuard from '../components/AuthGuard';
+import BuildrsMascot from '../components/BuildrsMascot';
 import { AgentCoreGlyph, BlueprintRepoGlyph } from '../components/DashboardIcons';
 import useAuthStore from '../store/authStore';
 import { useCurrentCompany } from '../hooks/useCurrentCompany';
@@ -2659,7 +2660,14 @@ function AiAgentsPage() {
               </div>
 
               <div className={s.emptyCard}>
-                <div className={s.emptyIcon}><Terminal size={26} /></div>
+                <div className="mb-3 flex justify-center">
+                  <BuildrsMascot
+                    variant="approval"
+                    size={88}
+                    showSpeech
+                    speechText="Staged on branch — ready for your sign-off ✓"
+                  />
+                </div>
                 <h2 className={s.emptyTitle}>No Active Agent Sessions</h2>
                 <p className={s.emptyText}>
                   AI agent sessions are automatically created when you delegate tasks from the Tasks board.

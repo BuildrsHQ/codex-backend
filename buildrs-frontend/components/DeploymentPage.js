@@ -961,6 +961,9 @@ export default function DeploymentPage() {
                         <div className="deploy-detail-title">
                           <div className="deploy-detail-name-row">
                             <h1 className="deploy-title deploy-title-sm">{projectNameFor(detail)}</h1>
+                            {!TERMINAL.includes(detail.status) && (
+                              <BuildrsMascot variant="deploy" size={32} interactive={false} />
+                            )}
                             <span className={`deploy-pill ${statusMeta(detail.status).cls}`}>
                               <span className="deploy-pill-dot" />{statusMeta(detail.status).label}
                             </span>

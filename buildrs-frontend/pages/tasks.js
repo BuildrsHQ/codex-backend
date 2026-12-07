@@ -9,6 +9,7 @@ import useProjectRealtime from '../lib/useProjectRealtime';
 import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 import CreateTaskWizard from '../components/CreateTaskWizard';
 import PageHeader from '../components/PageHeader';
+import BuildrsMascot from '../components/BuildrsMascot';
 import FigmaFramePicker from '../components/figma/FigmaFramePicker';
 import BrandIcon from '../components/BrandIcon';
 import {
@@ -601,7 +602,7 @@ export default function Tasks() {
                     <TasksBoardSkeleton />
                   ) : boardIsEmpty ? (
                     <section className="tsk-empty-state">
-                      <span className="tsk-empty-icon"><EmptySchematic variant="tasks" className="w-11 h-11" /></span>
+                      <BuildrsMascot variant="welcome" size={84} className="mb-3" />
                       <h2>Create your first task</h2>
                       <p>Start by creating a task to begin planning, assigning work, and tracking progress</p>
                       <button type="button" className="btn-workspace btn-primary tsk-empty-cta" onClick={() => setShowWizard(true)}>

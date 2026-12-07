@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import useAuthStore from '../store/authStore';
 import SiteShell from '../components/SiteShell';
+import BuildrsMascot from '../components/BuildrsMascot';
 import {
   ScrollReveal,
   StaggerChildren,
@@ -301,6 +302,17 @@ export default function Pricing() {
                       : 'border-[#1a2636] bg-[#0a1019] hover:border-[#2a3b52]'
                   }`}
                 >
+                  {plan.featured && (
+                    <div className="pointer-events-auto absolute -top-[46px] right-5 z-20 hidden lg:block">
+                      <BuildrsMascot
+                        variant="welcome"
+                        peeking
+                        size={74}
+                        speechAlign="right"
+                        speechText="Most solo builders pick Pro ✓"
+                      />
+                    </div>
+                  )}
                   <div>
                     <div className="flex items-center justify-between gap-3">
                       <p className="mkt-mono text-[11.5px] font-semibold uppercase tracking-[0.14em] text-[#94a3b8]">

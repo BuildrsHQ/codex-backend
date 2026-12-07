@@ -8,6 +8,7 @@ import { rateLimit, resetRateLimit, validate, createSubmitGuard } from '../lib/s
 import useToastStore from '../store/toastStore';
 import DevGate from '../components/DevGate';
 import BrandLogo from '../components/BrandLogo';
+import BuildrsMascot from '../components/BuildrsMascot';
 
 function formatLatency(ms) {
   if (ms == null) return '--';
@@ -259,7 +260,16 @@ export default function SignIn() {
         </div>
 
         <div className="right-panel">
-          <div className="form-wrapper">
+          <div className="form-wrapper relative">
+            <div className="pointer-events-auto absolute -top-3 right-0 z-20 hidden sm:block">
+              <BuildrsMascot
+                variant="welcome"
+                peeking
+                size={72}
+                speechAlign="right"
+                speechText="Welcome back — let’s ship ✓"
+              />
+            </div>
             <Link href="/" className="mobile-logo">
               <BrandLogo />
             </Link>

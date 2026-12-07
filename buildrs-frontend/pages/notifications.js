@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import Sidebar from '../components/Sidebar';
 import AuthGuard from '../components/AuthGuard';
+import BuildrsMascot from '../components/BuildrsMascot';
 import useAuthStore from '../store/authStore';
 import useToastStore from '../store/toastStore';
 import { subscribeRealtimeDomain } from '../lib/realtimeClient';
@@ -362,9 +363,13 @@ export default function Notifications() {
                 </div>
               ) : list.length === 0 ? (
                 <div className="notif-empty-card">
-                  <div className="notif-empty-icon">
-                    <BellOff className="w-6 h-6 stroke-[1.5]" />
-                  </div>
+                  <BuildrsMascot
+                    variant="companion"
+                    size={84}
+                    showSpeech
+                    speechText="All quiet here ✓"
+                    className="mb-3"
+                  />
                   <p className="notif-empty-eyebrow">ZERO_NOTIFICATIONS</p>
                   <h2 className="notif-empty-title">No Notification Received</h2>
                   <p className="notif-muted">All your notifications activities on the platform will be shown here</p>

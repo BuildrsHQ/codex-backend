@@ -6,6 +6,7 @@ import AuthGuard from '../components/AuthGuard';
 import useAuthStore from '../store/authStore';
 import CreateProjectWizard from '../components/CreateProjectWizard';
 import ProjectDetails from '../components/ProjectDetails';
+import BuildrsMascot from '../components/BuildrsMascot';
 import { EmptySchematic, ProjectMarkGlyph } from '../components/DashboardIcons';
 import { agentApi, apiFetch, peekApiCache, projectApi } from '../lib/api';
 import { deploymentMatchesProject, enrichProjectsWithLiveData, normalizeId } from '../lib/projectMetrics';
@@ -476,7 +477,13 @@ export default function Projects() {
                 <ProjectsGridSkeleton />
               ) : projects.length === 0 ? (
                 <section className="flex min-h-[400px] flex-1 flex-col items-center justify-center rounded-xl border border-white/[0.08] bg-[#101d2c]/90 px-6 py-12 text-center shadow-[0_14px_34px_rgba(0,0,0,0.18)]">
-                  <EmptySchematic variant="projects" className="mb-4 h-14 w-14" />
+                  <BuildrsMascot
+                    variant="welcome"
+                    size={88}
+                    showSpeech
+                    speechText="Let’s spin up your first project!"
+                    className="mb-4"
+                  />
                   <h2 className="text-[18px] font-semibold tracking-tight text-white">No projects yet</h2>
                   <p className="mt-2 max-w-md text-[13px] leading-relaxed text-[#9aaeba]">
                     You haven’t added any projects yet. Create a new project from scratch or import a repository from GitHub.

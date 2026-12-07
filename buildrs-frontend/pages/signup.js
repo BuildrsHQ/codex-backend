@@ -6,6 +6,7 @@ import { authApi } from '../lib/api';
 import { rateLimit, resetRateLimit, validate, getPasswordStrength, createSubmitGuard } from '../lib/security';
 import DevGate from '../components/DevGate';
 import BrandLogo from '../components/BrandLogo';
+import BuildrsMascot from '../components/BuildrsMascot';
 
 const submitGuard = createSubmitGuard();
 
@@ -135,7 +136,16 @@ export default function SignUp() {
         </div>
 
         <div className="right-panel">
-          <div className="form-wrapper">
+          <div className="form-wrapper relative">
+            <div className="pointer-events-auto absolute -top-3 right-0 z-20 hidden sm:block">
+              <BuildrsMascot
+                variant="welcome"
+                peeking
+                size={72}
+                speechAlign="right"
+                speechText="Ready in under a minute ✓"
+              />
+            </div>
             <Link href="/" className="mobile-logo">
               <BrandLogo />
             </Link>

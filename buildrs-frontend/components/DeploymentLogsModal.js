@@ -247,6 +247,9 @@ export function DeploymentLogsModal({ deploymentId, onClose, onUpdate }) {
       >
         {/* Header */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', padding: '0.9rem 1.1rem', borderBottom: '1px solid var(--figma-border-strong)' }}>
+          {inFlight && (
+            <BuildrsMascot variant="deploy" size={28} interactive={false} />
+          )}
           <span
             className="pill pill-mono"
             style={

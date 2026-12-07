@@ -8,6 +8,7 @@ import useAuthStore from '../store/authStore';
 import { apiFetch, peekApiCache, projectApi } from '../lib/api';
 import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 import PageHeader from '../components/PageHeader';
+import BuildrsMascot from '../components/BuildrsMascot';
 import { EmptySchematic, SpecContractGlyph } from '../components/DashboardIcons';
 
 const CHECK_TYPES = ['code_pattern', 'test_name', 'file_exists', 'ast_import', 'route', 'contract_test', 'ai_review', 'manual'];
@@ -628,7 +629,7 @@ export default function SpecsPage() {
                   </div>
                   {loading ? <SpecsLibraryListSkeleton /> : specs.length === 0 ? (
                     <div className="specs-empty">
-                      <EmptySchematic variant="specs" className="w-12 h-12" />
+                      <BuildrsMascot variant="approval" size={76} className="mb-2" />
                       <p>No specs in this project</p>
                       <span>Create a scoped contract with requirements agents can check against code.</span>
                       <button className="ov-btn-primary" type="button" onClick={() => openEditor()}><Plus className="w-3.5 h-3.5 stroke-[2.2]" /> Create first spec</button>
