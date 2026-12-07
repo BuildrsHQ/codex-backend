@@ -278,10 +278,20 @@ async function runCommand({ remoteDir, cmd, language, timeoutMs = DEFAULT_TIMEOU
   return { stdout: output, stderr: '' };
 }
 
+/**
+ * Removal command for the uploaded workspace. The dir may be chowned to root
+ * (so the container can write it), which the non-root SSH user cannot delete;
+ * fall back to `sudo -n` and never fail the caller on cleanup.
+ */
+function buildCleanupCommand(remoteDir) {
+  const q = shellQuote(remoteDir);
+  return `rm -rf -- ${q} 2>/dev/null || sudo -n rm -rf -- ${q} 2>/dev/null || true`;
+}
+
 async function cleanup(remoteDir) {
   if (!remoteDir) return;
   try {
-    await sshExec(`rm -rf -- ${shellQuote(remoteDir)}`, { timeoutMs: 20000 });
+    await sshExec(buildCleanupCommand(remoteDir), { timeoutMs: 20000 });
   } catch { /* best effort */ }
 }
 
@@ -290,5 +300,5 @@ module.exports = {
   sync,
   runCommand,
   cleanup,
-  _internals: { config, sanitizeId, shellQuote, buildSyncCommand },
+  _internals: { config, sanitizeId, shellQuote, buildSyncCommand, buildCleanupCommand },
 };
