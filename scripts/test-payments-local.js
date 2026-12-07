@@ -158,6 +158,41 @@ axios.post = async function patchedPost(url, data, cfg) {
   assert(sched && sched.provider === 'paystack' && sched.chargeType === 'recurring', 'recurring schedule not created');
   assert(sub && sub.paymentId === 'AUTH_local_test', 'subscription paymentId not stored');
 
+  // 5b) Execute the recurring charge locally (the scheduler, provider stubbed).
+  const paystackClient = require('../config/paystack');
+  const scheduler = require('../utils/paystackScheduler');
+  const originalCharge = paystackClient.transaction.charge;
+
+  paystackClient.transaction.charge = async () => ({ status: true, data: { status: 'success', reference: 'chg_ok_1', id: 'chg_ok_1' } });
+  await BillingSchedule.updateOne({ _id: sched._id }, { $set: { scheduledFor: new Date(Date.now() - 1000) } });
+  const pass = await scheduler.processScheduledCharges();
+  const done = await BillingSchedule.findById(sched._id).lean();
+  const subAfter = await Subscription.findById(sub._id).lean();
+  const nextSched = await BillingSchedule.findOne({ userId: user._id, chargeType: 'recurring', status: 'pending', _id: { $ne: sched._id } }).lean();
+  log('recurring pass', pass, 'completed=', done && done.status, 'nextBillingDate=', subAfter && subAfter.nextBillingDate, 'next=', Boolean(nextSched));
+  assert(done && done.status === 'completed', 'recurring charge did not complete');
+  assert(nextSched, 'next recurring schedule not created');
+  assert(subAfter && subAfter.nextBillingDate && new Date(subAfter.nextBillingDate) > new Date(), 'subscription period not extended');
+
+  // failure path: a declined charge must fail the schedule and mark past_due
+  paystackClient.transaction.charge = async () => { throw new Error('card declined (test)'); };
+  const failSched = await BillingSchedule.create({ userId: user._id, subscriptionId: sub._id, provider: 'paystack', chargeType: 'recurring', scheduledFor: new Date(Date.now() - 1000), amount: 30, currency: 'NGN', interval: 'monthly', tier: 'pro', status: 'pending' });
+  await scheduler.processScheduledCharges();
+  const failed = await BillingSchedule.findById(failSched._id).lean();
+  const subFailed = await Subscription.findById(sub._id).lean();
+  log('failure pass', 'status=', failed && failed.status, 'attempts=', failed && failed.attempts, 'sub=', subFailed && subFailed.status);
+  assert(failed && failed.status === 'failed' && failed.attempts >= 1, 'failed charge not recorded');
+  assert(subFailed && subFailed.status === 'past_due', 'subscription not past_due after failure');
+
+  // provider scoping: paystack pass must not claim a flutterwave row
+  const other = await BillingSchedule.create({ userId: user._id, subscriptionId: sub._id, provider: 'flutterwave', chargeType: 'recurring', scheduledFor: new Date(Date.now() - 1000), amount: 30, currency: 'USD', interval: 'monthly', tier: 'pro', status: 'pending' });
+  await scheduler.processScheduledCharges();
+  const otherAfter = await BillingSchedule.findById(other._id).lean();
+  log('provider scoping', 'flutterwave row=', otherAfter && otherAfter.status);
+  assert(otherAfter && otherAfter.status === 'pending', 'paystack scheduler claimed a flutterwave row');
+
+  paystackClient.transaction.charge = originalCharge;
+
   // 6) Flutterwave checkout + webhook
   const flwCo = await call('POST', '/api/v1/billing/checkout', { plan: 'pro', interval: 'monthly', currency: 'USD', provider: 'flutterwave' }, auth);
   log('checkout flutterwave', flwCo.status, flwCo.data?.data?.provider, flwCo.data?.data?.url);
