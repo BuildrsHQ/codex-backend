@@ -120,7 +120,7 @@ async function subscribeAuthRevoke(handler) {
 // Cron leadership: only one instance runs the wrapped fn per ttl window.
 // Without Redis this instance IS the leader (single-instance behavior).
 // Returns { leader: false, skipped: true } for losers.
-async function withLeadership(name, ttlMs, fn) {
+async function withLeadership(name, ttlMs, fn, { failClosed = false } = {}) {
     const redis = await getRedisClients();
     if (!redis) return fn();
     const key = `leader:${name}`;
@@ -129,12 +129,26 @@ async function withLeadership(name, ttlMs, fn) {
     try {
         acquired = await redis.pub.set(key, token, 'PX', ttlMs, 'NX');
     } catch {
-        return fn(); // fail open: a Redis blip must not stop billing cron
+        // Money paths (billing) must not double-run: fail closed. Non-money
+        // callers keep fail-open so a Redis blip doesn't stall them.
+        if (failClosed) return { skipped: true, leader: false, reason: 'redis-unavailable' };
+        return fn();
     }
     if (acquired !== 'OK') return { skipped: true, leader: false };
+    // Renew the lease while the work runs so a run longer than ttlMs does not
+    // let a second instance start mid-charge.
+    const renewMs = Math.max(1000, Math.floor(ttlMs / 3));
+    const renew = setInterval(() => {
+        redis.pub.eval(
+            "if redis.call('get',KEYS[1])==ARGV[1] then return redis.call('pexpire',KEYS[1],ARGV[2]) else return 0 end",
+            1, key, token, ttlMs
+        ).catch(() => {});
+    }, renewMs);
+    if (typeof renew.unref === 'function') renew.unref();
     try {
         return await fn();
     } finally {
+        clearInterval(renew);
         try {
             await redis.pub.eval(
                 "if redis.call('get',KEYS[1])==ARGV[1] then return redis.call('del',KEYS[1]) else return 0 end",

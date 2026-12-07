@@ -100,7 +100,7 @@ class BillingCron {
                 // Never let the cron job crash the server
                 console.error('Billing cron error (non-fatal):', error.message);
             }
-            });
+            }, { failClosed: true });
             if (outcome && outcome.skipped) {
                 console.log('⏭️ Billing cron: another instance holds leadership, skipping this run');
             }

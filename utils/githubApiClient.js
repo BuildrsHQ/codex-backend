@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const axios = require('axios');
 const Integration = require('../models/Integration');
 const { throttledLog } = require('./logThrottle');
+const { getRedisClients } = require('./redis');
 
 const RECONNECT_COOLDOWN_MS = (() => {
     const n = parseInt(process.env.GITHUB_RECONNECT_COOLDOWN_MS, 10);
@@ -57,11 +58,36 @@ async function getGitHubIntegration(userId) {
     return integration;
 }
 
+const COOLDOWN_KEY_PREFIX = 'github:reconnect:';
+
+async function cooldownActive(key) {
+    if (activeCooldown(key)) return true;
+    try {
+        const redis = await getRedisClients();
+        if (!redis) return false;
+        const until = Number(await redis.pub.get(COOLDOWN_KEY_PREFIX + key));
+        return Number.isFinite(until) && until > Date.now();
+    } catch {
+        return false;
+    }
+}
+
+async function markCooldown(key) {
+    reconnectCooldown.set(key, Date.now() + RECONNECT_COOLDOWN_MS);
+    pruneCooldown();
+    try {
+        const redis = await getRedisClients();
+        if (redis) {
+            await redis.pub.set(COOLDOWN_KEY_PREFIX + key, String(Date.now() + RECONNECT_COOLDOWN_MS), 'PX', RECONNECT_COOLDOWN_MS);
+        }
+    } catch { /* memory fallback already set */ }
+}
+
 async function githubAPI(accessToken, endpoint, method = 'GET', data = null, options = {}) {
     const key = tokenKey(accessToken);
-    if (activeCooldown(key)) {
+    if (await cooldownActive(key)) {
         // A recent 401 already established the token is dead; don't call GitHub
-        // or log again until the cooldown expires.
+        // or log again until the cooldown expires (shared across instances).
         throw reconnectRequiredError();
     }
 
@@ -83,8 +109,7 @@ async function githubAPI(accessToken, endpoint, method = 'GET', data = null, opt
         const body = error.response?.data ? JSON.stringify(error.response.data) : '';
 
         if (status === 401 || (status === 403 && /bad credentials|requires authentication/i.test(body))) {
-            reconnectCooldown.set(key, Date.now() + RECONNECT_COOLDOWN_MS);
-            pruneCooldown();
+            await markCooldown(key);
             throttledLog(
                 `github-401:${key}`,
                 `GitHub API ${status} (reconnect required); suppressing repeats for ${Math.round(RECONNECT_COOLDOWN_MS / 60000)}m`,
