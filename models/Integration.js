@@ -45,6 +45,20 @@ const integrationSchema = new mongoose.Schema({
         default: true
     },
     lastSyncedAt: Date,
+    // Set when the provider rejects the stored credential (e.g. GitHub 401);
+    // cleared on a successful reconnect. Drives the reconnect CTA + notification.
+    needsReconnect: {
+        type: Boolean,
+        default: false
+    },
+    lastError: {
+        type: String,
+        default: null
+    },
+    lastCheckedAt: {
+        type: Date,
+        default: null
+    },
     createdAt: {
         type: Date,
         default: Date.now

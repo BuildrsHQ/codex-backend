@@ -49,6 +49,8 @@ const NOTIFICATION_TYPES = [
     'trial_expiring',
     // System
     'system_alert',
+    // Integrations
+    'integration_reconnect',
 ];
 
 const notificationSchema = new mongoose.Schema(

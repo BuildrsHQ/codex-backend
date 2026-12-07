@@ -663,7 +663,9 @@ export default function Integrations() {
   }, [category, statusFilter, search, getStatus]);
 
   const managingProvider = managingKey ? PROVIDERS.find((p) => p.key === managingKey) : null;
-  const needsAttention = (key) => key === 'slack' && Boolean(getStatus('slack')?.isActive);
+  const needsAttention = (key) =>
+    (key === 'slack' && Boolean(getStatus('slack')?.isActive)) ||
+    (key === 'github' && Boolean(getStatus('github')?.needsReconnect));
 
   return (
     <AuthGuard>
@@ -707,6 +709,25 @@ export default function Integrations() {
           </header>
 
           <div className="workspace-content space-y-6">
+            {getStatus('github')?.needsReconnect && (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/[0.08] px-4 py-3">
+                <div className="flex items-start gap-3">
+                  <RefreshCw className="h-4 w-4 mt-0.5 text-amber-400 shrink-0" />
+                  <div>
+                    <p className="text-sm font-medium text-amber-200">GitHub connection expired</p>
+                    <p className="text-xs text-amber-200/70">Your GitHub token was rejected. Reconnect to keep repositories, imports, and deploys working.</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleConnect('github')}
+                  disabled={connecting === 'github'}
+                  className="btn-workspace btn-secondary inline-flex items-center gap-2 shrink-0"
+                >
+                  {connecting === 'github' ? 'Reconnecting…' : 'Reconnect GitHub'}
+                </button>
+              </div>
+            )}
             {/* Compact Status Bar */}
             <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-white/[0.08] bg-[#0d121c] px-4 py-3">
               <div className="flex items-center gap-3">
