@@ -191,6 +191,20 @@ describe('withLeadership — single runner', () => {
     expect(ran).toBe(1);
     expect(outcome).toBe('ran');
   });
+
+  test('fail-closed callers skip when the leadership write fails (money safety)', async () => {
+    const clients = await redis.getRedisClients();
+    clients.pub.set = async () => { throw new Error('redis unavailable'); };
+
+    let ran = 0;
+    const outcome = await redis.withLeadership('billing-cron', 55000, async () => {
+      ran += 1;
+      return 'ran';
+    }, { failClosed: true });
+
+    expect(outcome).toMatchObject({ skipped: true, leader: false });
+    expect(ran).toBe(0);
+  });
 });
 
 describe('BillingCron tick — one instance charges per minute', () => {

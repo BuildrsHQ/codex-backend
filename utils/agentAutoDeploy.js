@@ -304,7 +304,9 @@ async function redeployDeploymentInternal({
 // the same document/container. The lease exceeds the deploy timeout so a live
 // redeploy is never stolen mid-build; a crashed holder frees it on expiry.
 function redeployLockName(subdomain) {
-  return `redeploy:${String(subdomain || '').toLowerCase().replace(/[^a-z0-9-]/g, '-')}`;
+  // Same slot as the manual deploy path (deploymentService): a self-heal
+  // redeploy and a manual deploy of the same subdomain must not run together.
+  return `lock:${String(subdomain || '').toLowerCase().replace(/[^a-z0-9-]/g, '-')}`;
 }
 
 async function redeployDeployment(args = {}) {
@@ -371,6 +373,7 @@ async function redeployApprovedProject({ execution, userId, workspaceId, deploym
 }
 
 module.exports = {
+  redeployLockName,
   resolveDeployContextForMerge,
   redeployApprovedProject,
   redeployDeployment,
