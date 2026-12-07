@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { encryptSecret, decryptSecret } = require('../utils/secretCrypto');
 const { TIER_LIMITS, limitFor } = require('../utils/tierLimits');
 const {
     COMPUTE_OVERAGE_RATE_MINOR_PER_HOUR,
@@ -122,7 +123,8 @@ const subscriptionSchema = new mongoose.Schema({
         enum: ['stripe', 'paystack', 'flutterwave', 'manual'], // stripe kept for legacy records
         default: 'paystack'
     },
-    paymentId: String,
+    // Reusable card authorization / provider token: encrypted at rest.
+    paymentId: { type: String, set: encryptSecret, get: decryptSecret },
     customerId: String,
     // Billing
     pricing: {

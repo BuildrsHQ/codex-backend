@@ -40,7 +40,7 @@ Recorded 2026-10-18 · Source files: `docs/legal/privacy-policy.md`, `docs/legal
 - [x] **ToS-12 · Accessibility contact** → applied (**davidejoymene1@gmail.com**, **+2348133768311**).
 - [x] **ToS-13 · Copyright** → **© 2026 CODEX ENTERPRISE LIMITED** — applied.
 - [x] **ToS-14 · Legal contact** → applied (**6 Igbile Street, Off Abuloma Road**, **admin@codexincenterprise.online**).
-- [ ] **ToS-15 · Guardrail** — cancellation promise still true (no provider-side recurring mandates; our scheduler controls renewals). Recheck if provider billing changes.
+- [x] **ToS-15 · Guardrail** — cancellation promise still true: recurring is scheduler-controlled and cancellation marks pending charges cancelled (verified 2026-12-07). Recheck if provider billing changes.
 
 ## C. Cookie Notice (`docs/legal/cookie-notice.md`)
 

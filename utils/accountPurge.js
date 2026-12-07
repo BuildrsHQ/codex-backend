@@ -47,6 +47,10 @@ function loadModel(name) {
       if (!file.endsWith('.js')) continue;
       try { require(path.join(MODELS_DIR, file)); } catch (_) {}
     }
+    // Canonical billing entitlement lives under server/models, not models/.
+    for (const file of ['EntitlementModel.js']) {
+      try { require(path.join(__dirname, '..', 'server', 'models', file)); } catch (_) {}
+    }
     modelsLoaded = true;
   }
   return mongoose.model(name);
@@ -78,6 +82,7 @@ const USER_FIELD_RULES = [
   { model: 'CodeChange', path: 'userId', action: 'delete' },
   { model: 'DesignToken', path: 'userId', action: 'delete' },
   { model: 'Deployment', path: 'userId', action: 'delete' },
+  { model: 'Entitlement', path: 'userId', action: 'delete' },
   { model: 'FigmaDesignSnapshot', path: 'userId', action: 'delete' },
   { model: 'Integration', path: 'userId', action: 'delete' },
   { model: 'IntegrationData', path: 'userId', action: 'delete' },
@@ -171,6 +176,7 @@ const COVERAGE_EXEMPTIONS = {
   'User.email': 'The account itself; removed last by deleteAccountData.',
   'User.onboarding.invites.email': 'Stored on the account; removed with the account.',
   'Withdrawal.requestedBy': 'Financial payout ledger retained for accounting/audit compliance (required field).',
+  'Entitlement.teamMemberCreditsUsed.userId': 'The whole Entitlement (including provider payment tokens) is deleted on purge via the userId rule.',
 };
 
 // --- helpers ----------------------------------------------------------------

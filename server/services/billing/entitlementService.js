@@ -7,6 +7,7 @@ const { canonicalTier } = require('../../../utils/tierNames');
 const { TIERS } = require('../../../utils/tierNames');
 const { validateActivationPayment } = require('./paymentValidation');
 const { signEntitlement, verifyEntitlementSignature } = require('./entitlementSignature');
+const { encryptSecret } = require('../../../utils/secretCrypto');
 
 const MANUAL_ENTERPRISE_STATUSES = ['active', 'trial', 'past_due', 'cancelled', 'expired'];
 
@@ -198,7 +199,7 @@ async function mirrorToSubscription(
             update.endDate = currentPeriodEnd;
             update.nextBillingDate = currentPeriodEnd;
         }
-        if (authorizationCode) update.paymentId = String(authorizationCode);
+        if (authorizationCode) update.paymentId = encryptSecret(String(authorizationCode));
         return await Subscription.findOneAndUpdate({ userId }, update, { new: true, upsert: true, setDefaultsOnInsert: true });
     } catch (error) {
         console.error('Entitlement→Subscription bridge failed:', error.message);
@@ -291,8 +292,8 @@ async function applyWebhookEvent(normalized) {
   if (status) set.status = status;
   if (customerId) set.providerCustomerId = String(customerId);
   if (subscriptionId) set.providerSubscriptionId = String(subscriptionId);
-  if (authorizationCode) set.providerAuthorizationCode = String(authorizationCode);
-  if (emailToken) set.providerEmailToken = String(emailToken);
+  if (authorizationCode) set.providerAuthorizationCode = encryptSecret(String(authorizationCode));
+  if (emailToken) set.providerEmailToken = encryptSecret(String(emailToken));
   if (currency) set.currency = String(currency).toUpperCase();
   const update = { $addToSet: { appliedEventIds: eventId } };
   if (Object.keys(set).length > 0) update.$set = set;

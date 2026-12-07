@@ -18,6 +18,11 @@ function loadAllModels() {
     try { model = require(path.join(MODELS_DIR, file)); } catch (_) { continue; }
     if (model && model.schema && model.modelName) models.push(model);
   }
+  // Canonical billing entitlement lives under server/models.
+  try {
+    const entitlement = require(path.join(__dirname, '..', 'server', 'models', 'EntitlementModel.js'));
+    if (entitlement && entitlement.schema && entitlement.modelName) models.push(entitlement);
+  } catch (_) {}
   return models;
 }
 
