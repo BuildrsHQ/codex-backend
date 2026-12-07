@@ -199,7 +199,7 @@ async function mirrorToSubscription(
             update.nextBillingDate = currentPeriodEnd;
         }
         if (authorizationCode) update.paymentId = String(authorizationCode);
-        return await Subscription.findOneAndUpdate({ userId }, update, { new: true });
+        return await Subscription.findOneAndUpdate({ userId }, update, { new: true, upsert: true, setDefaultsOnInsert: true });
     } catch (error) {
         console.error('Entitlement→Subscription bridge failed:', error.message);
         return null;
