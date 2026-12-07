@@ -1,10 +1,10 @@
-import { FolderKanban, CheckCircle2, AlertTriangle, UserPlus } from 'lucide-react';
+import { BuildrsIcon } from './BuildrsSvg';
 
-const DEFAULT_ICONS = {
-  blue: FolderKanban,
-  green: CheckCircle2,
-  orange: AlertTriangle,
-  purple: UserPlus,
+const DEFAULT_ICON_NAMES = {
+  blue: 'projects',
+  green: 'specs',
+  orange: 'deploy',
+  purple: 'teams',
 };
 
 const TINTS = {
@@ -15,7 +15,8 @@ const TINTS = {
 };
 
 export default function StatCard({ value, label, color = 'blue', icon, trend, subtext, onClick }) {
-  const Icon = icon || DEFAULT_ICONS[color] || DEFAULT_ICONS.blue;
+  const Icon = icon || null;
+  const iconName = DEFAULT_ICON_NAMES[color] || DEFAULT_ICON_NAMES.blue;
   const tint = TINTS[color] || TINTS.blue;
 
   return (
@@ -29,7 +30,11 @@ export default function StatCard({ value, label, color = 'blue', icon, trend, su
       <div className="dash-kpi-head">
         <span className="dash-kpi-eyebrow">{label}</span>
         <span className="dash-kpi-ico">
-          <Icon className="w-4 h-4" style={{ color: tint }} />
+          {Icon ? (
+            <Icon className="w-4 h-4" style={{ color: tint }} />
+          ) : (
+            <BuildrsIcon name={iconName} className="w-4 h-4" />
+          )}
         </span>
       </div>
       <div className="dash-kpi-value">{value ?? 0}</div>

@@ -8,6 +8,8 @@ import { apiFetch, figmaApi, invalidateApiCache, peekApiCache } from '../lib/api
 import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 import useToastStore from '../store/toastStore';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { BuildrsArtwork, BuildrsIcon } from '../components/BuildrsSvg';
+import { LiveStatusOrb } from '../components/LiveTelemetry';
 import {
   GitHubLogo,
   FigmaLogo,
@@ -688,9 +690,9 @@ export default function Integrations() {
               </p>
             </div>
             <div className="flex items-center gap-3">
-              <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-medium bg-[#12dce5]/[0.08] text-[#12dce5] border border-[#12dce5]/20">
-                <span className="h-2 w-2 rounded-full bg-[#12dce5] animate-pulse" />
-                Real-time sync active
+              <span className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-[11.5px] font-mono bg-[#12dce5]/[0.06] text-[#12dce5] border border-[#12dce5]/20">
+                <LiveStatusOrb color="#12dce5" size={9} />
+                Live sync
               </span>
               <button
                 type="button"
@@ -705,65 +707,36 @@ export default function Integrations() {
           </header>
 
           <div className="workspace-content space-y-6">
-            {/* Top Metrics / Status Row */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-              <div className="p-4 rounded-xl border border-white/[0.08] bg-gradient-to-b from-[#131b28] to-[#0d121c] shadow-sm">
-                <div className="flex items-center justify-between text-[#748194] text-[11px] uppercase font-mono tracking-wider">
-                  <span>Connected Tools</span>
-                  <Radio className="h-3.5 w-3.5 text-[#12dce5]" />
+            {/* Compact Status Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-white/[0.08] bg-[#0d121c] px-4 py-3">
+              <div className="flex items-center gap-3">
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-[#131d2d] text-[#12dce5]">
+                  <BuildrsIcon name="integrations" className="h-4 w-4" />
+                </span>
+                <div>
+                  <div className="flex items-baseline gap-2">
+                    <span className="font-mono text-[15px] font-bold tabular-nums text-white">{connectedCount}/{totalCount}</span>
+                    <span className="text-[12.5px] text-[#9aaeba]">integrations connected</span>
+                  </div>
                 </div>
-                <div className="mt-2 flex items-baseline gap-2">
-                  <span className="text-[24px] font-bold text-white">{connectedCount}</span>
-                  <span className="text-[13px] text-[#748194]">of {totalCount} active</span>
-                </div>
-                <div className="mt-2 flex items-center gap-1.5">
-                  {PROVIDERS.filter((p) => getStatus(p.key)?.isActive).slice(0, 4).map((p) => {
-                    const MiniLogo = p.Logo;
-                    return (
-                      <div key={p.key} className="h-5 w-5 rounded-md bg-white/[0.08] p-0.5 flex items-center justify-center">
-                        <MiniLogo className="h-3.5 w-3.5" />
-                      </div>
-                    );
-                  })}
-                  {connectedCount === 0 && (
-                    <span className="text-[11px] text-[#748194]">No active connections yet</span>
-                  )}
-                </div>
+                {connectedCount > 0 && (
+                  <div className="hidden sm:flex items-center gap-1.5 border-l border-white/[0.08] pl-3">
+                    {PROVIDERS.filter((p) => getStatus(p.key)?.isActive).map((p) => {
+                      const MiniLogo = p.Logo;
+                      return (
+                        <div key={p.key} className="h-6 w-6 rounded-md border border-white/[0.08] bg-[#131d2d] p-1 flex items-center justify-center" title={p.name}>
+                          <MiniLogo className="h-3.5 w-3.5" />
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-
-              <div className="p-4 rounded-xl border border-white/[0.08] bg-gradient-to-b from-[#131b28] to-[#0d121c] shadow-sm">
-                <div className="flex items-center justify-between text-[#748194] text-[11px] uppercase font-mono tracking-wider">
-                  <span>Sync Engine</span>
-                  <Zap className="h-3.5 w-3.5 text-emerald-400" />
-                </div>
-                <div className="mt-2 flex items-baseline gap-2">
-                  <span className="text-[24px] font-bold text-white">WebSocket</span>
-                  <span className="text-[13px] text-emerald-400">Live</span>
-                </div>
-                <p className="mt-2 text-[11px] text-[#9aaeba] truncate">Bidirectional event broadcasting active</p>
-              </div>
-
-              <div className="p-4 rounded-xl border border-white/[0.08] bg-gradient-to-b from-[#131b28] to-[#0d121c] shadow-sm">
-                <div className="flex items-center justify-between text-[#748194] text-[11px] uppercase font-mono tracking-wider">
-                  <span>AI Agent Pipeline</span>
-                  <Sparkles className="h-3.5 w-3.5 text-[#c084fc]" />
-                </div>
-                <div className="mt-2 flex items-baseline gap-2">
-                  <span className="text-[24px] font-bold text-white">Full Bridge</span>
-                </div>
-                <p className="mt-2 text-[11px] text-[#9aaeba] truncate">Design-to-code and PR review enabled</p>
-              </div>
-
-              <div className="p-4 rounded-xl border border-white/[0.08] bg-gradient-to-b from-[#131b28] to-[#0d121c] shadow-sm">
-                <div className="flex items-center justify-between text-[#748194] text-[11px] uppercase font-mono tracking-wider">
-                  <span>Security & Auth</span>
-                  <Shield className="h-3.5 w-3.5 text-[#56e5a9]" />
-                </div>
-                <div className="mt-2 flex items-baseline gap-2">
-                  <span className="text-[24px] font-bold text-white">OAuth 2.0</span>
-                  <span className="text-[13px] text-[#56e5a9]">PKCE</span>
-                </div>
-                <p className="mt-2 text-[11px] text-[#9aaeba] truncate">AES-256 encrypted token vault</p>
+              <div className="flex items-center gap-4 font-mono text-[11px] text-[#748194]">
+                <span className="inline-flex items-center gap-1.5">
+                  <BuildrsIcon name="audit" className="h-3.5 w-3.5 text-[#56e5a9]" />
+                  OAuth 2.0 · Encrypted vault
+                </span>
               </div>
             </div>
 
@@ -854,7 +827,7 @@ export default function Integrations() {
               </div>
             ) : visibleProviders.length === 0 ? (
               <div className="rounded-xl border border-white/[0.06] bg-[#0d121c] p-12 text-center">
-                <Layers className="h-10 w-10 text-[#748194] mx-auto mb-3 opacity-40" />
+                <BuildrsArtwork variant="connections" className="mx-auto mb-3 h-16 w-16" />
                 <h3 className="text-[16px] font-semibold text-white">No integrations match your filter</h3>
                 <p className="text-[13px] text-[#748194] mt-1 max-w-sm mx-auto">
                   Try clearing your search query or selecting a different category filter.
@@ -883,48 +856,39 @@ export default function Integrations() {
                   return (
                     <div
                       key={provider.key}
-                      className={`group relative flex flex-col justify-between rounded-2xl border p-5 transition-all duration-200 ${
+                      className={`group relative flex flex-col justify-between rounded-xl border p-5 transition-colors duration-150 ${
                         isActive
-                          ? 'border-[#12dce5]/25 bg-gradient-to-b from-[#101b2a] to-[#0c131f] shadow-[0_4px_24px_rgba(18,220,229,0.06)]'
-                          : 'border-white/[0.08] bg-gradient-to-b from-[#111724] to-[#0a0e17] hover:border-white/20 hover:shadow-[0_8px_30px_rgba(0,0,0,0.3)]'
+                          ? 'border-[#12dce5]/30 bg-[#0d1522]'
+                          : 'border-white/[0.08] bg-[#0b1019] hover:border-white/[0.16]'
                       }`}
                     >
                       {/* Card Header */}
                       <div>
                         <div className="flex items-start justify-between gap-3 mb-4">
                           {/* Authentic App Vector Logo */}
-                          <div
-                            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-white/10 p-3 shadow-md transition-transform duration-200 group-hover:scale-105"
-                            style={{
-                              backgroundColor: provider.logoBg,
-                              boxShadow: `0 4px 18px ${provider.borderGlow}`,
-                            }}
-                          >
-                            <Logo className="h-8 w-8" />
+                          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-white/[0.09] bg-[#131d2d] p-2.5">
+                            <Logo className="h-6 w-6" />
                           </div>
 
                           {/* Status and Category Badges */}
                           <div className="flex flex-col items-end gap-1.5">
                             {attention ? (
-                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-amber-500/10 text-amber-400 border border-amber-500/25">
-                                <span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-pulse" />
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-mono font-medium bg-amber-500/10 text-amber-400 border border-amber-500/25">
+                                <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
                                 Needs Attention
                               </span>
                             ) : isActive ? (
-                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/25">
-                                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-mono font-medium bg-[#12dce5]/10 text-[#12dce5] border border-[#12dce5]/25">
+                                <LiveStatusOrb color="#12dce5" size={8} />
                                 Connected
                               </span>
                             ) : (
-                              <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-medium bg-white/[0.04] text-[#8494a8] border border-white/[0.08]">
+                              <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-mono font-medium bg-white/[0.03] text-[#748194] border border-white/[0.07]">
                                 Available
                               </span>
                             )}
 
-                            <span
-                              className="text-[11px] font-semibold uppercase tracking-wider"
-                              style={{ color: provider.categoryColor }}
-                            >
+                            <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#6e8299]">
                               {provider.category}
                             </span>
                           </div>
@@ -932,10 +896,10 @@ export default function Integrations() {
 
                         {/* Title and Tagline */}
                         <div className="mb-2">
-                          <h3 className="text-[18px] font-bold tracking-tight text-white flex items-center gap-2">
+                          <h3 className="text-[16px] font-semibold tracking-tight text-white">
                             {provider.name}
                           </h3>
-                          <p className="text-[12px] font-medium text-[#12dce5] mt-0.5">
+                          <p className="text-[12px] text-[#8ca0b5] mt-0.5">
                             {provider.tagline}
                           </p>
                         </div>
@@ -945,17 +909,10 @@ export default function Integrations() {
                           {provider.description}
                         </p>
 
-                        {/* Capabilities Feature Pills */}
-                        <div className="flex flex-wrap gap-1.5 mb-4">
-                          {provider.features.map((feat) => (
-                            <span
-                              key={feat}
-                              className="inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-medium bg-white/[0.04] text-[#c7d2dd] border border-white/[0.06]"
-                            >
-                              {feat}
-                            </span>
-                          ))}
-                        </div>
+                        {/* Capabilities */}
+                        <p className="mb-4 font-mono text-[11px] text-[#748194]">
+                          {provider.features.join(' · ')}
+                        </p>
 
                         {/* Connection Metadata if connected */}
                         {isActive && (

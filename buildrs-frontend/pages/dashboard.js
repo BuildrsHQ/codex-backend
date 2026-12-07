@@ -8,6 +8,7 @@ import { useDashboard } from '../hooks/useDashboard';
 import { isDemoTourActive } from '../lib/api';
 import CreateProjectWizard from '../components/CreateProjectWizard';
 import DashboardOnboarding from '../components/DashboardOnboarding';
+import { LivePipelineStrip, LiveStatusOrb } from '../components/LiveTelemetry';
 import {
   AgentCoreGlyph,
   ConnectionMark,
@@ -63,7 +64,7 @@ function AttentionMeta(item) {
   if (item.type === 'validation') {
     return {
       Glyph: ValidationGateGlyph,
-      accentBorder: 'border-l-[#ec8f8f]',
+      dot: 'bg-[#ec8f8f]',
       chip: 'bg-[#ec1414]/10 text-[#ec8f8f] border-[#ec1414]/25',
       actionLabel: item.actionLabel || 'Inspect failures',
     };
@@ -71,14 +72,14 @@ function AttentionMeta(item) {
   if (item.type === 'deployment') {
     return {
       Glyph: DeployPipelineGlyph,
-      accentBorder: 'border-l-[#e5b84a]',
+      dot: 'bg-[#e5b84a]',
       chip: 'bg-[#e5b84a]/10 text-[#e5b84a] border-[#e5b84a]/25',
       actionLabel: item.actionLabel || 'Review deploy',
     };
   }
   return {
     Glyph: AgentCoreGlyph,
-    accentBorder: 'border-l-[#12dce5]',
+    dot: 'bg-[#12dce5]',
     chip: 'bg-[#12dce5]/10 text-[#a4edf0] border-[#12dce5]/25',
     actionLabel: item.actionLabel || 'Review changes',
   };
@@ -636,14 +637,15 @@ export default function Dashboard() {
                           return (
                             <div
                               key={item.id}
-                              className={`flex flex-col md:flex-row md:items-center justify-between gap-3 rounded-lg border border-white/[0.07] border-l-2 ${meta.accentBorder} bg-[#0a0d15] px-4 py-3 transition hover:border-white/[0.14]`}
+                              className="flex flex-col md:flex-row md:items-center justify-between gap-3 rounded-lg border border-white/[0.08] bg-[#0a0d15] px-4 py-3 transition hover:border-white/[0.16]"
                             >
                               <div className="flex items-start gap-3 min-w-0">
-                                <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-[#101d2c]">
+                                <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-[#101d2c] text-[#c7d2dd]">
                                   <Glyph className="h-4 w-4" />
                                 </div>
                                 <div className="min-w-0">
-                                  <span className={`inline-block rounded border px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wider ${meta.chip}`}>
+                                  <span className={`inline-flex items-center gap-1.5 rounded border px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wider ${meta.chip}`}>
+                                    <span className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} />
                                     {item.badge}
                                   </span>
                                   <h4 className="mt-1.5 text-[13px] font-semibold text-white truncate">{item.title}</h4>
@@ -672,24 +674,24 @@ export default function Dashboard() {
                         <h3 className="text-[14px] font-semibold text-white">Active Development</h3>
                       </div>
                       {overview.activeDevelopment && (
-                        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#56e5a9]/25 bg-[#56e5a9]/10 px-2.5 py-0.5 text-[11px] font-medium text-[#56e5a9]">
-                          <span className="h-1.5 w-1.5 rounded-full bg-[#56e5a9] animate-pulse" /> Live
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#12dce5]/30 bg-[#12dce5]/10 px-2.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-[#12dce5]">
+                          <LiveStatusOrb color="#12dce5" size={9} /> Live
                         </span>
                       )}
                     </div>
 
                     {!overview.activeDevelopment ? (
                       <div className="flex min-h-[104px] flex-col items-center justify-center rounded-lg border border-white/[0.06] bg-[#0a0d15]/80 px-4 py-4 text-center">
-                        <EmptySchematic variant="terminal" className="mb-2 h-9 w-9" />
+                        <EmptySchematic variant="terminal" className="mb-2 h-11 w-11" />
                         <p className="text-[13px] font-semibold text-white">No active development</p>
                         <p className="mt-1 text-[12px] text-[#9aaeba]">There are no running agents or builds right now. Delegate a task to watch live progress.</p>
                       </div>
                     ) : (
                       <>
-                        <div className="rounded-lg border border-white/[0.07] bg-[#0a0d15] p-4 mb-3.5">
-                          <div className="flex items-center justify-between gap-3 mb-2">
+                        <div className="rounded-lg border border-[#12dce5]/20 bg-[#0a0d15] p-4 mb-3.5 shadow-[0_0_32px_-18px_rgba(18,220,229,0.4)]">
+                          <div className="flex items-center justify-between gap-3 mb-3">
                             <div className="flex items-center gap-3 min-w-0">
-                              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#12dce5]/25 bg-[#12dce5]/10">
+                              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#12dce5]/25 bg-[#12dce5]/10 text-[#12dce5]">
                                 <AgentCoreGlyph className="h-4 w-4" />
                               </div>
                               <div className="min-w-0">
@@ -700,28 +702,26 @@ export default function Dashboard() {
                                 </p>
                               </div>
                             </div>
-                            <span className="shrink-0 rounded-full border border-[#12dce5]/30 bg-[#12dce5]/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#12dce5]">
+                            <span className="shrink-0 rounded-md border border-[#12dce5]/25 bg-[#12dce5]/10 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#12dce5]">
                               {overview.activeDevelopment.status}
                             </span>
                           </div>
 
-                          <div className="mt-3 mb-1.5 flex items-center justify-between text-[12px]">
-                            <span className="text-[#c7d2dd]">{overview.activeDevelopment.stepText}</span>
-                            <span className="font-mono font-semibold tabular-nums text-[#12dce5]">{overview.activeDevelopment.progressPercent}%</span>
-                          </div>
+                          <LivePipelineStrip
+                            stages={['Spec', 'Branch', 'Patch', 'Checks', 'Gate']}
+                            activeIndex={Math.min(4, Math.floor(((overview.activeDevelopment.progressPercent || 0) / 100) * 5))}
+                            progressPercent={overview.activeDevelopment.progressPercent}
+                            stepText={overview.activeDevelopment.stepText}
+                          />
 
-                          <div className="w-full bg-white/[0.06] h-1.5 rounded-full overflow-hidden mb-3">
-                            <div className="bg-[#12dce5] h-full rounded-full transition-all duration-500" style={{ width: `${overview.activeDevelopment.progressPercent}%` }} />
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-[#9aaeba]">
-                            <span className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.07] bg-[#101d2c] px-2.5 py-1">
+                          <div className="mt-3 flex flex-wrap items-center gap-4 border-t border-white/[0.06] pt-2.5 font-mono text-[11px] text-[#8ca0b5]">
+                            <span className="inline-flex items-center gap-1.5">
                               <GitBranch className="h-3 w-3 text-[#12dce5]" /> {overview.activeDevelopment.branch || 'agent'}
                             </span>
-                            <span className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.07] bg-[#101d2c] px-2.5 py-1">
-                              <FileCode className="h-3 w-3 text-[#54a4f2]" /> {overview.activeDevelopment.filesChanged} files
+                            <span className="inline-flex items-center gap-1.5">
+                              <FileCode className="h-3 w-3 text-[#c7d2dd]" /> {overview.activeDevelopment.filesChanged} files
                             </span>
-                            <span className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.07] bg-[#101d2c] px-2.5 py-1">
+                            <span className="inline-flex items-center gap-1.5">
                               <CheckCircle2 className="h-3 w-3 text-[#56e5a9]" /> {overview.activeDevelopment.checks} checks
                             </span>
                           </div>
@@ -927,7 +927,7 @@ export default function Dashboard() {
                       ) : (
                         <div className="flex flex-1 flex-col justify-between gap-4">
                           <div className="flex items-center gap-5 rounded-lg border border-white/[0.06] bg-[#0a0d15] p-4">
-                            <ReadinessGaugeSvg percent={overview.shipReadiness.percent} size={68} />
+                            <ReadinessGaugeSvg percent={overview.shipReadiness.percent} size={76} />
                             <div className="flex-1 min-w-0 space-y-2">
                               {overview.shipReadiness.checks.map((check) => (
                                 <div key={check.label} className="flex items-center justify-between gap-3 text-[12px]">

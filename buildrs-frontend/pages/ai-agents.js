@@ -26,6 +26,7 @@ import {
 import Sidebar from '../components/Sidebar';
 import AuthGuard from '../components/AuthGuard';
 import BuildrsMascot from '../components/BuildrsMascot';
+import { LivePipelineStrip, LiveSignalWave, LiveStatusOrb } from '../components/LiveTelemetry';
 import { AgentCoreGlyph, BlueprintRepoGlyph } from '../components/DashboardIcons';
 import useAuthStore from '../store/authStore';
 import { useCurrentCompany } from '../hooks/useCurrentCompany';
@@ -724,7 +725,10 @@ const SessionRow = memo(function SessionRow({ execution, onOpen }) {
         <p className={s.sessionBranch}>{execution.branch || 'Branch pending'}</p>
       </div>
       <div>
-        <span className={`${s.statusPill} ${TONE_CLASS[meta.tone]}`}>{meta.label}</span>
+        <span className={`${s.statusPill} ${TONE_CLASS[meta.tone]} inline-flex items-center gap-1.5`}>
+          {running && <LiveStatusOrb color="#12dce5" size={9} />}
+          {meta.label}
+        </span>
       </div>
       <div className={s.progressWrap}>
         <span className={s.progressText}>{progress === null ? '—' : `${progress}%`}</span>
@@ -739,7 +743,8 @@ const SessionRow = memo(function SessionRow({ execution, onOpen }) {
           )}
         </span>
       </div>
-      <span className={s.muted}>
+      <span className={`${s.muted} inline-flex items-center gap-1.5`}>
+        {running && <LiveSignalWave className="h-3.5 w-3.5 shrink-0" />}
         <LiveDuration
           startedAt={execution.startedAt || execution.createdAt}
           endedAt={endOf(execution)}
@@ -911,7 +916,7 @@ function ModelPicker({ current, onClose, onSave }) {
             }`}
             onClick={() => setActiveCategory('cloud')}
           >
-            Cloud Models (OpenRouter)
+            Cloud Models
           </button>
           {hasLocal && (
             <button
@@ -963,8 +968,13 @@ function ModelPicker({ current, onClose, onSave }) {
                           ? 'border-emerald-500/30 bg-emerald-950/30 text-emerald-400'
                           : 'border-cyan-500/30 bg-cyan-950/30 text-cyan-400'
                       }`}>
-                        {isLocal ? 'Local / Private' : 'Cloud / High Performance'}
+                        {isLocal ? 'Local / Private' : 'Cloud'}
                       </span>
+                      {provider.byom && (
+                        <span className="font-mono text-[9.5px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded border border-cyan-500/30 bg-cyan-500/10 text-cyan-300">
+                          BYOM
+                        </span>
+                      )}
                     </div>
                   </div>
 
@@ -1179,6 +1189,17 @@ function SessionDetail({ execution, liveStream = null, tab, onTab, onBack, onTwe
           )}
         </div>
       </div>
+
+      {running && (
+        <div className="mb-4 rounded-xl border border-[#12dce5]/20 bg-[#0a0f1a]/90 px-4 py-3">
+          <LivePipelineStrip
+            stages={['Spec', 'Branch', 'Patch', 'Checks', 'Gate']}
+            activeIndex={Math.min(4, Math.floor(((progressOf(execution) || 20) / 100) * 5))}
+            progressPercent={progressOf(execution) || 25}
+            stepText={liveStream?.message || latestLogMessage || 'Executing on isolated branch…'}
+          />
+        </div>
+      )}
 
       {confirmCancel && (
         <div className={`${s.alertInfo} ${s.savedNote}`} style={{ marginTop: 18 }}>

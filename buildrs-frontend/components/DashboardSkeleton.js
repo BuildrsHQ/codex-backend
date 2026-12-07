@@ -1,4 +1,4 @@
-import { Terminal, Layers, Activity, Users, Server } from 'lucide-react';
+import { BuildrsIcon } from './BuildrsSvg';
 
 function Bar({ className = '' }) {
   return <div className={`bg-white/[0.06] rounded animate-pulse ${className}`} />;
@@ -65,7 +65,7 @@ export default function DashboardSkeleton() {
       <Card>
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
-            <Terminal className="w-5 h-5 text-cyan-400/40" />
+            <BuildrsIcon name="editor" className="w-5 h-5 text-cyan-400/40" />
             <Bar className="h-4 w-40" />
           </div>
           <Bar className="h-6 w-16 rounded-full" />
@@ -119,7 +119,7 @@ export default function DashboardSkeleton() {
 
       {/* Ship readiness + debug room */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {[Layers, Activity].map((Icon, i) => (
+        {[0, 1].map((i) => (
           <Card key={i}>
             <div className="flex items-center justify-between mb-4">
               <Bar className="h-4 w-32" />
@@ -137,7 +137,7 @@ export default function DashboardSkeleton() {
 
       {/* Recent code + connections */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {[Users, Server].map((Icon, i) => (
+        {[0, 1].map((i) => (
           <Card key={i}>
             <div className="flex items-center justify-between mb-6">
               <Bar className="h-4 w-40" />

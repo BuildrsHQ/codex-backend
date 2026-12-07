@@ -4,6 +4,7 @@ import { useXterm } from '../hooks/useXterm';
 import { SOCKET_URL } from '../lib/api';
 import { normalizeProgress } from '../lib/agentProgress';
 import { ReasoningPanel } from './AgentReasoning';
+import { LiveSignalWave } from './LiveTelemetry';
 
 let io;
 if (typeof window !== 'undefined') {
@@ -107,10 +108,10 @@ export default function LiveExecutionDrawer({ taskId, isOpen, onClose, execution
   return (
     <div className={`fixed right-0 top-0 h-full w-full max-w-lg bg-[#1d263b] border-l border-figma-border-strong shadow-2xl z-50 transform transition-transform duration-300 ${isOpen ? 'translate-x-0' : 'translate-x-full'}`}>
       <div className="flex items-center justify-between p-4 border-b border-figma-border-strong">
-        <div className="flex items-center gap-2">
-          <Loader2 className="w-5 h-5 text-blue-400 animate-spin" />
+        <div className="flex items-center gap-2.5">
+          <LiveSignalWave className="w-5 h-5" />
           <h3 className="text-lg font-bold text-[#dee2f6]">Live Execution</h3>
-          <span className="text-xs bg-blue-600/20 text-blue-400 px-2 py-0.5 rounded-full">
+          <span className="rounded-md border border-[#12dce5]/30 bg-[#12dce5]/10 px-2 py-0.5 font-mono text-[11px] text-[#12dce5]">
             {taskId}
           </span>
         </div>

@@ -9,6 +9,7 @@ import useDeploymentRealtime, { applyDeploymentPatch } from '../lib/useDeploymen
 import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 import PageHeader from './PageHeader';
 import BuildrsMascot from './BuildrsMascot';
+import { LivePipelineStrip, LiveStatusOrb } from './LiveTelemetry';
 import {
   ArrowLeft,
   ExternalLink,
@@ -1024,10 +1025,24 @@ export default function DeploymentPage() {
                             <div className="deploy-card-head-row">
                               <h2 className="deploy-card-title">Live Pipeline Execution</h2>
                               <span className="deploy-inline-form" style={{ gap: '0.5rem' }}>
-                                <span className={`deploy-pill ${statusMeta(detail.status).cls}`}><span className="deploy-pill-dot" />{statusMeta(detail.status).label}</span>
+                                <span className={`deploy-pill ${statusMeta(detail.status).cls} inline-flex items-center gap-1.5`}>
+                                  {!TERMINAL.includes(detail.status) ? <LiveStatusOrb color="#12dce5" size={9} /> : <span className="deploy-pill-dot" />}
+                                  {statusMeta(detail.status).label}
+                                </span>
                                 <span className={`deploy-pill ${uptimeMeta(detail).cls}`}><span className="deploy-pill-dot" />{uptimeMeta(detail).label}</span>
                               </span>
                             </div>
+
+                            {!TERMINAL.includes(detail.status) && (
+                              <div className="mb-4 rounded-xl border border-[#12dce5]/20 bg-[#0a0f1a]/80 px-4 py-3">
+                                <LivePipelineStrip
+                                  stages={['Prepare', 'Build', 'Container', 'Verify', 'Live']}
+                                  activeIndex={Math.min(4, Math.max(0, detailSteps.filter((s) => s.status === 'done').length))}
+                                  progressPercent={Math.max(12, Math.round((detailSteps.filter((s) => s.status === 'done').length / Math.max(1, detailSteps.length || 4)) * 100))}
+                                  stepText={(detailSteps.find((s) => s.status === 'running')?.name || detail.status || 'Building') + ' in progress…'}
+                                />
+                              </div>
+                            )}
 
                             {/* Enterprise visual pipeline stepper */}
                             <div className="deploy-pipeline-stepper">

@@ -2,28 +2,11 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { usePathname } from 'next/navigation';
 import { tierDisplayLabel, tierDisplayDetail, resolveTier, isTrialing } from '../lib/tier';
-import {
-  LayoutDashboard,
-  CheckSquare,
-  Users,
-  Sparkles,
-  Plug2,
-  Settings,
-  ShieldCheck,
-  Rocket,
-  FolderKanban,
-  Edit3,
-  FileText,
-  Radio,
-  Brain,
-  LifeBuoy,
-  Figma,
-  Bell,
-  ChevronRight,
-} from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { getAvatarUrl, handleAvatarError } from '../lib/utils';
 import WorkspaceGlobalHeader from './WorkspaceGlobalHeader';
 import BuildrsMascot from './BuildrsMascot';
+import { BuildrsIcon } from './BuildrsSvg';
 
 // Grouped by the order a session actually moves: pick the work, build it, ship
 // it, work on it with others, then administer it.
@@ -31,42 +14,42 @@ const NAV_SECTIONS = [
   {
     label: 'WORK',
     items: [
-      { href: '/dashboard', label: 'Overview', icon: LayoutDashboard },
-      { href: '/projects', label: 'Projects', icon: FolderKanban },
-      { href: '/tasks', label: 'Tasks', icon: CheckSquare },
+      { href: '/dashboard', label: 'Overview', icon: 'dashboard' },
+      { href: '/projects', label: 'Projects', icon: 'projects' },
+      { href: '/tasks', label: 'Tasks', icon: 'tasks' },
     ],
   },
   {
     label: 'BUILD',
     items: [
-      { href: '/editor', label: 'Editor', icon: Edit3 },
-      { href: '/figma', label: 'Figma', icon: Figma },
-      { href: '/ai-agents', label: 'AI Agent', icon: Sparkles },
-      { href: '/specs', label: 'Specs', icon: FileText },
+      { href: '/editor', label: 'Editor', icon: 'editor' },
+      { href: '/figma', label: 'Figma', icon: 'figma' },
+      { href: '/ai-agents', label: 'AI Agent', icon: 'agents' },
+      { href: '/specs', label: 'Specs', icon: 'specs' },
     ],
   },
   {
     label: 'COLLABORATE',
     items: [
-      { href: '/teams', label: 'Team', icon: Users, disabled: true },
-      { href: '/debug-room', label: 'Debug Room', icon: Radio, disabled: true },
-      { href: '/integrations', label: 'Integrations', icon: Brain },
+      { href: '/teams', label: 'Team', icon: 'teams', disabled: true },
+      { href: '/debug-room', label: 'Debug Room', icon: 'debug', disabled: true },
+      { href: '/integrations', label: 'Integrations', icon: 'integrations' },
     ],
   },
   {
     label: 'SHIP',
     items: [
-      { href: '/deploy', label: 'Deploy', icon: Rocket },
+      { href: '/deploy', label: 'Deploy', icon: 'deploy' },
     ],
   },
   {
     label: 'MANAGE',
     items: [
-      { href: '/billing', label: 'Billing & Plans', icon: Plug2 },
-      { href: '/audit', label: 'Audit Report', icon: ShieldCheck, disabled: true },
-      { href: '/notifications', label: 'Notifications', icon: Bell },
-      { href: '/support', label: 'Support Center', icon: LifeBuoy },
-      { href: '/settings', label: 'Settings', icon: Settings },
+      { href: '/billing', label: 'Billing & Plans', icon: 'billing' },
+      { href: '/audit', label: 'Audit Report', icon: 'audit', disabled: true },
+      { href: '/notifications', label: 'Notifications', icon: 'notifications' },
+      { href: '/support', label: 'Support Center', icon: 'support' },
+      { href: '/settings', label: 'Settings', icon: 'settings' },
     ],
   },
 ];
@@ -125,12 +108,10 @@ export default function Sidebar({
               <div className="sidebar-nav-section text-[10px] tracking-wider text-zinc-500 font-semibold px-3 mb-1.5">{section.label}</div>
               <div className="flex flex-col gap-0.5">
                 {section.items.map((item) => {
-                  const Icon = item.icon;
                   const isActive = pathname === item.href
                     || (item.href !== '/dashboard' && pathname.startsWith(item.href + '/'))
                     || (item.href === '/deploy' && pathname === '/ci-cd');
                   const isDisabled = item.disabled || (navLocked && item.href !== '/dashboard');
-                  const LinkComponent = Link;
                   return (
                     isDisabled ? (
                       <div
@@ -139,7 +120,7 @@ export default function Sidebar({
                         style={{ cursor: 'not-allowed' }}
                         onClick={(e) => e.preventDefault()}
                       >
-                        <Icon className="sidebar-nav-icon" />
+                        <BuildrsIcon name={item.icon} active={isActive} className="sidebar-nav-icon" />
                         <span>{item.label}</span>
                       </div>
                     ) : (
@@ -148,7 +129,7 @@ export default function Sidebar({
                         href={item.href}
                         className={`sidebar-nav-item ${isActive ? 'active' : ''}`}
                       >
-                        <Icon className="sidebar-nav-icon" />
+                        <BuildrsIcon name={item.icon} active={isActive} className="sidebar-nav-icon" />
                         <span>{item.label}</span>
                       </Link>
                     )
