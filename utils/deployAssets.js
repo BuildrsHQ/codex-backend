@@ -1,0 +1,208 @@
+'use strict';
+
+/**
+ * Deploy asset CDN (Phase 1).
+ *
+ * Repos often carry heavy images/video/fonts that bloat the deploy tarball,
+ * the built image, and the deploy host's bandwidth/disk. This module classifies
+ * those files, records a manifest on the Deployment, and (when explicitly
+ * enabled) uploads the large ones to R2 so a later phase can serve/rewrite
+ * references through the CDN. Serving is intentionally unchanged for now.
+ */
+
+const path = require('path');
+const { S3Client, PutObjectCommand } = require('@aws-sdk/client-s3');
+
+const ASSET_EXTS = new Set([
+    '.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif', '.svg', '.ico', '.bmp',
+    '.mp4', '.webm', '.mov', '.m4v', '.mp3', '.wav', '.ogg', '.m4a',
+    '.woff', '.woff2', '.ttf', '.otf', '.eot',
+    '.pdf',
+]);
+
+const CONTENT_TYPES = {
+    '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
+    '.webp': 'image/webp', '.avif': 'image/avif', '.svg': 'image/svg+xml', '.ico': 'image/x-icon',
+    '.bmp': 'image/bmp',
+    '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.m4v': 'video/x-m4v',
+    '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.m4a': 'audio/mp4',
+    '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.otf': 'font/otf',
+    '.eot': 'application/vnd.ms-fontobject',
+    '.pdf': 'application/pdf',
+};
+
+const DEFAULT_THRESHOLD_BYTES = (() => {
+    const n = parseInt(process.env.DEPLOY_ASSET_CDN_THRESHOLD_BYTES, 10);
+    return Number.isFinite(n) && n >= 0 ? n : 256 * 1024;
+})();
+
+let cachedClient = null;
+let cachedSignature = '';
+
+function r2Config() {
+    const accountId = String(process.env.R2_ACCOUNT_ID || '').trim();
+    return {
+        bucket: String(process.env.R2_BUCKET || '').trim(),
+        accessKeyId: String(process.env.R2_ACCESS_KEY_ID || '').trim(),
+        secretAccessKey: String(process.env.R2_SECRET_ACCESS_KEY || '').trim(),
+        publicUrl: String(process.env.R2_PUBLIC_URL || '').trim().replace(/\/+$/, ''),
+        endpoint: String(process.env.R2_ENDPOINT || '').trim().replace(/\/+$/, '')
+            || (accountId ? `https://${accountId}.r2.cloudflarestorage.com` : ''),
+        prefix: String(process.env.R2_DEPLOY_PREFIX || 'deploys').replace(/^\/+|\/+$/g, '') || 'deploys',
+    };
+}
+
+function isR2Configured() {
+    const c = r2Config();
+    return Boolean(c.bucket && c.accessKeyId && c.secretAccessKey && c.publicUrl && c.endpoint);
+}
+
+/** CDN uploads are opt-in; default off so deploys behave exactly as before. */
+function isCdnEnabled() {
+    return process.env.DEPLOY_ASSETS_R2 === 'true' && isR2Configured();
+}
+
+function r2Client() {
+    const c = r2Config();
+    const signature = `${c.endpoint}|${c.accessKeyId}|${c.bucket}`;
+    if (cachedClient && cachedSignature === signature) return cachedClient;
+    cachedClient = new S3Client({
+        region: 'auto',
+        endpoint: c.endpoint,
+        forcePathStyle: true,
+        credentials: { accessKeyId: c.accessKeyId, secretAccessKey: c.secretAccessKey },
+    });
+    cachedSignature = signature;
+    return cachedClient;
+}
+
+function contentBuffer(file) {
+    const raw = file && file.content;
+    if (typeof raw !== 'string') return null;
+    return file.encoding === 'base64' ? Buffer.from(raw, 'base64') : Buffer.from(raw);
+}
+
+function assetPath(file) {
+    return String((file && (file.path || file.name)) || '');
+}
+
+function isAssetPath(relPath) {
+    return ASSET_EXTS.has(path.extname(String(relPath || '').toLowerCase()));
+}
+
+function safeRelPath(relPath) {
+    const parts = String(relPath || '').replace(/\\/g, '/').split('/').filter(Boolean);
+    if (!parts.length || parts.some((part) => part === '..' || part === '.')) {
+        throw new Error('Unsafe asset path');
+    }
+    return parts.join('/');
+}
+
+function segment(value, fallback = 'x') {
+    const clean = String(value || '').replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 64);
+    return clean || fallback;
+}
+
+function buildAssetKey(subdomain, deployId, relPath) {
+    const c = r2Config();
+    return `${c.prefix}/${segment(subdomain)}/${segment(deployId)}/${safeRelPath(relPath)}`;
+}
+
+function classifyAssets(files, { thresholdBytes = DEFAULT_THRESHOLD_BYTES } = {}) {
+    const assets = [];
+    let totalBytes = 0;
+    let largeCount = 0;
+    for (const file of files || []) {
+        const relPath = assetPath(file);
+        if (!isAssetPath(relPath) || file.contentOmitted) continue;
+        const buffer = contentBuffer(file);
+        if (!buffer || !buffer.length) continue;
+        totalBytes += buffer.length;
+        if (buffer.length >= thresholdBytes) largeCount += 1;
+        assets.push({
+            path: relPath,
+            size: buffer.length,
+            contentType: CONTENT_TYPES[path.extname(relPath).toLowerCase()] || 'application/octet-stream',
+        });
+    }
+    return { assets, count: assets.length, totalBytes, largeCount, thresholdBytes };
+}
+
+function summarize(files, options) {
+    const info = classifyAssets(files, options);
+    return {
+        hosted: false,
+        baseUrl: null,
+        prefix: null,
+        count: info.count,
+        totalBytes: info.totalBytes,
+        largeCount: info.largeCount,
+    };
+}
+
+async function uploadAssets(files, { subdomain, deployId, thresholdBytes = DEFAULT_THRESHOLD_BYTES } = {}) {
+    const info = classifyAssets(files, { thresholdBytes });
+    const summary = {
+        hosted: false,
+        baseUrl: null,
+        prefix: null,
+        count: info.count,
+        totalBytes: info.totalBytes,
+        largeCount: info.largeCount,
+    };
+    if (!isCdnEnabled()) return { ...summary, uploaded: 0 };
+
+    const c = r2Config();
+    const client = r2Client();
+    let uploaded = 0;
+    for (const asset of info.assets) {
+        if (asset.size < thresholdBytes) continue; // only heavy files move to R2 (Phase 1)
+        const file = (files || []).find((f) => assetPath(f) === asset.path);
+        const body = contentBuffer(file);
+        if (!body || !body.length) continue;
+        await client.send(new PutObjectCommand({
+            Bucket: c.bucket,
+            Key: buildAssetKey(subdomain, deployId, asset.path),
+            Body: body,
+            ContentType: asset.contentType,
+            CacheControl: 'public, max-age=31536000, immutable',
+        }));
+        uploaded += 1;
+    }
+    return {
+        ...summary,
+        hosted: uploaded > 0,
+        baseUrl: uploaded > 0 ? `${c.publicUrl}/${c.prefix}/${segment(subdomain)}/${segment(deployId)}` : null,
+        prefix: uploaded > 0 ? `${c.prefix}/${segment(subdomain)}/${segment(deployId)}` : null,
+        uploaded,
+    };
+}
+
+/**
+ * Fire-and-forget: record the manifest on the deployment and, if enabled,
+ * upload large assets to R2. Never blocks or fails the deploy.
+ */
+async function recordAssets({ deploymentId, subdomain, files, thresholdBytes = DEFAULT_THRESHOLD_BYTES } = {}) {
+    if (!deploymentId) return null;
+    // eslint-disable-next-line global-require
+    const Deployment = require('../models/Deployment');
+    const summary = summarize(files, { thresholdBytes });
+    await Deployment.updateOne({ _id: deploymentId }, { $set: { assetCdn: summary } }).catch(() => {});
+    if (!isCdnEnabled()) return summary;
+    const result = await uploadAssets(files, { subdomain, deployId: String(deploymentId), thresholdBytes });
+    await Deployment.updateOne({ _id: deploymentId }, { $set: { assetCdn: result } }).catch(() => {});
+    return result;
+}
+
+module.exports = {
+    ASSET_EXTS,
+    DEFAULT_THRESHOLD_BYTES,
+    isR2Configured,
+    isCdnEnabled,
+    isAssetPath,
+    buildAssetKey,
+    classifyAssets,
+    summarize,
+    uploadAssets,
+    recordAssets,
+};

@@ -17,6 +17,7 @@ const depService = require('../utils/deploymentService');
 const { normalizeEnv, toEnvObject, redact } = require('../utils/deployEnv');
 const { redeployDeployment, resetSelfHealState } = require('../utils/agentAutoDeploy');
 const { buildDeployClaimFilter } = require('../utils/deployClaim');
+const deployAssets = require('../utils/deployAssets');
 const { validateDeployFiles, backfillFileContent, mergeProjectFiles, repoRefFromProject, limits: deployLimits } = require('../utils/deployContent');
 const { emitDeploymentUpdate } = require('../utils/realtimeBus');
 const { normalizeDeployContext } = require('../utils/deployContext');
@@ -617,6 +618,10 @@ router.post('/', authenticateToken, enforceDeploymentLimit(), async (req, res) =
         }
 
         const deployId = deployment._id;
+        // Asset CDN manifest (Phase 1); deferred so it never delays the response.
+        setImmediate(() => {
+            deployAssets.recordAssets({ deploymentId: deployId, subdomain: sanitized, files: normalizedFiles }).catch(() => {});
+        });
         const activeRunFilter = {
             _id: deployId,
             userId: req.userId,

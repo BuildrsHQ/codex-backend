@@ -134,6 +134,17 @@ const deploymentSchema = new mongoose.Schema({
         type: String,
         default: ''
     },
+    // Heavy repo assets: classified for a CDN. Phase 1 records the manifest;
+    // uploading to R2 is opt-in via DEPLOY_ASSETS_R2.
+    assetCdn: {
+        hosted: { type: Boolean, default: false },
+        baseUrl: { type: String, default: null },
+        prefix: { type: String, default: null },
+        count: { type: Number, default: 0 },
+        totalBytes: { type: Number, default: 0 },
+        largeCount: { type: Number, default: 0 },
+        uploaded: { type: Number, default: 0 }
+    },
     // Ordered deploy pipeline steps with per-step timing/status.
     steps: {
         type: [{
