@@ -1,3 +1,5 @@
+> **ARCHIVED (point-in-time)** — kept for history. Current state: `docs/ops/billing-flow.md` (billing) · `docs/ops/vps-inventory.md` (infra).
+
 # Legal pages on `main` — 2026-12-01
 
 Blocker #5 in `vps-status-2026-12-01.md` ("cherry-pick 5 legal commits onto main")

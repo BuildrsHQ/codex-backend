@@ -39,15 +39,20 @@ invalid company roles become `viewer`; owners are never changed.
 
 ## Legacy billing retirement (P15)
 
-Canonical aliases live under `/api/v1/billing/{subscription,trial,paystack,flutterwave}`.
+Canonical aliases live under `/api/v1/billing/{subscription,paystack,flutterwave}` (plus the canonical `/api/v1/billing` router).
 Legacy routes log a structured line on every response:
 
 ```text
-[legacy-billing] METHOD URL user=<id> route=<matched-route>
+[legacy-billing] METHOD URL user=<id> route=<middleware label>
 ```
 
-Provider callbacks (`.../webhook` and `.../verify`) are exempt and must remain
-available after retirement.
+Provider callbacks are exempt and must remain available after retirement: any
+path containing a `webhook`, `verify`, or `payment` segment passes through
+(`middleware/legacyBillingDeprecation.js`).
+
+The retirement flag only gates the legacy URL prefixes. It does not disable a
+provider adapter or the billing schedulers — those are controlled by the
+provider keys and the schedules themselves.
 
 1. Record the cutover start date in the ops log.
 2. Alert on any `[legacy-billing]` line whose route is not a provider callback.

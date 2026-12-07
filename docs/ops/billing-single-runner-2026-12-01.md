@@ -1,3 +1,5 @@
+> **ARCHIVED (point-in-time)** — kept for history. Current state: `docs/ops/billing-flow.md` (billing) · `docs/ops/vps-inventory.md` (infra).
+
 # Billing cron: single runner across instances — 2026-12-01
 
 Blocker #2 from [vps-status-2026-12-01](./vps-status-2026-12-01.md). Status: **verified**, covered by a test.

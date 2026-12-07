@@ -1,3 +1,5 @@
+> **ARCHIVED (point-in-time)** — kept for history. Current state: `docs/ops/billing-flow.md` (billing) · `docs/ops/vps-inventory.md` (infra).
+
 # VPS Status & Blocker Plan — 2026-12-01
 
 ## Merge state (main @ 1d67fef)

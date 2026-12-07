@@ -1,3 +1,5 @@
+> **ARCHIVED (point-in-time)** — kept for history. Current state: `docs/ops/billing-flow.md` (billing) · `docs/ops/vps-inventory.md` (infra).
+
 # Webhook ledger follow-ups (#88, #10)
 
 Follow-up to the idempotency ledger (#88, shipped in #96) and the kind

@@ -1,3 +1,5 @@
+> **ARCHIVED (point-in-time)** — kept for history. Current state: `docs/ops/billing-flow.md` (billing) · `docs/ops/vps-inventory.md` (infra).
+
 # Launch readiness — final report (2026-12-04)
 
 Read-only review. No application code is changed by this report; it records what

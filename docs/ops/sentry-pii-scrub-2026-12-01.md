@@ -1,3 +1,5 @@
+> **ARCHIVED (point-in-time)** — kept for history. Current state: `docs/ops/billing-flow.md` (billing) · `docs/ops/vps-inventory.md` (infra).
+
 # Sentry PII scrub — 2026-12-01
 
 Blocker #7 of `vps-status-2026-12-01.md` ("Sentry PII scrub (item 6): beforeSend

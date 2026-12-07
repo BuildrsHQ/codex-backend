@@ -1,3 +1,5 @@
+> **ARCHIVED (point-in-time)** — kept for history. Current state: `docs/ops/billing-flow.md` (billing) · `docs/ops/vps-inventory.md` (infra).
+
 # Validator in the isolated sandbox — 2026-12-01
 
 Follow-up to `host-exec-seal-2026-12-01.md`. The hard seal removed the env and

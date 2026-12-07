@@ -1,3 +1,5 @@
+> **ARCHIVED (point-in-time)** — kept for history. Current state: `docs/ops/billing-flow.md` (billing) · `docs/ops/vps-inventory.md` (infra).
+
 # Launch Cutover Runbook
 
 > Item 9 from the launch hardening list. Execute top to bottom; check boxes. Environment names follow `.env.example`.

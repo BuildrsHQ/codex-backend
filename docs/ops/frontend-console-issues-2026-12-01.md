@@ -1,3 +1,5 @@
+> **ARCHIVED (point-in-time)** — kept for history. Current state: `docs/ops/billing-flow.md` (billing) · `docs/ops/vps-inventory.md` (infra).
+
 # Frontend console issues — 2026-12-01 (buildrshq.dev on VPS)
 
 Two distinct issues in the reported console output. Everything else pasted is the **same CORP error repeated** across pages (the `# editor`, `# billing`, `# dashboard`, … prefixes are just page labels).

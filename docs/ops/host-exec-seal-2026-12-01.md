@@ -1,3 +1,5 @@
+> **ARCHIVED (point-in-time)** — kept for history. Current state: `docs/ops/billing-flow.md` (billing) · `docs/ops/vps-inventory.md` (infra).
+
 # Host-exec hard seal — 2026-12-01
 
 Blocker #8 of `vps-status-2026-12-01.md` ("#85 follow-up: hard seal (no env
