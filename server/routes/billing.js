@@ -187,6 +187,21 @@ router.post('/cancel', authenticateToken, async (req, res) => {
       }
     }
     const updated = await entitlementService.markCancelled(req.userId, { atPeriodEnd: true });
+
+    // Cancellation must stop every future charge, including any already-scheduled
+    // recurring row created by the recurring plumbing.
+    let pendingChargesCancelled = 0;
+    try {
+      const BillingSchedule = require('../../models/BillingSchedule');
+      const result = await BillingSchedule.updateMany(
+        { userId: req.userId, status: 'pending' },
+        { $set: { status: 'cancelled', cancelledAt: new Date() } }
+      );
+      pendingChargesCancelled = result.modifiedCount || 0;
+    } catch (err) {
+      console.error('cancel pending charges failed:', err.message);
+    }
+
     res.json({
       success: true,
       data: {
@@ -194,6 +209,7 @@ router.post('/cancel', authenticateToken, async (req, res) => {
         cancelAtPeriodEnd: updated.cancelAtPeriodEnd,
         providerRevoked,
         providerNote,
+        pendingChargesCancelled,
       },
     });
   } catch (err) {
