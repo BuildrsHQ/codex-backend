@@ -271,7 +271,7 @@ class PaystackScheduler {
             let claimedCount = 0;
             for (const charge of dueCharges) {
                 const claimed = await BillingSchedule.findOneAndUpdate(
-                    { _id: charge._id, status: 'pending' },
+                    { _id: charge._id, status: 'pending', provider: 'paystack' },
                     { status: 'processing', lastAttempt: new Date() },
                     { new: true }
                 );

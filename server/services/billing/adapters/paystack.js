@@ -16,7 +16,7 @@ class PaystackAdapter extends PaymentAdapter {
     return s;
   }
 
-  async createCheckout({ userId, email, plan = 'pro', interval = 'monthly', amount, currency = 'NGN', callbackUrl }) {
+  async createCheckout({ userId, email, plan = 'pro', interval = 'monthly', amount, currency = 'NGN', callbackUrl, planCode = null }) {
     const axios = require('axios');
     const res = await axios.post(
       'https://api.paystack.co/transaction/initialize',
@@ -25,6 +25,7 @@ class PaystackAdapter extends PaymentAdapter {
         amount: Math.round(Number(amount) * 100), // kobo
         currency,
         callback_url: callbackUrl,
+        ...(planCode ? { plan: planCode } : {}),
         metadata: { userId: String(userId), plan, interval },
       },
       { headers: { Authorization: `Bearer ${this._secret()}` }, timeout: 15000 }
@@ -47,15 +48,20 @@ class PaystackAdapter extends PaymentAdapter {
     const refunded = event.event === 'refund.processed' || event.event === 'refund.failed';
     const disputed = event.event === 'charge.dispute.create' || event.event === 'charge.dispute.reminder';
     const amountMinor = d.amount == null ? null : Math.round(Number(d.amount));
+    const auth = d.authorization || {};
+    const isSubscriptionCreate = event.event === 'subscription.create';
     return {
       eventId: `paystack:${event.id || d.reference}`,
       type: event.event,
       userId: d.metadata?.userId || null,
       plan: d.metadata?.plan || null,
       interval: d.metadata?.interval || null,
-      status: event.event === 'charge.success' ? 'active' : (refunded || disputed ? 'past_due' : null),
+      status: isSubscriptionCreate ? null : (event.event === 'charge.success' ? 'active' : (refunded || disputed ? 'past_due' : null)),
       customerId: d.customer?.customer_code || d.customer?.email || null,
-      subscriptionId: d.reference || null,
+      subscriptionId: isSubscriptionCreate ? (d.subscription_code || null) : (d.reference || null),
+      authorizationCode: auth.authorization_code || null,
+      authorizationReusable: auth.reusable === true,
+      emailToken: isSubscriptionCreate ? (d.email_token || null) : null,
       currency: d.currency ? String(d.currency).toUpperCase() : null,
       amountMinor: Number.isFinite(amountMinor) ? amountMinor : null,
       amount: Number.isFinite(amountMinor) ? amountMinor / 100 : null,
@@ -72,10 +78,26 @@ class PaystackAdapter extends PaymentAdapter {
     };
   }
 
-  async cancelSubscription() {
-    // Paystack uses per-plan subscriptions via API; disabling is a no-op here
-    // because access is driven by Entitlement + webhook events.
-    return { provider: 'paystack', status: 'cancelled' };
+  async cancelSubscription({ subscriptionId, emailToken } = {}) {
+    // Honest: only claim provider revocation when the provider actually did it.
+    if (!subscriptionId || !emailToken) {
+      return {
+        provider: 'paystack',
+        status: 'cancelled',
+        providerRevoked: false,
+        note: 'Paystack subscription code/email token unavailable; cancel in the Paystack dashboard.',
+      };
+    }
+    const axios = require('axios');
+    const res = await axios.post(
+      'https://api.paystack.co/subscription/disable',
+      { code: subscriptionId, token: emailToken },
+      { headers: { Authorization: `Bearer ${this._secret()}` }, timeout: 15000 }
+    );
+    if (res.data && res.data.status === true) {
+      return { provider: 'paystack', status: 'cancelled', providerRevoked: true };
+    }
+    throw new Error((res.data && res.data.message) || 'Paystack subscription disable failed');
   }
 
   async getCustomerPortal() {

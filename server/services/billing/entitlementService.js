@@ -158,7 +158,7 @@ async function provisionManualEnterprise({
  */
 async function mirrorToSubscription(
     userId,
-    { plan, status, provider, customerId, interval, currency, amountMinor, currentPeriodEnd, cancelAtPeriodEnd } = {}
+    { plan, status, provider, customerId, interval, currency, amountMinor, currentPeriodEnd, cancelAtPeriodEnd, authorizationCode } = {}
 ) {
     try {
         const Subscription = require('../../../models/Subscription');
@@ -198,6 +198,7 @@ async function mirrorToSubscription(
             update.endDate = currentPeriodEnd;
             update.nextBillingDate = currentPeriodEnd;
         }
+        if (authorizationCode) update.paymentId = String(authorizationCode);
         return await Subscription.findOneAndUpdate({ userId }, update, { new: true });
     } catch (error) {
         console.error('Entitlement→Subscription bridge failed:', error.message);
@@ -237,7 +238,7 @@ async function mirrorManualEnterpriseToSubscription(userId, entitlement) {
  * retry non-2xx, so 409s and silent burials are both wrong).
  */
 async function applyWebhookEvent(normalized) {
-  const { eventId, userId: rawUserId, plan, status, provider, customerId, subscriptionId, currency, amountMinor, amount, interval, type } = normalized;
+  const { eventId, userId: rawUserId, plan, status, provider, customerId, subscriptionId, currency, amountMinor, amount, interval, type, authorizationCode, authorizationReusable, emailToken } = normalized;
   if (!eventId) throw new Error('eventId required');
   let userId = rawUserId;
   let prior = null;
@@ -290,6 +291,8 @@ async function applyWebhookEvent(normalized) {
   if (status) set.status = status;
   if (customerId) set.providerCustomerId = String(customerId);
   if (subscriptionId) set.providerSubscriptionId = String(subscriptionId);
+  if (authorizationCode) set.providerAuthorizationCode = String(authorizationCode);
+  if (emailToken) set.providerEmailToken = String(emailToken);
   if (currency) set.currency = String(currency).toUpperCase();
   const update = { $addToSet: { appliedEventIds: eventId } };
   if (Object.keys(set).length > 0) update.$set = set;
@@ -316,7 +319,7 @@ async function applyWebhookEvent(normalized) {
     await mirrorToSubscription(userId, { plan: set.plan, provider, customerId });
     return { applied: false, entitlement, reason: `unmapped event type: ${type || 'unknown'}` };
   }
-  await mirrorToSubscription(userId, {
+  const mirrored = await mirrorToSubscription(userId, {
     plan: set.plan,
     status,
     provider,
@@ -325,8 +328,60 @@ async function applyWebhookEvent(normalized) {
     currency,
     amountMinor: paidMinor,
     currentPeriodEnd: entitlement.currentPeriodEnd,
+    authorizationCode,
   });
+  try {
+    await maybeScheduleRecurring({
+      plan: validation.plan || (prior && prior.plan),
+      entitlement,
+      userId,
+      subscription: mirrored,
+      amountMinor: paidMinor,
+      interval,
+      currency,
+      provider,
+      authorizationReusable,
+    });
+  } catch (schedErr) {
+    console.error('[billing] recurring schedule failed:', schedErr.message);
+  }
   return { applied: true, entitlement };
+}
+
+/**
+ * Opt-in (BILLING_RECURRING_ENABLED=true): schedule the next Paystack charge
+ * from the reusable authorization captured on this webhook. Default off so
+ * enabling auto-charging is a deliberate product decision.
+ */
+async function maybeScheduleRecurring({ plan, entitlement, userId, subscription, amountMinor, interval, currency, provider, authorizationReusable } = {}) {
+  if (process.env.BILLING_RECURRING_ENABLED !== 'true') return;
+  if (provider !== 'paystack') return;
+  if (!(entitlement && entitlement.status === 'active' && entitlement.cancelAtPeriodEnd !== true)) return;
+  if (!plan || !subscription || !subscription._id || amountMinor == null) return;
+  if (authorizationReusable === false) return;
+  const { nextChargeAt, recurringIdempotencyKey } = require('./recurringPlan');
+  const intervalNorm = String(interval || 'monthly').toLowerCase() === 'yearly' ? 'yearly' : 'monthly';
+  const from = entitlement.currentPeriodEnd ? new Date(entitlement.currentPeriodEnd) : new Date();
+  const next = nextChargeAt(intervalNorm, from);
+  const idempotencyKey = recurringIdempotencyKey({ userId, plan, interval: intervalNorm, next });
+  const BillingSchedule = require('../../../models/BillingSchedule');
+  await BillingSchedule.updateOne(
+    { idempotencyKey },
+    { $setOnInsert: {
+        userId,
+        subscriptionId: subscription._id,
+        chargeType: 'recurring',
+        scheduledFor: next,
+        amount: amountMinor,
+        currency: String(currency || 'NGN').toUpperCase(),
+        interval: intervalNorm,
+        tier: plan,
+        status: 'pending',
+        provider: 'paystack',
+        idempotencyKey,
+    } },
+    { upsert: true }
+  );
 }
 
 async function markCancelled(userId, { atPeriodEnd = true } = {}) {

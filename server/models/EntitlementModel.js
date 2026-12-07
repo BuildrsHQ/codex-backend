@@ -25,6 +25,9 @@ const entitlementSchema = new mongoose.Schema(
     // them and provider-cancel could never fire.
     providerCustomerId: { type: String, default: null },
     providerSubscriptionId: { type: String, default: null },
+    // Paystack recurring: authorization code to charge + email token to disable.
+    providerAuthorizationCode: { type: String, default: null },
+    providerEmailToken: { type: String, default: null },
     cancelAtPeriodEnd: { type: Boolean, default: false },
     currency: { type: String, default: 'USD' },
     country: { type: String, default: '' },

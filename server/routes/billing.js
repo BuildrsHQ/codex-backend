@@ -164,21 +164,38 @@ router.post('/cancel', authenticateToken, async (req, res) => {
     const e = await entitlementService.getEntitlement(req.userId);
     // User-initiated cancellation is always period-end. Immediate revocation
     // is reserved for abuse/refund handling and must not be selectable here.
+    let providerRevoked = false;
+    let providerNote = null;
     if (e.provider && e.providerSubscriptionId) {
       try {
         const adapter = getAdapter(e.provider);
-        await adapter.cancelSubscription({
+        const result = await adapter.cancelSubscription({
           subscriptionId: e.providerSubscriptionId,
           customerId: e.providerCustomerId,
+          emailToken: e.providerEmailToken,
           atPeriodEnd: true,
         });
+        providerRevoked = result?.providerRevoked === true;
+        providerNote = result?.note || null;
+        if (!providerRevoked) {
+          console.warn(`[billing] local cancel only; provider ${e.provider} not revoked: ${providerNote || 'unsupported'}`);
+        }
       } catch (err) {
         // Provider cancel failure must not block local entitlement update.
+        providerNote = err.message;
         console.error('provider cancel failed:', err.message);
       }
     }
     const updated = await entitlementService.markCancelled(req.userId, { atPeriodEnd: true });
-    res.json({ success: true, data: { status: updated.status, cancelAtPeriodEnd: updated.cancelAtPeriodEnd } });
+    res.json({
+      success: true,
+      data: {
+        status: updated.status,
+        cancelAtPeriodEnd: updated.cancelAtPeriodEnd,
+        providerRevoked,
+        providerNote,
+      },
+    });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }

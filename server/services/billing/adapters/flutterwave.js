@@ -81,7 +81,12 @@ class FlutterwaveAdapter extends PaymentAdapter {
   }
 
   async cancelSubscription() {
-    return { provider: 'flutterwave', status: 'cancelled' };
+    return {
+      provider: 'flutterwave',
+      status: 'cancelled',
+      providerRevoked: false,
+      note: 'Flutterwave subscription revocation is not available via this API; cancel in the Flutterwave dashboard.',
+    };
   }
 
   async getCustomerPortal() {
