@@ -7,7 +7,9 @@
 |---|---|---|---|---|---|
 | **OVHcloud** | app hosting (all app data in transit/at rest on VPS) | Sydney, Australia | obtain | SCC (AU not EU-adequate) | ☐ |
 | **MongoDB Atlas** | database (accounts, content, logs) | confirm region | obtain | SCC/DPF (confirm) | ☐ |
-| **Cloudflare R2** | object storage (uploads, avatars) | global edge | obtain | SCC/DPF | ☐ |
+| **Cloudflare R2** | object storage (uploads, avatars, deploy assets) | global edge | obtain | SCC/DPF | ☐ |
+| **Cloudflare (DNS/edge)** | DNS + edge proxying (IP/traffic metadata) | global edge | obtain | SCC/DPF | ☐ |
+| **Tailscale** | admin/VPN network access to our servers (device identity, IP) | US | obtain | SCC/DPF | ☐ |
 | **Sentry** | crash diagnostics (errors, user id, route, device) | US | obtain | SCC/DPF | ☐ |
 | **Resend** | transactional email | US | obtain | SCC/DPF | ☐ |
 | **Flutterwave** | payments | NG/global | obtain | per contract | ☐ |
@@ -31,8 +33,8 @@
 |---|---|---|---|---|---|---|---|---|
 | 1 | Account & profile | users | identity/contact | provide service | contract | OVH, Atlas | account life | AU/US |
 | 2 | Authentication & security | users | auth data, IP, lockouts | sign-in, security | contract / legitimate interest | OVH, Atlas | OTP 10m, lockout 30m, audit 90d | AU/US |
-| 3 | Billing | customers | billing, provider IDs | payments, tax | contract / legal obligation | Flutterwave, Paystack, Stripe | account + tax | NG/US/EU |
-| 4 | User content & collaboration | users | code, files, messages, transcripts | provide service | contract | OVH, Atlas, R2 | per policy | AU/US |
+| 3 | Billing | customers | billing, provider IDs, recurring authorization tokens (encrypted) | payments, tax | contract / legal obligation | Flutterwave, Paystack, Stripe | account + tax | NG/US/EU |
+| 4 | User content & collaboration | users | code, files, messages, transcripts, deploy assets | provide service | contract | OVH, Atlas, R2 | per policy | AU/US |
 | 5 | Integrations | users | OAuth tokens, synced data | connected features | contract | OVH, Atlas, providers | until disconnect | AU/US |
 | 6 | AI features | users | prompts (may include code), runs | AI features | contract / legitimate interest | Gemini/Groq/Mistral/Anthropic/HF/OpenRouter | per policy | US/EU |
 | 7 | Support & comms | users | tickets, emails | support | contract / legitimate interest | OVH, Atlas, Resend | per policy | AU/US |

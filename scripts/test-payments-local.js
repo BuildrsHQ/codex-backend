@@ -200,7 +200,7 @@ axios.post = async function patchedPost(url, data, cfg) {
   log('paystack webhook (recurring)', wh2.status, wh2.data?.data?.status);
 
   const sched = await BillingSchedule.findOne({ userId: user._id, chargeType: 'recurring' }).lean();
-  const sub = await Subscription.findOne({ userId: user._id }).lean();
+  const sub = await Subscription.findOne({ userId: user._id });
   log('recurring schedule', sched && { tier: sched.tier, provider: sched.provider, interval: sched.interval, amount: sched.amount });
   assert(sched && sched.provider === 'paystack' && sched.chargeType === 'recurring', 'recurring schedule not created');
   assert(sub && sub.paymentId === 'AUTH_local_test', 'subscription paymentId not stored');

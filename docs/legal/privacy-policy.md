@@ -21,7 +21,7 @@ You can download a printable copy of this Privacy Policy here [[VERIFY: printabl
 
 1. **Contact and identity data**, such as your name, email address, phone number, company name, team size, role, goals, bio, professional title, social links, skills, timezone, language, and status.
 2. **Account and authentication data**, such as your password (stored only as a bcrypt hash), one-time passcodes (short-lived), two-factor authentication data, sign-in lockout records, and single sign-on identifiers.
-3. **Billing data**, such as subscription tier, billing status, payment provider customer identifiers, transaction references, and amounts. We do **not** store card numbers or bank account numbers — payment details are collected and processed directly by our payment providers.
+3. **Billing data**, such as subscription tier, billing status, payment provider customer identifiers, transaction references, amounts, and recurring payment authorization tokens and provider email tokens (stored encrypted at rest). We do **not** store card numbers or bank account numbers — payment details are collected and processed directly by our payment providers.
 4. **User content and media**, such as the code you write or import, repository file contents (indexed to power code search), uploaded files and logos, chat and meeting messages, meeting transcripts, support conversations, terminal histories, and comments.
 5. **Communications data**, such as your support conversations and feedback.
 6. **Waitlist data**, if you join the waitlist: name and email.
@@ -66,17 +66,18 @@ We retain personal information only as long as described below. These periods ar
 | Notifications and deployment records | 30 days |
 | Crash/error diagnostics (Sentry) | Per Sentry retention (typically 30–90 days) |
 | Security audit logs (including IP addresses) | 90 days |
-| Account, billing, projects, files, messages | While your account is active, then deleted with your account (see below) |
+| Account, projects, files, messages | While your account is active, then deleted with your account (see below) |
+| Billing and tax records | Retained as required by tax/accounting law (for example, invoices/payment records); account deletion removes your profile but may retain limited billing records for that statutory period |
 | Backups (hosting database) | Hosting database backups follow the provider's snapshot schedule: hourly snapshots for 7 days, daily for 7 days, weekly for 4 weeks, monthly for 12 months, and yearly for up to 1 year. [[VERIFY: these are MongoDB Atlas numbers for dedicated clusters (M10+); shared/free tiers keep no backups. Confirm your cluster tier and any Render disk snapshot retention before publishing.]] |
 
 ## How we share your personal information
 
 We do not sell your personal information, and we do not share it for targeted advertising. We share it with service providers who process it on our behalf or as needed to operate the Service:
 
-- **Cloud hosting** — **OVHcloud** (Sydney, Australia) runs the application on our own managed VPS infrastructure; **MongoDB Atlas** hosts the database; **Cloudflare R2** stores uploaded files and profile images and serves them through a public URL.
+- **Cloud hosting** — **OVHcloud** (Sydney, Australia) runs the application on our own managed VPS infrastructure; **MongoDB Atlas** hosts the database; **Cloudflare R2** stores uploaded files, profile images and deployment assets and serves them through a public URL; Cloudflare also provides DNS and edge proxying.
 - **Payment processors** — Flutterwave and Paystack collect and process your payment details directly; card details and bank account numbers never reach our systems. Legacy subscriptions and trial card-setup flows may still be processed by Stripe. [[VERIFY: Stripe trial-billing and legacy webhook endpoints are still mounted — keep Stripe disclosed until they are decommissioned; add each provider's privacy-policy link at publication.]]
 - **AI providers** — Google (Gemini), Groq, Mistral, Anthropic, Hugging Face, and OpenRouter. OpenRouter is an aggregator and may route a request to one of several underlying model providers (such as Anthropic, OpenAI, or Google) depending on the model you select. Prompts may include your source code. We do not use your content to train AI models, and these providers are not permitted to train on your data. If you connect a local model that you run yourself, that content is not sent to these providers.
-- **Code search** — our search service (Meilisearch) runs on our own infrastructure and indexes repository file contents so you can search them.
+- **Code search** — our search index (MongoDB; Meilisearch when enabled) indexes repository file contents so you can search them.
 - **Email delivery** — Resend, for account, invitation, and notification emails.
 - **Identity providers** — Google, GitHub, Slack, Discord, Notion, and Figma, when you connect them. We store the access tokens you authorize and use them only to provide the connected features.
 - **Avatars** — Gravatar (email hash lookup).
@@ -89,7 +90,7 @@ We may also disclose personal information where required by law, to protect righ
 
 - **Access and update** — you can review and update your profile information in your account settings.
 - **Export** — you can request a copy of your personal information at privacy@buildrshq.dev, and where the option is available in your account settings you can export your data directly. We provide it in a portable, machine-readable format where the law requires it.
-- **Delete your account** — you can delete your account from your account settings. Deleting your account removes your profile and associated content (including uploaded files and collaboration data) and returns a per-category summary. Please note: (a) integration connection records and synced integration data (e.g. connected GitHub repositories) are retained as records of the connection; (b) copies held by third parties (for example, payment processor records) are not deleted by this action and are governed by their own policies; and (c) sign-in tokens expire within 24 hours.
+- **Delete your account** — you can delete your account from your account settings. Deleting your account removes your profile and associated content (including uploaded files and collaboration data) and returns a per-category summary. Please note: (a) integration connection records and synced integration data (e.g. connected GitHub repositories) are retained as records of the connection; (b) copies held by third parties (for example, payment processor records) are not deleted by this action and are governed by their own policies; and (c) sign-in tokens expire within 24 hours; and (d) limited billing/tax records may be retained as required by law.
 - **Marketing emails** — you can opt out of non-essential emails using the unsubscribe link or your notification settings; you will still receive service and billing notices.
 - **Cookies** — see our Cookie Notice.
 
@@ -99,7 +100,7 @@ We may also disclose personal information where required by law, to protect righ
 
 ## Security
 
-Passwords are hashed with bcrypt. OAuth tokens and connection secrets are encrypted at rest. We use HTTPS in transit, role-based access for our systems, rate limiting and lockouts, and security audit logging. No internet service can guarantee absolute security, but we design our systems to minimize what we store and how long we keep it.
+Passwords are hashed with bcrypt. OAuth tokens, payment authorization tokens and connection secrets (including deployment secret variables) are encrypted at rest. We use HTTPS in transit, role-based access for our systems, rate limiting and lockouts, and security audit logging. No internet service can guarantee absolute security, but we design our systems to minimize what we store and how long we keep it.
 
 **Data breaches.** If we become aware of a personal-data breach that is likely to result in a risk to your rights, we will notify the relevant authority without undue delay and, where required, within 72 hours — for example the Nigeria Data Protection Commission (NDPC) and, where applicable, EU/UK supervisory authorities and U.S. state authorities — and we will notify affected users where the law requires it.
 

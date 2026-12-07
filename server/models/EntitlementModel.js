@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { encryptSecret, decryptSecret } = require('../../utils/secretCrypto');
 
 const entitlementSchema = new mongoose.Schema(
   {
@@ -26,8 +27,8 @@ const entitlementSchema = new mongoose.Schema(
     providerCustomerId: { type: String, default: null },
     providerSubscriptionId: { type: String, default: null },
     // Paystack recurring: authorization code to charge + email token to disable.
-    providerAuthorizationCode: { type: String, default: null },
-    providerEmailToken: { type: String, default: null },
+    providerAuthorizationCode: { type: String, default: null, set: encryptSecret, get: decryptSecret },
+    providerEmailToken: { type: String, default: null, set: encryptSecret, get: decryptSecret },
     cancelAtPeriodEnd: { type: Boolean, default: false },
     currency: { type: String, default: 'USD' },
     country: { type: String, default: '' },
