@@ -75,8 +75,12 @@ the 14-day trial (`firstChargeSchedule`); trial reminders/expiry run in the same
 
 ### 4.5 Cancellation
 `POST /api/v1/billing/cancel` → `entitlementService.markCancelled({ atPeriodEnd:true })`
-and `adapter.cancelSubscription()` — **user cancellation is always period-end**.
-Immediate revocation is reserved for abuse/refund handling and is not selectable.
+and `adapter.cancelSubscription()`. Cancellation is **always period-end**; immediate
+revocation is reserved for abuse/refunds. Adapters report whether the **provider** was
+actually revoked: Paystack disables via `/subscription/disable` only when a subscription
+code + email token are stored (`providerRevoked:true`), otherwise `providerRevoked:false`
+with a note; Flutterwave has no API (also `false`). The response surfaces
+`providerRevoked`/`providerNote` — no silent success.
 
 ## 5. Idempotency & locking
 
@@ -93,18 +97,18 @@ Immediate revocation is reserved for abuse/refund handling and is not selectable
 ### P0 — money / correctness
 1. **Flutterwave public key is TEST while secret is LIVE** → checkout mismatch.
 2. **Stripe keys are TEST**; no Stripe flow exists — remove/ignore and don't advertise it.
-3. **`cancelSubscription` is a stub** on Paystack and Flutterwave
-   (`server/services/billing/adapters/*`): cancellation is local period-end only; the
-   provider mandate is **not revoked**.
+3. **Provider revocation is limited** — Paystack is revoked only with a stored
+   subscription code + email token; Flutterwave has no API. Local period-end cancellation
+   always applies; the API surfaces `providerRevoked:false` instead of faking success.
 4. **Refunds/disputes** are a visible no-op in `entitlementService` (ledger records them,
    entitlement policy does not). Terms (nonrefundable/immediate) disagree with current
    period-end/no-refund behaviour — product/legal decision.
-5. **Recurring mandates on new rails:** canonical checkout is a one-time payment; only
-   legacy `BillingSchedule` rows renew. “Recurring” is unsupported on the new rails.
+5. **Recurring (gated):** webhooks capture the Paystack reusable authorization; with
+   `BILLING_RECURRING_ENABLED=true` a recurring `BillingSchedule` is created (default
+   off). Flutterwave recurring still needs plan mandates.
 
 ### P1
-6. Scheduler due queries are **not provider-scoped** (`paystackScheduler`,
-   `flutterwaveScheduler`, `billingScheduler`) — may claim another provider’s rows.
+6. ~~Scheduler claims are not provider-scoped~~ — **fixed**: atomic claims now include the provider.
 7. **Multi-rail checkout can orphan an Entitlement** if the entitlement write fails
    (no reconciliation).
 8. **Duplicate checkout sessions / retries** are not fully handled on Paystack.
