@@ -23,3 +23,9 @@ test('sync command quotes the remote dir', () => {
   const cmd = _internals.buildSyncCommand("/opt/sandbox/work/a'b");
   expect(cmd).toContain("'/opt/sandbox/work/a'\\''b'");
 });
+
+test('cleanup removes root-owned workspaces via sudo fallback', () => {
+  const cmd = _internals.buildCleanupCommand('/opt/sandbox/work/abc-123');
+  expect(cmd).toContain("rm -rf -- '/opt/sandbox/work/abc-123'");
+  expect(cmd).toContain("sudo -n rm -rf --");
+});
