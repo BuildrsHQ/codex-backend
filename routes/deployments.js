@@ -1425,6 +1425,10 @@ router.delete('/:id', authenticateToken, async (req, res) => {
             req
         });
 
+        if (deployment.subdomain) {
+            deployAssets.deleteDeployAssets(deployment.subdomain, String(deployment._id)).catch(() => {});
+        }
+
         res.json({ success: true, message: 'Deployment stopped and cleaned up' });
     } catch (error) {
         console.error('Delete deployment error:', error);

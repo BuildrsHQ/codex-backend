@@ -92,3 +92,23 @@ test('prepareForDeploy is a no-op manifest when CDN is disabled', async () => {
   });
   expect(result).toMatchObject({ hosted: false, uploaded: 0, rewritten: 0 });
 });
+
+test('deployPrefix sanitizes subdomain and deploy id', () => {
+  const prefix = da.deployPrefix('My App!', 'dep/1');
+  expect(prefix).toMatch(/^deploys\/My-App-\/dep-1$/);
+});
+
+test('dropUploadedAssets removes only uploaded assets from the build list', () => {
+  const files = [
+    { path: '/index.html', content: 'x' },
+    { path: '/assets/hero.png', content: 'y' },
+  ];
+  const dropped = da.dropUploadedAssets(files, new Map([['/assets/hero.png', 'https://cdn/x']]));
+  expect(dropped).toBe(1);
+  expect(files.map((f) => f.path)).toEqual(['/index.html']);
+});
+
+test('deleteDeployAssets is a no-op without R2 config', async () => {
+  const result = await da.deleteDeployAssets('s', 'd');
+  expect(result).toEqual({ deleted: 0 });
+});
