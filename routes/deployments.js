@@ -618,10 +618,13 @@ router.post('/', authenticateToken, enforceDeploymentLimit(), async (req, res) =
         }
 
         const deployId = deployment._id;
-        // Asset CDN manifest (Phase 1); deferred so it never delays the response.
-        setImmediate(() => {
-            deployAssets.recordAssets({ deploymentId: deployId, subdomain: sanitized, files: normalizedFiles }).catch(() => {});
-        });
+        // Asset CDN: when enabled, phase 2 (upload+rewrite) runs inside the
+        // build step before deployProject; otherwise just record the manifest.
+        if (!deployAssets.isCdnEnabled()) {
+            setImmediate(() => {
+                deployAssets.recordAssets({ deploymentId: deployId, subdomain: sanitized, files: normalizedFiles }).catch(() => {});
+            });
+        }
         const activeRunFilter = {
             _id: deployId,
             userId: req.userId,
@@ -947,6 +950,22 @@ router.post('/', authenticateToken, enforceDeploymentLimit(), async (req, res) =
                 let imageTag = null;
                 let replicas = 1;
                 let exposePort = null;
+
+                if (deployAssets.isCdnEnabled()) {
+                    try {
+                        const cdn = await deployAssets.prepareForDeploy({
+                            files: normalizedFiles,
+                            subdomain: sanitized,
+                            deployId: String(deployId),
+                        });
+                        await Deployment.updateOne({ _id: deployId }, { $set: { assetCdn: cdn } }).catch(() => {});
+                        if (cdn.uploaded) {
+                            console.log(`[deploy] CDN: uploaded ${cdn.uploaded} asset(s), rewrote ${cdn.rewritten} file(s)`);
+                        }
+                    } catch (cdnErr) {
+                        console.warn('[deploy] asset CDN preparation failed (continuing):', cdnErr.message);
+                    }
+                }
 
                 const deployPromise = depService.deployProject(sanitized, normalizedFiles, {
                     ...deployHooks,

@@ -63,3 +63,32 @@ test('CDN requires the flag and full R2 config', () => {
   process.env.DEPLOY_ASSETS_R2 = 'true';
   expect(da.isCdnEnabled()).toBe(true);
 });
+
+test('rewriteAssetReferences rewrites exact paths once in text files', () => {
+  const url = 'https://assets.buildrshq.dev/deploys/s/d/assets/hero.png';
+  const files = [
+    { path: '/index.html', content: '<img src="/assets/hero.png">' },
+    { path: '/assets/app.js', content: 'const x="/assets/hero.png";' },
+    { path: '/assets/hero.png', content: 'binary' },
+  ];
+  const n = da.rewriteAssetReferences(files, new Map([['/assets/hero.png', url]]));
+  expect(n).toBe(2);
+  expect(files[0].content).toContain(url);
+  expect(files[1].content).toContain(url);
+  expect(files[2].content).toBe('binary');
+});
+
+test('rewrite does not double-rewrite the inserted URL', () => {
+  const url = 'https://assets.buildrshq.dev/x/assets/a.png';
+  const files = [{ path: '/index.html', content: '/assets/a.png' }];
+  da.rewriteAssetReferences(files, new Map([['/assets/a.png', url]]));
+  expect(files[0].content).toBe(url);
+});
+
+test('prepareForDeploy is a no-op manifest when CDN is disabled', async () => {
+  const result = await da.prepareForDeploy({
+    files: [{ path: '/a.png', content: 'x'.repeat(10) }],
+    subdomain: 's', deployId: 'd', thresholdBytes: 5,
+  });
+  expect(result).toMatchObject({ hosted: false, uploaded: 0, rewritten: 0 });
+});

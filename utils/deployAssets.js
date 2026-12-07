@@ -194,6 +194,92 @@ async function recordAssets({ deploymentId, subdomain, files, thresholdBytes = D
     return result;
 }
 
+const TEXT_EXTS = new Set(['.html', '.htm', '.css', '.js', '.mjs', '.cjs', '.jsx', '.ts', '.tsx', '.json']);
+
+function cdnBaseUrl() {
+    return String(process.env.DEPLOY_ASSETS_BASE_URL || r2Config().publicUrl || '').trim().replace(/\/+$/, '');
+}
+
+/**
+ * Replace asset references (root-relative or as stored) with their CDN URL in
+ * text files. Exact-substring replacement (no regex) so `url(/a.png)` in CSS and
+ * `src="/a.png"` in HTML both work; iterates each mapping key once, so a URL is
+ * never rewritten twice.
+ */
+function rewriteAssetReferences(files, mapping) {
+    let rewritten = 0;
+    for (const file of files || []) {
+        if (typeof file.content !== 'string') continue;
+        const ext = path.extname(String(file.path || file.name || '')).toLowerCase();
+        if (!TEXT_EXTS.has(ext)) continue;
+        let content = file.content;
+        let changed = false;
+        for (const [assetPath, url] of mapping) {
+            if (!assetPath || !content.includes(assetPath)) continue;
+            content = content.split(assetPath).join(url);
+            changed = true;
+        }
+        if (changed) {
+            file.content = content;
+            rewritten += 1;
+        }
+    }
+    return rewritten;
+}
+
+/**
+ * Phase 2: upload large assets to R2 and rewrite references to the assets
+ * domain so browsers load them from the CDN (originals stay in the image as a
+ * fallback). Returns the manifest to store on the Deployment.
+ */
+async function prepareForDeploy({ files, subdomain, deployId, thresholdBytes = DEFAULT_THRESHOLD_BYTES, baseUrl = null } = {}) {
+    const info = classifyAssets(files, { thresholdBytes });
+    const summary = {
+        hosted: false,
+        baseUrl: null,
+        prefix: null,
+        count: info.count,
+        totalBytes: info.totalBytes,
+        largeCount: info.largeCount,
+        uploaded: 0,
+        rewritten: 0,
+    };
+    if (!isCdnEnabled()) return summary;
+    const base = String(baseUrl || cdnBaseUrl()).replace(/\/+$/, '');
+    if (!base) return summary;
+
+    const c = r2Config();
+    const client = r2Client();
+    const mapping = new Map();
+    for (const asset of info.assets) {
+        if (asset.size < thresholdBytes) continue;
+        const file = (files || []).find((f) => assetPath(f) === asset.path);
+        const body = contentBuffer(file);
+        if (!body || !body.length) continue;
+        const key = buildAssetKey(subdomain, deployId, asset.path);
+        await client.send(new PutObjectCommand({
+            Bucket: c.bucket,
+            Key: key,
+            Body: body,
+            ContentType: asset.contentType,
+            CacheControl: 'public, max-age=31536000, immutable',
+        }));
+        mapping.set(asset.path, `${base}/${key}`);
+    }
+    const rewritten = rewriteAssetReferences(files, mapping);
+    const uploaded = mapping.size;
+    return {
+        hosted: uploaded > 0,
+        baseUrl: uploaded > 0 ? base : null,
+        prefix: uploaded > 0 ? `${c.prefix}/${segment(subdomain)}/${segment(deployId)}` : null,
+        count: info.count,
+        totalBytes: info.totalBytes,
+        largeCount: info.largeCount,
+        uploaded,
+        rewritten,
+    };
+}
+
 module.exports = {
     ASSET_EXTS,
     DEFAULT_THRESHOLD_BYTES,
@@ -205,4 +291,7 @@ module.exports = {
     summarize,
     uploadAssets,
     recordAssets,
+    rewriteAssetReferences,
+    prepareForDeploy,
+    cdnBaseUrl,
 };
