@@ -59,7 +59,9 @@ router.get('/', authenticateToken, async (req, res) => {
             providerUsername: int.providerUsername,
             providerEmail: int.providerEmail,
             lastSyncedAt: int.lastSyncedAt,
-            createdAt: int.createdAt
+            createdAt: int.createdAt,
+            needsReconnect: int.needsReconnect === true,
+            lastError: int.lastError || null
         }));
 
         res.json({
@@ -177,6 +179,9 @@ router.get('/github/callback', async (req, res) => {
                 providerUsername: userResponse.data.login,
                 providerEmail: userResponse.data.email,
                 isActive: true,
+                needsReconnect: false,
+                lastError: null,
+                lastCheckedAt: new Date(),
                 lastSyncedAt: new Date()
             },
             { upsert: true, new: true }

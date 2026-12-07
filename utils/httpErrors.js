@@ -114,6 +114,52 @@ function sendInternalError(req, res, error, options = {}) {
     const requestId = req?.id;
     const route = req ? `${req.method} ${req.originalUrl || req.path}` : '';
     const diagnostic = error instanceof Error ? error : new Error(String(error || 'Unknown error'));
+
+    // A rejected provider credential is not an internal error: mark the user's
+    // integration, notify exactly that user, and return an actionable 409.
+    if (diagnostic.code === 'GITHUB_RECONNECT_REQUIRED') {
+        const userId = req?.userId || req?.user?._id || req?.user?.id;
+        if (userId) {
+            try {
+                // Lazy requires keep this low-level module model-free at load.
+                const Integration = require('../models/Integration');
+                const notificationService = require('./notificationService');
+                Promise.allSettled([
+                    Integration.updateOne(
+                        { userId, provider: 'github' },
+                        { $set: { needsReconnect: true, lastError: '401', lastCheckedAt: new Date() } }
+                    ),
+                    notificationService.notify({
+                        userIds: [String(userId)],
+                        type: 'integration_reconnect',
+                        title: 'Reconnect GitHub',
+                        message: 'Your GitHub connection expired. Reconnect to keep imports, repositories, and deploys working.',
+                        link: '/integrations?reconnect=github',
+                        priority: 'high',
+                        dedupeKey: 'github-reconnect',
+                    }),
+                ]).catch(() => {});
+            } catch (_) { /* best effort */ }
+        }
+        if (res.headersSent) return undefined;
+        const reconnectMessage = 'Your GitHub connection expired. Reconnect GitHub to continue.';
+        if (options.envelope === 'error') {
+            return res.status(409).json({
+                error: reconnectMessage,
+                code: 'GITHUB_RECONNECT_REQUIRED',
+                reconnectRequired: true,
+                ...(requestId ? { requestId } : {}),
+            });
+        }
+        return res.status(409).json({
+            success: false,
+            message: reconnectMessage,
+            code: 'GITHUB_RECONNECT_REQUIRED',
+            reconnectRequired: true,
+            ...(requestId ? { requestId } : {}),
+        });
+    }
+
     console.error(`[http]${requestId ? ` request=${requestId}` : ''} ${route || 'request'} failed:`, diagnostic.stack || diagnostic.message);
     captureError(diagnostic, {
         route,
