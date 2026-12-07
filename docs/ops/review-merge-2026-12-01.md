@@ -1,3 +1,5 @@
+> **ARCHIVED (point-in-time)** — kept for history. Current state: `docs/ops/billing-flow.md` (billing) · `docs/ops/vps-inventory.md` (infra).
+
 # PR Review & Merge Record — 2026-12-01
 
 Scope: strict review gate for PRs #87, #85, #86 (merge only if all conditions passed). #88/#81/#82 untouched.

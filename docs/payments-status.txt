@@ -1,3 +1,5 @@
+# ARCHIVED (point-in-time, 2026-10-25) — kept for history; see docs/ops/billing-flow.md for current billing state.
+
 # Payments + editor hardening status
 
 Source audit: `docs/audit/PAYMENTS-EDITOR-AUDIT-2026-10-21.md` (local-only, gitignored).
