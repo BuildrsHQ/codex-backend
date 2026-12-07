@@ -1,5 +1,5 @@
 import NotificationBell from './NotificationBell';
-import { getAvatarUrl } from '../lib/utils';
+import { getAvatarUrl, handleAvatarError } from '../lib/utils';
 import { ChevronDown, Search } from 'lucide-react';
 
 export default function TaskWorkspaceTopBar({ user, selectedCompany, onWorkspaceClick }) {
@@ -31,6 +31,7 @@ export default function TaskWorkspaceTopBar({ user, selectedCompany, onWorkspace
         <img
           className="h-9 w-9 rounded-full border border-cyan-500/40 object-cover"
           src={getAvatarUrl(user, user?.fullName || user?.name || 'User')}
+          onError={handleAvatarError(user?.fullName || user?.name || 'User')}
           alt={user?.fullName || user?.name || 'User'}
         />
       </div>

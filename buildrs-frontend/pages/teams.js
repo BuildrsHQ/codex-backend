@@ -7,7 +7,7 @@ import useAuthStore from '../store/authStore';
 import { apiFetch, normalizeCompanies, peekApiCache } from '../lib/api';
 import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 import { getTierLimits, normalizeTier } from '../lib/tier';
-import { getAvatarUrl } from '../lib/utils';
+import { getAvatarUrl, handleAvatarError } from '../lib/utils';
 import {
   Plus,
   Users,
@@ -483,6 +483,7 @@ function MemberRow({ member }) {
       <div className="tm-member-id">
         <img
           src={avatarSrc}
+          onError={handleAvatarError(u?.fullName || u?.name || 'U')}
           alt={u?.fullName || u?.name || 'Member'}
           className="tm-avatar"
         />

@@ -7,7 +7,7 @@ import useAuthStore from '../store/authStore';
 import { apiFetch, isDemoTourActive } from '../lib/api';
 import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 import { rateLimit, validate, createSubmitGuard } from '../lib/security';
-import { getAvatarUrl } from '../lib/utils';
+import { getAvatarUrl, handleAvatarError } from '../lib/utils';
 import { normalizeTier } from '../lib/tier';
 import PageHeader from '../components/PageHeader';
 import { FREE_PLAN, planById } from '../lib/plans';
@@ -485,11 +485,7 @@ export default function Settings() {
                         src={profilePictureUrl}
                         alt={user?.fullName || 'User'}
                         className="set-avatar"
-                        onError={(e) => {
-                          if (e.currentTarget.src !== profilePictureUrl) return;
-                          const fallback = `https://ui-avatars.com/api/?name=${encodeURIComponent(user?.fullName || user?.name || 'User')}&background=3b82f6&color=fff&size=128`;
-                          e.currentTarget.src = fallback;
-                        }}
+                        onError={handleAvatarError(user?.fullName || user?.name || 'User')}
                       />
                       <div className="set-profile-copy">
                         <p className="set-profile-name">{user?.fullName || fullName || 'Your profile'}</p>

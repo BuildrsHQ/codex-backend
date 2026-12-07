@@ -6,7 +6,7 @@ import AuthGuard from '../components/AuthGuard';
 import useAuthStore from '../store/authStore';
 import { apiFetch, companyApi, peekApiCache, projectApi } from '../lib/api';
 import { subscribeRealtimeDomain } from '../lib/realtimeClient';
-import { getAvatarUrl } from '../lib/utils';
+import { getAvatarUrl, handleAvatarError } from '../lib/utils';
 import { Plus, FolderOpen, Users, Calendar, X } from 'lucide-react';
 
 export default function Workspace() {
@@ -120,6 +120,7 @@ export default function Workspace() {
               <img
                 className="avatar"
                 src={getAvatarUrl(user, user?.fullName || user?.name || 'User')}
+                onError={handleAvatarError(user?.fullName || user?.name || 'User')}
                 alt={user?.fullName || 'User'}
               />
             </div>

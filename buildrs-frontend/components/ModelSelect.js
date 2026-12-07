@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '../lib/api';
+import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 
 export const MODEL_PREFERENCE_KEY = 'buildrs-ai-model-preference';
 
@@ -58,9 +59,9 @@ export default function ModelSelect({ value, onChange, id = 'ai-model', disabled
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  useEffect(() => {
+  const loadProviders = useCallback((forceRefresh = false) => {
     let active = true;
-    apiFetch('/api/ai-pair/providers')
+    apiFetch('/api/ai-pair/providers', forceRefresh ? { forceRefresh: true } : undefined)
       .then((data) => {
         if (!active) return;
         const list = (data.providers || [])
@@ -86,7 +87,15 @@ export default function ModelSelect({ value, onChange, id = 'ai-model', disabled
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => loadProviders(true), [loadProviders]);
+
+  useEffect(() => {
+    return subscribeRealtimeDomain(['agents', 'workspace'], () => {
+      loadProviders(true);
+    });
+  }, [loadProviders]);
 
   const selectedKey = value ? `${value.provider}::${value.model}` : '';
 

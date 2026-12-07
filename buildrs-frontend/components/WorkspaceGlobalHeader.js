@@ -3,7 +3,7 @@ import { useState, useRef, useEffect } from 'react';
 import NotificationBell from './NotificationBell';
 import BrandLogo from './BrandLogo';
 import { GitBranch, Search, ChevronDown, CheckCircle } from 'lucide-react';
-import { getAvatarUrl } from '../lib/utils';
+import { getAvatarUrl, handleAvatarError } from '../lib/utils';
 
 export default function WorkspaceGlobalHeader({
   user,
@@ -102,12 +102,12 @@ export default function WorkspaceGlobalHeader({
         <NotificationBell placement="down" look="header" navigationLocked={navLocked} />
         {navLocked ? (
           <span className="ail-global-avatar" title={displayName} aria-label={displayName}>
-            <img src={getAvatarUrl(user, displayName)} alt="" />
+            <img src={getAvatarUrl(user, displayName)} onError={handleAvatarError(displayName)} alt="" />
             {!user && (initials || 'US')}
           </span>
         ) : (
           <Link href="/settings" className="ail-global-avatar" title="Profile & account settings" aria-label={`Open settings for ${displayName}`}>
-            <img src={getAvatarUrl(user, displayName)} alt="" />
+            <img src={getAvatarUrl(user, displayName)} onError={handleAvatarError(displayName)} alt="" />
             {!user && (initials || 'US')}
           </Link>
         )}

@@ -23,6 +23,8 @@ const { ensurePersonalWorkspace } = require('../utils/personalWorkspace');
 const { userCanAccessProject } = require('../utils/specAccess');
 const { boundedLimit } = require('../utils/queryLimits');
 const { designGuidanceFor } = require('../utils/designStandards');
+const { upsertUserByomProvider, getUserByomProviders } = require('../utils/byomProviders');
+const realtimeBus = require('../utils/realtimeBus');
 
 async function resolveMemoryWorkspace(workspaceId, userId) {
     if (!workspaceId) return { ok: true, workspaceId: null };
@@ -31,7 +33,7 @@ async function resolveMemoryWorkspace(workspaceId, userId) {
     return { ok: true, workspaceId: access.workspaceId };
 }
 
-async function collectAiProviders() {
+async function collectAiProviders(userId = null) {
     const cloudProviders = aiService.getProviderInfo()
         .filter((provider) => provider.available)
         .map((provider) => ({
@@ -41,23 +43,36 @@ async function collectAiProviders() {
             models: [provider.model, ...(provider.fallbackModels || [])],
             type: 'cloud'
         }));
-    const localProviders = await Promise.all(['ollama', 'lm-studio'].map(async (provider) => {
-        try {
-            // Timeout guard: local LLM servers often don't respond, don't let
-            // them hang the provider list endpoint indefinitely.
-            const models = await Promise.race([
-                localBridge.getModels(provider),
-                new Promise((_, reject) => setTimeout(() => reject(new Error('local model timeout')), 5000))
-            ]);
-            return models.length ? { key: provider, name: provider === 'ollama' ? 'Ollama (BYOM)' : 'LM Studio (BYOM)', type: 'local', models } : null;
-        } catch (error) {
-            return null;
-        }
-    }));
+    const [localProviders, userByom] = await Promise.all([
+        Promise.all(['ollama', 'lm-studio'].map(async (provider) => {
+            try {
+                // Timeout guard: local LLM servers often don't respond, don't let
+                // them hang the provider list endpoint indefinitely.
+                const models = await Promise.race([
+                    localBridge.getModels(provider),
+                    new Promise((_, reject) => setTimeout(() => reject(new Error('local model timeout')), 5000))
+                ]);
+                return models.length ? { key: provider, name: provider === 'ollama' ? 'Ollama (BYOM)' : 'LM Studio (BYOM)', type: 'local', models } : null;
+            } catch (error) {
+                return null;
+            }
+        })),
+        getUserByomProviders(userId),
+    ]);
     let providers = [
         ...cloudProviders,
         ...localProviders.filter(Boolean).map(({ key, name, type, models }) => ({ key, name, type, models }))
     ];
+    for (const byom of userByom) {
+        const existing = providers.find((p) => p.key === byom.key);
+        if (existing) {
+            existing.models = [...new Set([...(byom.models || []), ...(existing.models || [])])];
+            existing.model = existing.model || byom.model;
+            existing.byom = true;
+        } else {
+            providers.push(byom);
+        }
+    }
     if (aiRouterService && aiRouterService.localPrivacyMode) {
         providers = providers.filter((provider) => provider.type === 'local');
     }
@@ -98,7 +113,7 @@ router.get('/providers', authenticateToken, async (req, res, next) => {
     );
     try {
         const [{ providers, defaultProvider }, cloudAllowed] = await Promise.all([
-            Promise.race([collectAiProviders(), timeout]),
+            Promise.race([collectAiProviders(req.userId), timeout]),
             userCanUseCloud(req.userId),
         ]);
         res.json({ success: true, providers, defaultProvider, cloudAllowed });
@@ -118,7 +133,7 @@ router.get('/providers', authenticateToken, async (req, res, next) => {
  */
 router.get('/model-config', authenticateToken, async (req, res, next) => {
     try {
-        const { providers, defaultProvider } = await collectAiProviders();
+        const { providers, defaultProvider } = await collectAiProviders(req.userId);
         const defaultEntry = providers.find((provider) => provider.key === defaultProvider) || null;
         const defaultModel = describeModel(defaultEntry, firstModelFor(defaultEntry));
 
@@ -2323,6 +2338,8 @@ router.post('/byom/probe', authenticateToken, async (req, res) => {
         if (provider !== 'tunnel' && !models.length) {
             return res.status(400).json({ success: false, message: 'The endpoint responded, but no models were listed.' });
         }
+        await upsertUserByomProvider(req.userId, { provider, apiKey, endpoint, models }).catch(() => {});
+        realtimeBus.emitProjectUpdate?.(req.userId, { type: 'agent:byom-updated', provider });
         return res.json({ success: true, models });
     } catch (error) {
         const status = error.response?.status;

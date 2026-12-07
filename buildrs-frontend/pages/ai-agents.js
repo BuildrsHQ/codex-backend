@@ -811,7 +811,7 @@ function ModelPicker({ current, onClose, onSave }) {
     (async () => {
       try {
         const data = await Promise.race([
-          apiFetch('/api/ai-pair/providers'),
+          apiFetch('/api/ai-pair/providers', { forceRefresh: true }),
           new Promise((_, reject) => setTimeout(() => reject(new Error('Provider request timed out')), 8000)),
         ]);
         if (!active) return;

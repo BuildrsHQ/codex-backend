@@ -5,7 +5,7 @@ import AuthGuard from '../components/AuthGuard';
 import useAuthStore from '../store/authStore';
 import { apiFetch, companyApi, normalizeCompanies, peekApiCache } from '../lib/api';
 import { subscribeRealtimeDomain } from '../lib/realtimeClient';
-import { getAvatarUrl } from '../lib/utils';
+import { getAvatarUrl, handleAvatarError } from '../lib/utils';
 import { ShieldCheck, History, User, Filter } from 'lucide-react';
 
 const CATEGORY_LABELS = {
@@ -213,7 +213,7 @@ export default function AuditLogs() {
                           <div key={log._id || i} className="audit-row">
                             <div className="audit-avatar">
                               {log.actor?.profilePicture ? (
-                                <img src={getAvatarUrl(log.actor, log.actor?.fullName || log.email || 'U')} alt="" className="rounded-full w-8 h-8 object-cover" />
+                                <img src={getAvatarUrl(log.actor, log.actor?.fullName || log.email || 'U')} onError={handleAvatarError(log.actor?.fullName || log.email || 'U')} alt="" className="rounded-full w-8 h-8 object-cover" />
                               ) : (
                                 <span className="audit-avatar-initials">{initials(log.actor?.fullName || log.email)}</span>
                               )}

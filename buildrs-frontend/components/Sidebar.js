@@ -21,7 +21,7 @@ import {
   Bell,
   ChevronRight,
 } from 'lucide-react';
-import { getAvatarUrl } from '../lib/utils';
+import { getAvatarUrl, handleAvatarError } from '../lib/utils';
 import WorkspaceGlobalHeader from './WorkspaceGlobalHeader';
 import BuildrsMascot from './BuildrsMascot';
 
@@ -179,6 +179,7 @@ export default function Sidebar({
                 id="sidebarAvatar"
                 className="sidebar-user-avatar"
                 src={getAvatarUrl(user, user?.fullName || user?.name || 'User')}
+                onError={handleAvatarError(user?.fullName || user?.name || 'User')}
                 alt={user?.fullName || user?.name || 'User'}
               />
               <span className="sidebar-user-status-dot" title="Online" />

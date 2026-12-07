@@ -147,6 +147,14 @@ const userSchema = new mongoose.Schema({
         type: Boolean,
         default: false
     },
+    byomProviders: [{
+        provider: { type: String, required: true },
+        apiKeyEncrypted: { type: String },
+        endpoint: { type: String },
+        models: { type: [String], default: [] },
+        customModels: { type: [String], default: [] },
+        connectedAt: { type: Date, default: Date.now }
+    }],
     subscription: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Subscription'

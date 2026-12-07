@@ -5,7 +5,7 @@ import { io } from 'socket.io-client';
 import AuthGuard from '../components/AuthGuard';
 import useAuthStore from '../store/authStore';
 import { apiFetch, SOCKET_URL, isDemoTourActive } from '../lib/api';
-import { getAvatarUrl } from '../lib/utils';
+import { getAvatarUrl, handleAvatarError } from '../lib/utils';
 import {
   Mic, MicOff, Video, VideoOff, Monitor, PhoneOff, Send, Users, MessageSquare,
   Clock, Copy, Check, ShieldCheck, Minus, ArrowLeft, Loader2, MonitorDown,
@@ -32,7 +32,7 @@ function Avatar({ user, name, size = 'md' }) {
     : size === 'sm' ? { width: 34, height: 34, fontSize: '0.8rem' } : {};
   return (
     <div className="mrr-avatar" style={style}>
-      {pfp ? <img src={getAvatarUrl(user, name)} alt={name} /> : getInitials(name)}
+      {pfp ? <img src={getAvatarUrl(user, name)} onError={handleAvatarError(name)} alt={name} /> : getInitials(name)}
     </div>
   );
 }

@@ -8,7 +8,7 @@ import { apiFetch, peekApiCache } from '../lib/api';
 import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 import { useCurrentCompany, NoWorkspaceEmptyState } from '../hooks/useCurrentCompany';
 import { getTierLimits, normalizeTier } from '../lib/tier';
-import { getAvatarUrl } from '../lib/utils';
+import { getAvatarUrl, handleAvatarError } from '../lib/utils';
 import { MessageSquare, Plus, Send, Hash, X, Building2, Loader2, ArrowUpRight } from 'lucide-react';
 
 export default function Messaging() {
@@ -382,7 +382,7 @@ export default function Messaging() {
                         )}
                         {messages.map((msg) => (
                           <div key={msg._id} className="msg-row">
-                            <img src={senderAvatar(msg)} alt={senderName(msg)} className="msg-avatar" />
+                            <img src={senderAvatar(msg)} onError={handleAvatarError(senderName(msg))} alt={senderName(msg)} className="msg-avatar" />
                             <div className="msg-body">
                               <div className="msg-headline">
                                 <span className="msg-name">{senderName(msg)}</span>

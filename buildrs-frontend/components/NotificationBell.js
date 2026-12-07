@@ -8,7 +8,7 @@ import {
   clearReadNotifications,
 } from '../store/notificationStore';
 import { playTestSound } from '../lib/notificationSound';
-import { getAvatarUrl } from '../lib/utils';
+import { getAvatarUrl, handleAvatarError } from '../lib/utils';
 
 // Map event types to a colour so the bell reads at a glance.
 const TONE = {
@@ -60,6 +60,7 @@ function NotificationRow({ notification, onOpen }) {
         <img
           className="notif-avatar"
           src={getAvatarUrl(notification, notification.actorName || 'User')}
+          onError={handleAvatarError(notification.actorName || 'User')}
           alt=""
         />
       ) : (

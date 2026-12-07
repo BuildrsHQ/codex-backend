@@ -1078,7 +1078,8 @@ router.post('/complete-onboarding', authenticateToken, async (req, res) => {
             focusExtras,
             startMode,
             template,
-            skipped
+            skipped,
+            byomProviders
         } = req.body || {};
 
         const publicUser = (doc) => ({
@@ -1181,6 +1182,11 @@ router.post('/complete-onboarding', authenticateToken, async (req, res) => {
             completedAt: new Date()
         };
         user.onboardingCompleted = true;
+
+        if (Array.isArray(byomProviders) && byomProviders.length) {
+            const { saveUserByomProviders } = require('../utils/byomProviders');
+            saveUserByomProviders(user, byomProviders);
+        }
 
         await user.save();
 

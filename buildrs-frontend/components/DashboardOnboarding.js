@@ -24,7 +24,8 @@ import {
   X,
 } from 'lucide-react';
 import useAuthStore from '../store/authStore';
-import { apiFetch } from '../lib/api';
+import { apiFetch, invalidateApiCache } from '../lib/api';
+import { dispatchDomainSync } from '../lib/realtimeClient';
 import BuildrsMascot from './BuildrsMascot';
 
 const STEPS = ['Collaborate', 'Use Case', 'Primary Focus', 'BYOM'];
@@ -235,6 +236,8 @@ export default function DashboardOnboarding({ user }) {
         notice: 'Validated Model Fetched.',
         error: '',
       });
+      invalidateApiCache('/api/ai-pair');
+      dispatchDomainSync('agents', { source: 'byom-probe', provider: id });
     } catch (err) {
       patchProvider(id, { busy: '', error: err.data?.message || err.message || 'Could not reach that provider.' });
     }
@@ -267,6 +270,15 @@ export default function DashboardOnboarding({ user }) {
     setSaving(true);
     setError('');
     const token = typeof window !== 'undefined' ? localStorage.getItem('authToken') : null;
+    const byomProviders = Object.entries(providers)
+      .filter(([, cfg]) => cfg.status === 'connected' || cfg.tunnelOk || (cfg.customModels && cfg.customModels.length > 0))
+      .map(([id, cfg]) => ({
+        provider: id,
+        apiKey: cfg.apiKey?.trim() || undefined,
+        endpoint: cfg.endpoint?.trim() || undefined,
+        models: cfg.fetchedModels || [],
+        customModels: cfg.customModels || [],
+      }));
     try {
       const res = await apiFetch('/api/auth/complete-onboarding', {
         method: 'POST',
@@ -280,10 +292,13 @@ export default function DashboardOnboarding({ user }) {
           teamSize: useMode === 'team' ? String(invites.length + 1) : 'Just me',
           role: focus ? [focus] : [],
           goals: focusExtras,
+          byomProviders,
         }),
         returnErrorData: true,
       });
       if (!res?.user) throw new Error(res?.message || 'Could not save your setup. Please try again.');
+      invalidateApiCache('/api/ai-pair');
+      dispatchDomainSync('agents', { source: 'onboarding-byom' });
       if (!token) {
         setError('Workspace saved, but the updated profile could not be loaded.');
         return;
