@@ -159,4 +159,5 @@ module.exports = {
   toObject,
   toEnvObject,
   redact,
+  sealSecret: encrypt,
 };
