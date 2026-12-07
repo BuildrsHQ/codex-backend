@@ -6,6 +6,7 @@
  * POST /api/v1/billing/cancel
  */
 const express = require('express');
+const mongoose = require('mongoose');
 const { authenticateToken } = require('../../middleware/auth');
 const { routeProvider, getAdapter } = require('../services/billing/paymentRouter');
 const entitlementService = require('../services/billing/entitlementService');
@@ -61,9 +62,20 @@ router.get('/providers', (_req, res) => {
 // Checkout needs auth; webhook must NOT (providers call it without a JWT).
 router.post('/checkout', authenticateToken, async (req, res) => {
   try {
-    const { plan = 'pro', interval = 'monthly', country, currency, provider: hint, email, lat, lng } = req.body || {};
+    const { plan = 'pro', interval = 'monthly', country, currency, provider: hint, email: bodyEmail, lat, lng } = req.body || {};
     if (hint && !['paystack', 'flutterwave', 'flutterwave_global'].includes(hint)) {
       return res.status(400).json({ success: false, message: 'Unsupported payment provider; use paystack or flutterwave' });
+    }
+    // Email is required by the providers. Prefer the request, then the
+    // authenticated user's account email — never fail just because a client
+    // omitted it.
+    let email = bodyEmail || req.user?.email || null;
+    if (!email && req.userId && mongoose.connection.readyState === 1) {
+      try {
+        const User = require('../../models/User');
+        const account = await User.findById(req.userId).select('email').lean();
+        email = account?.email || null;
+      } catch { /* fall through */ }
     }
     const provider = hint || routeProvider({ country, currency });
     const adapter = getAdapter(provider);
@@ -82,7 +94,7 @@ router.post('/checkout', authenticateToken, async (req, res) => {
     }
     const params = {
       userId: req.userId,
-      email: email || req.user?.email,
+      email,
       plan,
       interval,
       amount,

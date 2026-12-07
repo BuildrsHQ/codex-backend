@@ -24,11 +24,44 @@ const { MongoMemoryServer } = require('mongodb-memory-server');
 const log = (...a) => console.log(...a);
 function assert(cond, msg) { if (!cond) throw new Error(msg); }
 
+const STRICT = process.argv.includes('--strict') || process.env.STRICT_PROVIDERS === '1';
+const LIVE_CHECK = process.argv.includes('--live-check');
+
+/**
+ * Read-only key check: Paystack /balance, Flutterwave /balances. Verifies the
+ * secret key without creating a charge or checkout. Classifies the failure so
+ * we can tell a bad key (401/403) from a network problem.
+ */
+async function checkProviderKeys({ allowLive }) {
+  const checks = [
+    { name: 'paystack', url: 'https://api.paystack.co/balance', key: process.env.PAYSTACK_SECRET_KEY || '', test: /^sk_test/ },
+    { name: 'flutterwave', url: 'https://api.flutterwave.com/v3/balances', key: process.env.FLUTTERWAVE_SECRET_KEY || '', test: /^FLWSECK_TEST/ },
+  ];
+  const results = [];
+  for (const c of checks) {
+    if (!c.key) { log(`key-check ${c.name}: MISSING_KEY`); results.push({ name: c.name, classification: 'MISSING_KEY' }); continue; }
+    const mode = c.test.test(c.key) ? 'TEST' : (/^sk_live|^FLWSECK-/.test(c.key) ? 'LIVE' : 'UNKNOWN');
+    if (!allowLive && mode === 'LIVE') { log(`key-check ${c.name}: LIVE key skipped (test-only)`); continue; }
+    try {
+      const r = await fetch(c.url, { headers: { Authorization: `Bearer ${c.key}` } });
+      let body = ''; try { body = await r.text(); } catch {}
+      const classification = r.ok ? 'OK' : ((r.status === 401 || r.status === 403) ? 'KEY_REJECTED' : `HTTP_${r.status}`);
+      log(`key-check ${c.name} (${mode}): HTTP ${r.status} ${classification} ${String(body).slice(0, 120).replace(/\s+/g, ' ')}`);
+      results.push({ name: c.name, mode, status: r.status, classification });
+    } catch (e) {
+      const cls = (e && e.cause && e.cause.code) || (e && e.code) || (e && e.name) || 'NETWORK';
+      log(`key-check ${c.name} (${mode}): NETWORK_FAIL ${cls}`);
+      results.push({ name: c.name, mode, classification: 'NETWORK', error: String(cls) });
+    }
+  }
+  return results;
+}
+
 // ---- Safety: test keys only -------------------------------------------------
 const pk = process.env.PAYSTACK_SECRET_KEY || '';
 const flw = process.env.FLUTTERWAVE_SECRET_KEY || '';
-if (/^sk_live/.test(pk) || /^FLWSECK-(?!TEST)/.test(flw)) {
-  console.error('Refusing to run: LIVE provider keys detected.');
+if (!LIVE_CHECK && (/^sk_live/.test(pk) || /^FLWSECK-(?!TEST)/.test(flw))) {
+  console.error('Refusing to run: LIVE provider keys detected (use --live-check for read-only verification).');
   process.exit(2);
 }
 if (!/^sk_test/.test(pk)) { console.error('Need PAYSTACK_SECRET_KEY test key (sk_test_...) in .env'); process.exit(2); }
@@ -44,6 +77,7 @@ axios.post = async function patchedPost(url, data, cfg) {
   try {
     return await realPost(url, data, cfg);
   } catch (err) {
+    if (STRICT) throw err;
     if (/paystack\.co\/transaction\/initialize/.test(url)) {
       log('… Paystack test API unreachable → mock');
       return { data: { status: true, data: { authorization_url: `https://checkout.paystack.com/mock-${Date.now()}`, reference: `mock_${Date.now()}` } } };
@@ -57,6 +91,19 @@ axios.post = async function patchedPost(url, data, cfg) {
 };
 
 (async () => {
+  if (LIVE_CHECK) {
+    const results = await checkProviderKeys({ allowLive: true });
+    const bad = results.filter((r) => r.classification !== 'OK');
+    if (bad.length) { console.error('LIVE CHECK FAILED:', JSON.stringify(bad)); process.exit(1); }
+    log('LIVE KEY CHECK OK (read-only; no charges)');
+    process.exit(0);
+  }
+  if (STRICT) {
+    const results = await checkProviderKeys({ allowLive: false });
+    const bad = results.filter((r) => r.classification !== 'OK' && r.classification !== 'MISSING_KEY');
+    if (bad.length) { console.error('STRICT key check failed:', JSON.stringify(bad)); process.exit(3); }
+  }
+
   const mongod = await MongoMemoryServer.create();
   await mongoose.connect(mongod.getUri());
   log('✓ in-memory Mongo', mongoose.connection.name);
@@ -106,7 +153,7 @@ axios.post = async function patchedPost(url, data, cfg) {
   assert(prov.status === 200 && Array.isArray(prov.data?.available) && prov.data.available.includes('paystack'), 'paystack not configured');
 
   // 2) Paystack checkout
-  const co = await call('POST', '/api/v1/billing/checkout', { plan: 'pro', interval: 'monthly', currency: 'NGN', provider: 'paystack' }, auth);
+  const co = await call('POST', '/api/v1/billing/checkout', { plan: 'pro', interval: 'monthly', currency: 'NGN', provider: 'paystack', email: user.email }, auth);
   log('checkout paystack', co.status, co.data?.data?.provider, co.data?.data?.url);
   assert(co.status === 200 && co.data?.data?.provider === 'paystack' && co.data?.data?.url, 'paystack checkout failed');
 
@@ -204,7 +251,7 @@ axios.post = async function patchedPost(url, data, cfg) {
   paystackClient.transaction.charge = originalCharge;
 
   // 6) Flutterwave checkout + webhook
-  const flwCo = await call('POST', '/api/v1/billing/checkout', { plan: 'pro', interval: 'monthly', currency: 'USD', provider: 'flutterwave' }, auth);
+  const flwCo = await call('POST', '/api/v1/billing/checkout', { plan: 'pro', interval: 'monthly', currency: 'USD', provider: 'flutterwave', email: user.email }, auth);
   log('checkout flutterwave', flwCo.status, flwCo.data?.data?.provider, flwCo.data?.data?.url);
   assert(flwCo.status === 200 && flwCo.data?.data?.provider === 'flutterwave', 'flutterwave checkout failed');
 
