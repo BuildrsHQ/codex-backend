@@ -11,7 +11,7 @@
  */
 
 const path = require('path');
-const { S3Client, PutObjectCommand } = require('@aws-sdk/client-s3');
+const { S3Client, PutObjectCommand, ListObjectsV2Command, DeleteObjectsCommand } = require('@aws-sdk/client-s3');
 
 const ASSET_EXTS = new Set([
     '.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif', '.svg', '.ico', '.bmp',
@@ -103,9 +103,23 @@ function segment(value, fallback = 'x') {
     return clean || fallback;
 }
 
-function buildAssetKey(subdomain, deployId, relPath) {
+function deployPrefix(subdomain, deployId) {
     const c = r2Config();
-    return `${c.prefix}/${segment(subdomain)}/${segment(deployId)}/${safeRelPath(relPath)}`;
+    return `${c.prefix}/${segment(subdomain)}/${segment(deployId)}`;
+}
+
+function buildAssetKey(subdomain, deployId, relPath) {
+    return `${deployPrefix(subdomain, deployId)}/${safeRelPath(relPath)}`;
+}
+
+/** Remove uploaded assets from the build list (opt-in; originals then live only on R2). */
+function dropUploadedAssets(files, mapping) {
+    if (!Array.isArray(files) || !mapping || !mapping.size) return 0;
+    const drop = new Set(mapping.keys());
+    const before = files.length;
+    const kept = files.filter((f) => !drop.has(assetPath(f)));
+    files.splice(0, files.length, ...kept);
+    return before - files.length;
 }
 
 function classifyAssets(files, { thresholdBytes = DEFAULT_THRESHOLD_BYTES } = {}) {
@@ -172,8 +186,8 @@ async function uploadAssets(files, { subdomain, deployId, thresholdBytes = DEFAU
     return {
         ...summary,
         hosted: uploaded > 0,
-        baseUrl: uploaded > 0 ? `${c.publicUrl}/${c.prefix}/${segment(subdomain)}/${segment(deployId)}` : null,
-        prefix: uploaded > 0 ? `${c.prefix}/${segment(subdomain)}/${segment(deployId)}` : null,
+        baseUrl: uploaded > 0 ? `${c.publicUrl}/${deployPrefix(subdomain, deployId)}` : null,
+        prefix: uploaded > 0 ? deployPrefix(subdomain, deployId) : null,
         uploaded,
     };
 }
@@ -268,16 +282,45 @@ async function prepareForDeploy({ files, subdomain, deployId, thresholdBytes = D
     }
     const rewritten = rewriteAssetReferences(files, mapping);
     const uploaded = mapping.size;
+    let dropped = 0;
+    if (process.env.DEPLOY_ASSETS_DROP_ORIGINALS === 'true') dropped = dropUploadedAssets(files, mapping);
     return {
         hosted: uploaded > 0,
         baseUrl: uploaded > 0 ? base : null,
-        prefix: uploaded > 0 ? `${c.prefix}/${segment(subdomain)}/${segment(deployId)}` : null,
+        prefix: uploaded > 0 ? deployPrefix(subdomain, deployId) : null,
         count: info.count,
         totalBytes: info.totalBytes,
         largeCount: info.largeCount,
         uploaded,
         rewritten,
+        dropped,
     };
+}
+
+/** Best-effort: remove a deployment's uploaded assets from R2 on delete. */
+async function deleteDeployAssets(subdomain, deployId) {
+    if (!isR2Configured()) return { deleted: 0 };
+    const c = r2Config();
+    const client = r2Client();
+    const prefix = `${deployPrefix(subdomain, deployId)}/`;
+    let deleted = 0;
+    let token;
+    try {
+        do {
+            const res = await client.send(new ListObjectsV2Command({
+                Bucket: c.bucket,
+                Prefix: prefix,
+                ContinuationToken: token,
+            }));
+            const keys = (res.Contents || []).map((o) => ({ Key: o.Key }));
+            if (keys.length) {
+                await client.send(new DeleteObjectsCommand({ Bucket: c.bucket, Delete: { Objects: keys } }));
+                deleted += keys.length;
+            }
+            token = res.IsTruncated ? res.NextContinuationToken : undefined;
+        } while (token);
+    } catch (_) { /* best effort */ }
+    return { deleted };
 }
 
 module.exports = {
@@ -294,4 +337,7 @@ module.exports = {
     rewriteAssetReferences,
     prepareForDeploy,
     cdnBaseUrl,
+    deployPrefix,
+    dropUploadedAssets,
+    deleteDeployAssets,
 };
