@@ -31,9 +31,9 @@ const LANGUAGE_CONFIGS = {
       return 'npm install --no-audit --no-fund --cache /tmp/.npm';
     },
     checks: [
-      { name: 'typecheck', source: 'tsc', cmd: ({ scripts }) => scripts.typecheck || 'npx tsc --noEmit --pretty false' },
-      { name: 'lint', source: 'eslint', cmd: ({ scripts }) => scripts.lint || 'npx eslint . --ext .js,.jsx,.ts,.tsx --format compact' },
-      { name: 'tests', source: configSource => configSource === 'vitest' ? 'vitest' : 'jest', cmd: ({ scripts }) => scripts.test || 'npm test -- --watchAll=false --maxWorkers=1 --passWithNoTests' },
+      { name: 'typecheck', source: 'tsc', cmd: ({ scripts = {} }) => scripts?.typecheck || 'npx tsc --noEmit --pretty false' },
+      { name: 'lint', source: 'eslint', cmd: ({ scripts = {} }) => scripts?.lint || 'npx eslint . --ext .js,.jsx,.ts,.tsx --format compact' },
+      { name: 'tests', source: configSource => configSource === 'vitest' ? 'vitest' : 'jest', cmd: ({ scripts = {} }) => scripts?.test || 'npm test -- --watchAll=false --maxWorkers=1 --passWithNoTests' },
     ],
   },
   python: {
@@ -455,7 +455,7 @@ class AutoValidator {
             // Run each language check command in order; stop early on failure
             // so one broken check does not cascade into unrelated noise.
             for (const check of config.checks || []) {
-                const cmd = typeof check.cmd === 'function' ? check.cmd({ scripts: config.scripts, manifest: config.manifests && config.manifests[0] }) : check.cmd;
+                const cmd = typeof check.cmd === 'function' ? check.cmd({ scripts: config.scripts || {}, manifest: config.manifests && config.manifests[0] }) : check.cmd;
                 const checkTimeout = this._commandTimeoutMs(effectiveTimeout, deadlineAt);
                 if (!checkTimeout) {
                     results.success = false;

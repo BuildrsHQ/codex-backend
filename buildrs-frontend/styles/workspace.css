@@ -15099,7 +15099,7 @@
 
   .projects-content [aria-label="Projects"] {
     gap: 1.5rem;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .projects-content [aria-label="Projects"]>article {
@@ -15150,7 +15150,7 @@
   }
 
   .projects-content [aria-label="Projects"] {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 1.75rem;
   }
 
@@ -15196,7 +15196,7 @@
   }
 
   .projects-content [aria-label="Projects"] {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 2rem;
   }
 
