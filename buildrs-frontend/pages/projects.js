@@ -46,7 +46,7 @@ function getDeploymentBadge(deploymentStats) {
 function ProjectsGridSkeleton() {
   return (
     <section
-      className="grid flex-1 grid-cols-1 content-start gap-4 md:grid-cols-2 2xl:grid-cols-3"
+      className="grid flex-1 grid-cols-1 content-start gap-4 md:grid-cols-2"
       role="status"
       aria-label="Loading projects"
     >
@@ -513,7 +513,7 @@ export default function Projects() {
                   </div>
                 </section>
               ) : (
-                <section className="grid flex-1 grid-cols-1 content-start gap-4 md:grid-cols-2 2xl:grid-cols-3" aria-label="Projects">
+                <section className="grid flex-1 grid-cols-1 content-start gap-4 md:grid-cols-2" aria-label="Projects">
                   {projects.map((project) => {
                     const progress = Math.min(100, Math.max(0, Number(project.progress) || 0));
                     const technologies = Array.isArray(project.technologies) && project.technologies.length
