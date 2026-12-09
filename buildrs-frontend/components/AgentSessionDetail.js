@@ -94,6 +94,161 @@ function logTagClass(type) {
   return 'border-white/[0.1] bg-white/[0.04] text-[#9aaeba]';
 }
 
+function renderFormattedInline(text, depth = 0) {
+  const input = String(text || '');
+  if (!input || depth > 4) return input;
+
+  // Match inline code (`...`), bold (**...**), or italic (*...*) without eating unmatched asterisks like `--s*`.
+  const tokenRe = /(`[^`]+`|\*\*[^*]+?\*\*|\*(?!\s)[^*\n]+?(?<!\s)\*)/g;
+  const nodes = [];
+  let lastIndex = 0;
+  let match;
+  let key = 0;
+
+  while ((match = tokenRe.exec(input)) !== null) {
+    if (match.index > lastIndex) {
+      nodes.push(input.slice(lastIndex, match.index));
+    }
+    const token = match[0];
+    if (token.startsWith('`') && token.endsWith('`') && token.length > 2) {
+      nodes.push(
+        <code
+          key={`c-${depth}-${key++}`}
+          className="rounded bg-white/[0.08] px-1.5 py-0.5 font-mono text-[0.85em] text-[#a4edf0]"
+        >
+          {token.slice(1, -1)}
+        </code>
+      );
+    } else if (token.startsWith('**') && token.endsWith('**') && token.length > 4) {
+      nodes.push(
+        <strong key={`b-${depth}-${key++}`} className="font-semibold text-white">
+          {renderFormattedInline(token.slice(2, -2), depth + 1)}
+        </strong>
+      );
+    } else if (token.startsWith('*') && token.endsWith('*') && token.length > 2) {
+      nodes.push(
+        <em key={`i-${depth}-${key++}`} className="italic text-[#d4e1e8]">
+          {renderFormattedInline(token.slice(1, -1), depth + 1)}
+        </em>
+      );
+    } else {
+      nodes.push(token);
+    }
+    lastIndex = tokenRe.lastIndex;
+  }
+
+  if (lastIndex < input.length) {
+    nodes.push(input.slice(lastIndex));
+  }
+  return nodes.length ? nodes : input;
+}
+
+function FormattedAgentText({ text }) {
+  const raw = String(text || '').trim();
+  if (!raw) return null;
+
+  const lines = raw.split(/\r?\n/);
+  const blocks = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    const line = lines[i];
+    const trimmed = line.trim();
+
+    if (!trimmed) {
+      i += 1;
+      continue;
+    }
+
+    // Fenced code block
+    if (trimmed.startsWith('```')) {
+      const codeLines = [];
+      i += 1;
+      while (i < lines.length && !lines[i].trim().startsWith('```')) {
+        codeLines.push(lines[i]);
+        i += 1;
+      }
+      i += 1; // skip closing fence
+      blocks.push(
+        <pre
+          key={`pre-${blocks.length}`}
+          className="overflow-x-auto rounded-xl border border-white/[0.08] bg-[#0a0e17] p-3 font-mono text-xs leading-relaxed text-[#a4edf0]"
+        >
+          <code>{codeLines.join('\n')}</code>
+        </pre>
+      );
+      continue;
+    }
+
+    // Heading (### ...)
+    const headingMatch = /^(#{1,4})\s+(.+)$/.exec(trimmed);
+    if (headingMatch) {
+      blocks.push(
+        <h4 key={`h-${blocks.length}`} className="pt-1 text-xs font-semibold uppercase tracking-wider text-[#a4edf0]">
+          {renderFormattedInline(headingMatch[2])}
+        </h4>
+      );
+      i += 1;
+      continue;
+    }
+
+    // Bullet list (- item or * item)
+    if (/^[-*+]\s+/.test(trimmed)) {
+      const items = [];
+      while (i < lines.length && /^[-*+]\s+/.test(lines[i].trim())) {
+        items.push(lines[i].trim().replace(/^[-*+]\s+/, ''));
+        i += 1;
+      }
+      blocks.push(
+        <ul key={`ul-${blocks.length}`} className="space-y-1.5 pl-4 text-sm leading-relaxed text-[#d4e1e8] list-disc marker:text-[#12dce5]/70">
+          {items.map((item, idx) => (
+            <li key={idx}>{renderFormattedInline(item)}</li>
+          ))}
+        </ul>
+      );
+      continue;
+    }
+
+    // Numbered list (1. item)
+    if (/^\d+[.)]\s+/.test(trimmed)) {
+      const items = [];
+      while (i < lines.length && /^\d+[.)]\s+/.test(lines[i].trim())) {
+        items.push(lines[i].trim().replace(/^\d+[.)]\s+/, ''));
+        i += 1;
+      }
+      blocks.push(
+        <ol key={`ol-${blocks.length}`} className="space-y-1.5 pl-4 text-sm leading-relaxed text-[#d4e1e8] list-decimal marker:text-[#12dce5]/80">
+          {items.map((item, idx) => (
+            <li key={idx}>{renderFormattedInline(item)}</li>
+          ))}
+        </ol>
+      );
+      continue;
+    }
+
+    // Regular paragraph (collect consecutive non-special lines)
+    const paraLines = [];
+    while (
+      i < lines.length
+      && lines[i].trim()
+      && !lines[i].trim().startsWith('```')
+      && !/^(#{1,4})\s+/.test(lines[i].trim())
+      && !/^[-*+]\s+/.test(lines[i].trim())
+      && !/^\d+[.)]\s+/.test(lines[i].trim())
+    ) {
+      paraLines.push(lines[i].trim());
+      i += 1;
+    }
+    blocks.push(
+      <p key={`p-${blocks.length}`} className="text-sm leading-relaxed text-[#dcebf1]">
+        {renderFormattedInline(paraLines.join(' '))}
+      </p>
+    );
+  }
+
+  return <div className="space-y-2.5">{blocks}</div>;
+}
+
 export default function AgentSessionDetail({
   execution,
   liveStream = null,
@@ -135,7 +290,6 @@ export default function AgentSessionDetail({
     ResultPill,
     InlineCodeDiff,
     parseAgentSummary,
-    renderInlineCode,
     REVIEWABLE,
     IN_PROGRESS,
   } = helpers;
@@ -162,6 +316,12 @@ export default function AgentSessionDetail({
   const planSteps = useMemo(() => actionPlanSteps(execution.plan), [execution.plan, actionPlanSteps]);
   const checks = useMemo(() => validationRows(execution.validationResult), [execution.validationResult, validationRows]);
   const parsedSummary = useMemo(() => parseAgentSummary(execution.summary), [execution.summary, parseAgentSummary]);
+
+  const summaryBody = useMemo(() => {
+    const parts = [parsedSummary?.intro, parsedSummary?.prose].filter(Boolean);
+    if (parts.length) return parts.join('\n\n');
+    return execution.summary ? String(execution.summary).trim() : '';
+  }, [parsedSummary, execution.summary]);
 
   const latestLog = logs.length ? logs[logs.length - 1] : null;
   const latestLogMessage = latestLog ? latestLog.message : '';
@@ -352,7 +512,7 @@ export default function AgentSessionDetail({
             stages={['Spec', 'Branch', 'Patch', 'Checks', 'Gate']}
             activeIndex={Math.min(4, Math.floor(((progressOf(execution) || 20) / 100) * 5))}
             progressPercent={progressOf(execution) || 25}
-            stepText={liveStream?.message || latestLogMessage || 'Executing on isolated branch…'}
+            stepText={String(liveStream?.message || latestLogMessage || 'Executing on isolated branch…').replace(/\*\*([^*]+)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1')}
           />
         </div>
       )}
@@ -515,7 +675,7 @@ export default function AgentSessionDetail({
                 )}
               </div>
               <p className="mt-2 text-sm text-[#dcebf1]">
-                {liveStream?.message || latestLogMessage || 'Preparing next step on isolated branch…'}
+                {renderFormattedInline(liveStream?.message || latestLogMessage || 'Preparing next step on isolated branch…')}
               </p>
               {liveStream?.path && (
                 <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 font-mono text-[11px] text-[#12dce5]">
@@ -554,7 +714,7 @@ export default function AgentSessionDetail({
                       <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-white/[0.08] bg-white/[0.04] font-mono text-[10px] text-[#12dce5]">
                         {String(index + 1).padStart(2, '0')}
                       </span>
-                      <span>{step}</span>
+                      <span>{renderFormattedInline(step)}</span>
                     </li>
                   ))}
                 </ol>
@@ -574,10 +734,8 @@ export default function AgentSessionDetail({
                 )}
               </div>
 
-              {parsedSummary?.summary ? (
-                <p className="text-sm leading-relaxed text-[#dcebf1]">
-                  {renderInlineCode(parsedSummary.summary)}
-                </p>
+              {summaryBody ? (
+                <FormattedAgentText text={summaryBody} />
               ) : (
                 <p className="text-sm text-[#8fa3b0]">
                   {running
@@ -829,7 +987,7 @@ export default function AgentSessionDetail({
                           {terminalTag(entry.type)}
                         </span>
                         <div className="min-w-0 flex-1 space-y-1">
-                          <p className="text-[#dcebf1]">{entry.message}</p>
+                          <p className="text-[#dcebf1]">{renderFormattedInline(entry.message)}</p>
                           {(entry.metadata?.path || entry.metadata?.tool || Number.isFinite(entry.metadata?.exitCode)) && (
                             <div className="flex flex-wrap gap-2 font-mono text-[10px] text-[#7f93a1]">
                               {entry.metadata?.path && <span>file: {entry.metadata.path}</span>}
