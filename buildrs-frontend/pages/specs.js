@@ -10,6 +10,7 @@ import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 import PageHeader from '../components/PageHeader';
 import BuildrsMascot from '../components/BuildrsMascot';
 import { EmptySchematic, SpecContractGlyph } from '../components/DashboardIcons';
+import { LiveSignalWave } from '../components/LiveTelemetry';
 
 const CHECK_TYPES = ['code_pattern', 'test_name', 'file_exists', 'ast_import', 'route', 'contract_test', 'ai_review', 'manual'];
 const CHECK_VALUE_TYPES = ['code_pattern', 'file_exists', 'test_name', 'ast_import', 'route', 'contract_test'];
@@ -578,7 +579,7 @@ export default function SpecsPage() {
                   <div className="specs-editor-actions">
                     <button type="button" className="btn-workspace btn-secondary" onClick={closeEditor} disabled={saving}>Cancel</button>
                     <button type="submit" className="btn-workspace btn-primary" disabled={saving || !form.title.trim()}>
-                      {saving ? <Loader2 className="animate-spin" /> : <Check />}
+                      {saving ? <LiveSignalWave /> : <Check />}
                       {saving ? 'Saving...' : editing._id ? 'Save Changes' : 'Create Specification'}
                     </button>
                   </div>
@@ -689,7 +690,7 @@ export default function SpecsPage() {
                             <button type="button" className="ov-btn-outline" onClick={() => openEditor(selectedSpec)}>Edit</button>
                             <button type="button" className="specs-delete-button" onClick={() => deleteSpec(selectedSpec)} title="Delete spec" aria-label="Delete spec"><X className="w-4 h-4" /></button>
                             <button type="button" className="ov-btn-primary" onClick={() => runValidation(selectedSpec)} disabled={verifyingId === selectedSpec._id}>
-                              {verifyingId === selectedSpec._id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
+                              {verifyingId === selectedSpec._id ? <LiveSignalWave /> : <Play className="w-3.5 h-3.5" />}
                               Run Validation
                             </button>
                           </div>

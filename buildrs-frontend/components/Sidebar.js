@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { usePathname } from 'next/navigation';
@@ -8,50 +9,25 @@ import WorkspaceGlobalHeader from './WorkspaceGlobalHeader';
 import BuildrsMascot from './BuildrsMascot';
 import { BuildrsIcon } from './BuildrsSvg';
 
-// Grouped by the order a session actually moves: pick the work, build it, ship
-// it, work on it with others, then administer it.
-const NAV_SECTIONS = [
-  {
-    label: 'WORK',
-    items: [
-      { href: '/dashboard', label: 'Overview', icon: 'dashboard' },
-      { href: '/projects', label: 'Projects', icon: 'projects' },
-      { href: '/tasks', label: 'Tasks', icon: 'tasks' },
-    ],
-  },
-  {
-    label: 'BUILD',
-    items: [
-      { href: '/editor', label: 'Editor', icon: 'editor' },
-      { href: '/figma', label: 'Figma', icon: 'figma' },
-      { href: '/ai-agents', label: 'AI Agent', icon: 'agents' },
-      { href: '/specs', label: 'Specs', icon: 'specs' },
-    ],
-  },
-  {
-    label: 'COLLABORATE',
-    items: [
-      { href: '/teams', label: 'Team', icon: 'teams', disabled: true },
-      { href: '/debug-room', label: 'Debug Room', icon: 'debug', disabled: true },
-      { href: '/integrations', label: 'Integrations', icon: 'integrations' },
-    ],
-  },
-  {
-    label: 'SHIP',
-    items: [
-      { href: '/deploy', label: 'Deploy', icon: 'deploy' },
-    ],
-  },
-  {
-    label: 'MANAGE',
-    items: [
-      { href: '/billing', label: 'Billing & Plans', icon: 'billing' },
-      { href: '/audit', label: 'Audit Report', icon: 'audit', disabled: true },
-      { href: '/notifications', label: 'Notifications', icon: 'notifications' },
-      { href: '/support', label: 'Support Center', icon: 'support' },
-      { href: '/settings', label: 'Settings', icon: 'settings' },
-    ],
-  },
+// Core build lifecycle first; secondary workspace & admin tools live under "More"
+// so new users immediately see the main loop without 16 competing tabs.
+const CORE_ITEMS = [
+  { href: '/dashboard', label: 'Overview', icon: 'dashboard' },
+  { href: '/projects', label: 'Projects', icon: 'projects' },
+  { href: '/specs', label: 'Specs', icon: 'specs' },
+  { href: '/editor', label: 'Editor', icon: 'editor' },
+  { href: '/ai-agents', label: 'AI Agent', icon: 'agents' },
+  { href: '/deploy', label: 'Deploy', icon: 'deploy' },
+];
+
+const MORE_ITEMS = [
+  { href: '/tasks', label: 'Tasks', icon: 'tasks' },
+  { href: '/figma', label: 'Figma', icon: 'figma' },
+  { href: '/integrations', label: 'Integrations', icon: 'integrations' },
+  { href: '/billing', label: 'Billing & Plans', icon: 'billing' },
+  { href: '/notifications', label: 'Notifications', icon: 'notifications' },
+  { href: '/support', label: 'Support Center', icon: 'support' },
+  { href: '/settings', label: 'Settings', icon: 'settings' },
 ];
 
 export default function Sidebar({
@@ -76,6 +52,37 @@ export default function Sidebar({
   const tierLabel = tierDisplayLabel(subscription, user?.subscription?.tier);
   const tierDetail = tierDisplayDetail(subscription, user?.subscription?.tier);
   const isTrial = isTrialing(subscription);
+  const isMoreRouteActive = MORE_ITEMS.some(
+    (item) => pathname === item.href || pathname.startsWith(item.href + '/')
+  );
+  const [moreOpen, setMoreOpen] = useState(isMoreRouteActive);
+
+  const renderNavItem = (item) => {
+    const isActive = pathname === item.href
+      || (item.href !== '/dashboard' && pathname.startsWith(item.href + '/'))
+      || (item.href === '/deploy' && pathname === '/ci-cd');
+    const isDisabled = item.disabled || (navLocked && item.href !== '/dashboard');
+    return isDisabled ? (
+      <div
+        key={item.href + item.label}
+        className={`sidebar-nav-item ${isDisabled ? 'disabled' : ''} ${isActive ? 'active' : ''}`}
+        style={{ cursor: 'not-allowed' }}
+        onClick={(e) => e.preventDefault()}
+      >
+        <BuildrsIcon name={item.icon} active={isActive} className="sidebar-nav-icon" />
+        <span>{item.label}</span>
+      </div>
+    ) : (
+      <Link
+        key={item.href + item.label}
+        href={item.href}
+        className={`sidebar-nav-item ${isActive ? 'active' : ''}`}
+      >
+        <BuildrsIcon name={item.icon} active={isActive} className="sidebar-nav-icon" />
+        <span>{item.label}</span>
+      </Link>
+    );
+  };
 
   return (
     <>
@@ -103,41 +110,31 @@ export default function Sidebar({
         </div> */}
 
         <nav className="sidebar-nav">
-          {NAV_SECTIONS.map((section) => (
-            <div key={section.label} className="mb-4">
-              <div className="sidebar-nav-section text-[10px] tracking-wider text-zinc-500 font-semibold px-3 mb-1.5">{section.label}</div>
-              <div className="flex flex-col gap-0.5">
-                {section.items.map((item) => {
-                  const isActive = pathname === item.href
-                    || (item.href !== '/dashboard' && pathname.startsWith(item.href + '/'))
-                    || (item.href === '/deploy' && pathname === '/ci-cd');
-                  const isDisabled = item.disabled || (navLocked && item.href !== '/dashboard');
-                  return (
-                    isDisabled ? (
-                      <div
-                        key={item.href + item.label}
-                        className={`sidebar-nav-item ${isDisabled ? 'disabled' : ''} ${isActive ? 'active' : ''}`}
-                        style={{ cursor: 'not-allowed' }}
-                        onClick={(e) => e.preventDefault()}
-                      >
-                        <BuildrsIcon name={item.icon} active={isActive} className="sidebar-nav-icon" />
-                        <span>{item.label}</span>
-                      </div>
-                    ) : (
-                      <Link
-                        key={item.href + item.label}
-                        href={item.href}
-                        className={`sidebar-nav-item ${isActive ? 'active' : ''}`}
-                      >
-                        <BuildrsIcon name={item.icon} active={isActive} className="sidebar-nav-icon" />
-                        <span>{item.label}</span>
-                      </Link>
-                    )
-                  );
-                })}
-              </div>
+          <div className="mb-4">
+            <div className="sidebar-nav-section text-[10px] tracking-wider text-zinc-500 font-semibold px-3 mb-1.5">CORE LOOP</div>
+            <div className="flex flex-col gap-0.5">
+              {CORE_ITEMS.map(renderNavItem)}
             </div>
-          ))}
+          </div>
+
+          <div className="mb-4">
+            <button
+              type="button"
+              onClick={() => setMoreOpen((v) => !v)}
+              className="w-full flex items-center justify-between sidebar-nav-section text-[10px] tracking-wider text-zinc-500 hover:text-zinc-300 font-semibold px-3 mb-1.5 cursor-pointer bg-transparent border-0"
+            >
+              <span>WORKSPACE &amp; MORE</span>
+              <ChevronRight
+                size={12}
+                className={`transition-transform duration-150 ${moreOpen || isMoreRouteActive ? 'rotate-90' : ''}`}
+              />
+            </button>
+            {(moreOpen || isMoreRouteActive) && (
+              <div className="flex flex-col gap-0.5">
+                {MORE_ITEMS.map(renderNavItem)}
+              </div>
+            )}
+          </div>
         </nav>
 
         <div className="sidebar-user relative">

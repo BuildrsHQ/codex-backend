@@ -13,6 +13,7 @@ import { deploymentMatchesProject, enrichProjectsWithLiveData, normalizeId } fro
 import useProjectRealtime from '../lib/useProjectRealtime';
 import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 import { ArrowUpRight, ExternalLink, GitBranch, RefreshCw } from 'lucide-react';
+import { LiveStatusOrb } from '../components/LiveTelemetry';
 
 function formatRelativeTime(value, nowMs = Date.now()) {
   if (!value) return '';
@@ -588,7 +589,7 @@ export default function Projects() {
                           )}
                           {(runningAgents > 0 || reviewAgents > 0) && (
                             <span className="ml-auto inline-flex items-center gap-1 rounded-md border border-[#12dce5]/30 bg-[#12dce5]/10 px-2 py-0.5 font-mono text-[10px] font-medium text-[#a4edf0]">
-                              <span className={`h-1.5 w-1.5 rounded-full ${runningAgents > 0 ? 'animate-pulse bg-[#12dce5]' : 'bg-[#e5b84a]'}`} />
+                              <LiveStatusOrb tone={runningAgents > 0 ? 'cyan' : 'amber'} size={7} />
                               {runningAgents > 0 ? `${runningAgents} agent active` : `${reviewAgents} review`}
                             </span>
                           )}

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
+import { LiveSignalWave } from '../components/LiveTelemetry';
 import {
   ArrowLeft,
   Check,
@@ -246,7 +247,7 @@ function RoomCard({ room, joinPrompt, busy, onJoin, onJoinViewer, onCancelPrompt
           {joinPrompt === room.id ? (
             <div className="dbgr-inline-join">
               <button type="button" className="dbgr-btn dbgr-btn-primary" disabled={busy} onClick={onJoinViewer}>
-                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                {busy ? <LiveSignalWave /> : null}
                 Join as Viewer
               </button>
               <button type="button" className="dbgr-btn dbgr-btn-outline" onClick={onCancelPrompt}>
@@ -255,7 +256,7 @@ function RoomCard({ room, joinPrompt, busy, onJoin, onJoinViewer, onCancelPrompt
             </div>
           ) : (
             <button type="button" className="dbgr-btn dbgr-btn-outline" disabled={busy} onClick={onJoin}>
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              {busy ? <LiveSignalWave /> : null}
               {room.access?.joined ? 'Open Room' : 'Join Room'}
             </button>
           )}
