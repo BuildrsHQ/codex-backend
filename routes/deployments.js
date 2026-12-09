@@ -1276,14 +1276,18 @@ router.patch('/:id/env', authenticateToken, async (req, res) => {
         if (deployment.status === 'building' || deployment.status === 'deploying') {
             return res.status(409).json({ error: 'A deployment is already running for this app.' });
         }
-        if (!deployment.projectKey) {
+        const projectRef = deployment.projectKey || (deployment.projectId ? String(deployment.projectId) : null);
+        if (!projectRef) {
             return res.status(400).json({ error: 'This deployment is not linked to a project, so it cannot be redeployed with new env vars.' });
         }
         if (!Array.isArray(req.body?.env) && typeof req.body?.env !== 'object') {
             return res.status(400).json({ error: 'env must be an object of KEY: value pairs.' });
         }
 
-        const envEntries = normalizeEnv(req.body.env, { existing: deployment.env || [] });
+        const envEntries = normalizeEnv(req.body.env, {
+            existing: deployment.env || [],
+            merge: Boolean(req.body?.merge),
+        });
         try {
             deployConfig.assertEnvEntries(envEntries);
         } catch (cfgErr) {
@@ -1302,7 +1306,7 @@ router.patch('/:id/env', authenticateToken, async (req, res) => {
                 deployment,
                 userId: req.userId,
                 workspaceId: deployment.workspaceId || null,
-                projectId: deployment.projectKey,
+                projectId: projectRef,
                 reason: 'Redeploying after environment variables changed.',
             }).catch((error) => {
                 console.error('[deploy] env-triggered redeploy failed:', error.message);

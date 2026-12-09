@@ -960,6 +960,7 @@ router.post('/approve', authenticateToken, async (req, res) => {
         const autoValidator = require('../utils/autoValidator');
         const autoValidation = await autoValidator.validate({
           workspaceId,
+          projectId: execution.projectId || metaValue(execution, 'projectId') || metaValue(execution, 'projectKey') || null,
           timeoutMs: AUTO_VALIDATION_COMMAND_TIMEOUT_MS,
           totalBudgetMs: AUTO_VALIDATION_TOTAL_BUDGET_MS,
         });

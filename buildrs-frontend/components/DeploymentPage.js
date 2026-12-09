@@ -406,6 +406,7 @@ export default function DeploymentPage() {
         key: e.key,
         value: e.value || '',
         secret: !!e.secret,
+        isSet: Boolean(e.isSet || (!e.secret && e.value !== undefined)),
       })));
       setEnvDirty(false);
       setRevealedEnv({});
@@ -637,11 +638,21 @@ export default function DeploymentPage() {
     setActionBusy('env-save');
     setError(null);
     try {
-      const payload = envManagerVars.map((v) => ({
-        key: v.key.trim().toUpperCase(),
-        value: v.value,
-        secret: v.secret,
-      }));
+      const nextVars = [...envManagerVars];
+      const pendingKey = newEnvKey.trim().toUpperCase();
+      if (pendingKey && !nextVars.some((v) => v.key.trim().toUpperCase() === pendingKey)) {
+        nextVars.push({ key: pendingKey, value: newEnvVal, secret: newEnvSecret, isSet: false });
+        setEnvManagerVars(nextVars);
+        setNewEnvKey('');
+        setNewEnvVal('');
+      }
+      const payload = nextVars.map((v) => {
+        const key = v.key.trim().toUpperCase();
+        if (v.secret && v.isSet && !v.value) {
+          return { key, secret: true, keepExisting: true };
+        }
+        return { key, value: v.value, secret: v.secret };
+      });
       await apiFetch(`/api/deployments/${detail._id}/env`, {
         method: 'PATCH',
         noCache: true,
@@ -723,7 +734,7 @@ export default function DeploymentPage() {
       await apiFetch(`/api/deployments/${d._id}/env`, {
         method: 'PATCH',
         noCache: true,
-        body: JSON.stringify({ env: entries }),
+        body: JSON.stringify({ env: entries, merge: true }),
       });
       setQuickEnvValues({});
       await Promise.all([fetchDetail(d._id, { forceRefresh: true }), loadDeployments({ forceRefresh: true })]);

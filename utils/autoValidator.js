@@ -31,8 +31,8 @@ const LANGUAGE_CONFIGS = {
       return 'npm install --no-audit --no-fund --cache /tmp/.npm';
     },
     checks: [
-      { name: 'typecheck', source: 'tsc', cmd: ({ scripts = {} }) => scripts?.typecheck || 'npx tsc --noEmit --pretty false' },
-      { name: 'lint', source: 'eslint', cmd: ({ scripts = {} }) => scripts?.lint || 'npx eslint . --ext .js,.jsx,.ts,.tsx --format compact' },
+      { name: 'typecheck', source: 'tsc', cmd: ({ scripts = {} }) => scripts?.typecheck ? 'npm run typecheck' : 'npx tsc --noEmit --pretty false' },
+      { name: 'lint', source: 'eslint', cmd: ({ scripts = {} }) => scripts?.lint ? 'npm run lint' : 'npx eslint . --ext .js,.jsx,.ts,.tsx --format compact' },
       { name: 'tests', source: configSource => configSource === 'vitest' ? 'vitest' : 'jest', cmd: ({ scripts = {} }) => scripts?.test || 'npm test -- --watchAll=false --maxWorkers=1 --passWithNoTests' },
     ],
   },
@@ -143,14 +143,23 @@ class AutoValidator {
     /**
      * Detect project configuration across all supported languages.
      */
-    async detectConfig(workspaceId) {
+    async detectConfig(workspaceId, projectId = null) {
         try {
-            const entries = await CodeFile.find({
-                company: workspaceId,
-            })
-            .select('name path')
-            .limit(2000)
-            .lean();
+            const normalizedProjectId = projectId ? String(projectId).replace(/^local:/, '') : null;
+            let entries = normalizedProjectId
+                ? await CodeFile.find({ company: workspaceId, project: normalizedProjectId })
+                    .select('name path')
+                    .limit(2000)
+                    .lean()
+                : [];
+            if (!entries || !entries.length) {
+                entries = await CodeFile.find({
+                    company: workspaceId,
+                })
+                .select('name path')
+                .limit(2000)
+                .lean();
+            }
 
             if (!entries || !entries.length) return { hasConfig: false };
 
@@ -168,13 +177,63 @@ class AutoValidator {
             }).filter(Boolean);
 
             const lockfile = this.detectLockfile(names);
+            let scripts = {};
+            let checks = cfg.checks;
+
+            if (detectedLang === 'node') {
+                const pkgEntry = entries.find((e) => String(e.name || '').toLowerCase() === 'package.json');
+                let pkg = null;
+                if (pkgEntry?._id && typeof CodeFile.findOne === 'function') {
+                    const pkgDoc = await CodeFile.findOne({ _id: pkgEntry._id }).select('content').lean().catch(() => null);
+                    if (pkgDoc?.content) {
+                        try { pkg = JSON.parse(pkgDoc.content); } catch { pkg = null; }
+                    }
+                }
+                if (pkg && typeof pkg === 'object') {
+                    scripts = pkg.scripts && typeof pkg.scripts === 'object' ? pkg.scripts : {};
+                    const deps = { ...(pkg.dependencies || {}), ...(pkg.devDependencies || {}) };
+                    const hasTypescript = Boolean(scripts.typecheck || names.includes('tsconfig.json') || deps.typescript);
+                    const hasEslintConfig = Boolean(
+                        pkg.eslintConfig
+                        || names.some((n) => n.startsWith('.eslintrc') || n.startsWith('eslint.config.'))
+                    );
+                    const hasLint = Boolean(scripts.lint || (deps.eslint && hasEslintConfig));
+                    const testScript = String(scripts.test || '').trim();
+                    const hasTests = Boolean(testScript && !/no test specified/i.test(testScript));
+                    const isJest = Boolean(deps.jest || /jest|react-scripts/i.test(testScript));
+
+                    checks = [];
+                    if (hasTypescript) {
+                        checks.push({
+                            name: 'typecheck',
+                            source: 'tsc',
+                            cmd: () => (scripts.typecheck ? 'npm run typecheck' : 'npx tsc --noEmit --pretty false'),
+                        });
+                    }
+                    if (hasLint) {
+                        checks.push({
+                            name: 'lint',
+                            source: 'eslint',
+                            cmd: () => (scripts.lint ? 'npm run lint' : 'npx eslint . --ext .js,.jsx,.ts,.tsx --format compact'),
+                        });
+                    }
+                    if (hasTests) {
+                        checks.push({
+                            name: 'tests',
+                            source: /vitest/i.test(testScript) || deps.vitest ? 'vitest' : 'jest',
+                            cmd: () => (isJest ? 'npm test -- --watchAll=false --maxWorkers=1 --passWithNoTests' : 'npm test'),
+                        });
+                    }
+                }
+            }
 
             return {
                 hasConfig: true,
                 language: detectedLang,
                 manifests,
+                scripts,
                 installScript: cfg.install({ lockfile }),
-                checks: cfg.checks,
+                checks,
             };
         } catch (error) {
             console.error('Error detecting config:', error);
@@ -232,6 +291,13 @@ class AutoValidator {
             tsMatch = line.match(/([^\s:]+\.[jt]sx?):(\d+):(\d+)\s*-\s*(error|warning)\s+(TS\d+):\s+(.+)/);
             if (tsMatch) {
                 errors.push({ file: tsMatch[1].trim(), line: parseInt(tsMatch[2]), column: parseInt(tsMatch[3]), severity: tsMatch[4], code: tsMatch[5], message: tsMatch[6], source: 'tsc', raw: line });
+                continue;
+            }
+
+            // ESLint compact format: path/file.js: line 12, col 5, Error - Message (rule)
+            let eslintCompact = line.match(/^(.+?):\s*line\s+(\d+),\s*col\s+(\d+),\s*(Error|Warning)\s*-\s*(.+)$/i);
+            if (eslintCompact && (source === 'eslint' || line.includes('Error -') || line.includes('Warning -'))) {
+                errors.push({ file: eslintCompact[1].trim(), line: parseInt(eslintCompact[2], 10), column: parseInt(eslintCompact[3], 10), severity: eslintCompact[4].toLowerCase(), message: eslintCompact[5].trim(), source: 'eslint', raw: line });
                 continue;
             }
 
@@ -312,7 +378,7 @@ class AutoValidator {
     /**
      * Validate workspace across all supported languages.
      */
-    async validate({ workspaceId, mutatedFiles = [], timeoutMs = 180000, totalBudgetMs = null }) {
+    async validate({ workspaceId, projectId = null, mutatedFiles = [], timeoutMs = 180000, totalBudgetMs = null }) {
         const results = {
             success: true,
             errors: [],
@@ -353,7 +419,7 @@ class AutoValidator {
         }
 
         try {
-            const config = await this.detectConfig(workspaceId);
+            const config = await this.detectConfig(workspaceId, projectId);
             if (!config.hasConfig) {
                 results.summary = 'No recognized project manifest found, skipping validation';
                 return results;
@@ -480,12 +546,14 @@ class AutoValidator {
                     }
                 } catch (err) {
                     results.commandsRun.push(`${check.name} (failed)`);
-                    const errors = this.parseErrors(err.stderr || err.stdout || err.message, check.source);
+                    const rawOutput = String(err.stderr || err.stdout || err.message || '');
+                    const errors = this.parseErrors(rawOutput, check.source);
                     if (errors.length > 0) {
                         results.errors.push(...errors.filter(e => e.severity === 'error'));
                         results.warnings.push(...errors.filter(e => e.severity === 'warning'));
                     }
-                    results.details[check.name] = { passed: false, errors: errors.length };
+                    const detailSnippet = rawOutput.trim().split('\n').map((l) => l.trim()).filter(Boolean).slice(-3).join(' | ').slice(0, 240);
+                    results.details[check.name] = { passed: false, errors: errors.length, ...(detailSnippet ? { detail: detailSnippet } : {}) };
                     if (this._isTimeoutError(err)) {
                         results.success = false;
                         results.error = 'VALIDATION_TIMEOUT';
@@ -503,12 +571,15 @@ class AutoValidator {
                 .filter(([, detail]) => detail && detail.passed === false)
                 .map(([name]) => name);
 
+            const failedDetail = failedChecks
+                .map((name) => results.details[name]?.detail)
+                .filter(Boolean)[0];
             results.success = results.errors.length === 0 && failedChecks.length === 0;
             results.summary = results.success
                 ? `Validation passed (${results.commandsRun.join(', ')})`
                 : results.errors.length
                     ? `Found ${results.errors.length} error(s), ${results.warnings.length} warning(s)`
-                    : `Validation failed: ${failedChecks.join(', ')} exited non-zero without parseable errors`;
+                    : `Validation failed: ${failedChecks.join(', ')} exited non-zero without parseable errors${failedDetail ? ` (${failedDetail})` : ''}`;
         } catch (error) {
             console.error('Validation error:', error);
             results.summary = `Validation error: ${error.message}`;

@@ -65,20 +65,33 @@ function plain(entry) {
  * Accepts an object ({ KEY: 'value' }) or an array of { key, value, secret }.
  * When `input` is undefined the existing entries are returned unchanged.
  */
-function normalizeEnv(input, { existing = [] } = {}) {
+function normalizeEnv(input, { existing = [], merge = false } = {}) {
+  const existingMap = new Map();
+  for (const raw of existing || []) {
+    const entry = plain(raw);
+    if (entry?.key) existingMap.set(entry.key, entry);
+  }
+
   if (input === undefined) {
-    return (existing || []).map(plain).filter((entry) => entry?.key);
+    return [...existingMap.values()];
   }
 
   const source = Array.isArray(input)
-    ? input.map((entry) => [entry?.key, entry?.value, entry?.secret])
-    : Object.entries(input || {}).map(([key, value]) => [key, value, undefined]);
+    ? input.map((entry) => [entry?.key, entry?.value, entry?.secret, Boolean(entry?.keepExisting)])
+    : Object.entries(input || {}).map(([key, value]) => [key, value, undefined, false]);
 
-  const next = new Map();
-  for (const [rawKey, rawValue, explicitSecret] of source) {
-    if (next.size >= MAX_VARS) break;
+  const next = merge ? new Map(existingMap) : new Map();
+  for (const [rawKey, rawValue, explicitSecret, keepExisting] of source) {
+    if (next.size >= MAX_VARS && !next.has(String(rawKey || '').trim())) break;
     const key = String(rawKey || '').trim();
     if (!KEY_RE.test(key)) continue;
+    if (keepExisting && (rawValue === undefined || rawValue === null || rawValue === '')) {
+      const prev = existingMap.get(key);
+      if (prev) {
+        next.set(key, prev);
+        continue;
+      }
+    }
     const value = rawValue === null || rawValue === undefined ? '' : String(rawValue);
     if (value.length > MAX_VALUE_LENGTH) continue;
     const secret = explicitSecret === undefined ? looksSecret(key) : !!explicitSecret;
@@ -150,6 +163,19 @@ function redact(entries = []) {
   }).filter(Boolean);
 }
 
+const BUILD_PUBLIC_PREFIX_RE = /^(NEXT_PUBLIC_|VITE_|REACT_APP_|NUXT_PUBLIC_|PUBLIC_|EXPO_PUBLIC_)/;
+
+function toBuildEnvObject(envObj = {}) {
+  const buildEnv = {};
+  for (const [key, value] of Object.entries(envObj || {})) {
+    if (!KEY_RE.test(key)) continue;
+    if (!looksSecret(key) || BUILD_PUBLIC_PREFIX_RE.test(key)) {
+      buildEnv[key] = value === null || value === undefined ? '' : String(value);
+    }
+  }
+  return buildEnv;
+}
+
 module.exports = {
   KEY_ENV,
   KEY_RE,
@@ -158,6 +184,7 @@ module.exports = {
   normalizeEnv,
   toObject,
   toEnvObject,
+  toBuildEnvObject,
   redact,
   sealSecret: encrypt,
 };

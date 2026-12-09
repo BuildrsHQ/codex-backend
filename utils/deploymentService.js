@@ -5,7 +5,7 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const zlib = require('zlib');
-const { toEnvObject } = require('./deployEnv');
+const { toEnvObject, toBuildEnvObject } = require('./deployEnv');
 const { cliHostKeyArgs } = require('./sshHostKey');
 const { withSlot, isSlotError } = require('./deployQueue');
 const {
@@ -159,12 +159,15 @@ async function promoteImage(sourceTag, targetSanitized, emitLog = () => {}) {
 // of an unchanged Dockerfile is near-instant as long as the cache is not
 // pruned after every deploy (see pruneBuildCache). With a registry, --cache-from
 // lets a build on a fresh VPS reuse the previous release's layers.
-async function buildImage({ imageTag, buildDir, previousImage }, emitLog) {
+async function buildImage({ imageTag, buildDir, previousImage, buildEnv = {} }, emitLog) {
   const cacheFrom = REGISTRY_ENABLED && previousImage && (await ensureImage(previousImage))
     ? ` --cache-from ${shq(previousImage)}`
     : '';
-  const cmd = `docker build --force-rm --build-arg BUILDKIT_INLINE_CACHE=1${cacheFrom} -t ${shq(imageTag)} -f ${shq(`${buildDir}/Dockerfile`)} ${shq(buildDir)}`;
-  emitLog(`\n$ ${cmd}\n`);
+  const buildArgs = Object.entries(buildEnv || {})
+    .map(([key, value]) => ` --build-arg ${shq(`${key}=${String(value ?? '').replace(/\r?\n/g, ' ')}`)}`)
+    .join('');
+  const cmd = `docker build --force-rm --build-arg BUILDKIT_INLINE_CACHE=1${cacheFrom}${buildArgs} -t ${shq(imageTag)} -f ${shq(`${buildDir}/Dockerfile`)} ${shq(buildDir)}`;
+  emitLog(`\n$ docker build --force-rm -t ${shq(imageTag)} ${shq(buildDir)}\n`);
   return sshExec(cmd, null, emitLog);
 }
 
@@ -224,7 +227,7 @@ async function withEnvFile(spec, name, fn, exec = sshExec) {
   try {
     if (entries.length) {
       // The body goes over stdin, never into the command line or logs.
-      const body = entries.map(([key, value]) => `${key}=${value}\n`).join('');
+      const body = entries.map(([key, value]) => `${key}=${String(value ?? '').replace(/\r?\n/g, ' ')}\n`).join('');
       await exec(`umask 077 && cat > ${shq(file)}`, body);
     }
     return await fn(file);
@@ -2046,9 +2049,16 @@ async function deployProjectInternal(subdomain, sanitizedSubdomain, files, hooks
   // per-file fallback above stopped early. For nested contexts both live
   // inside the context dir — the build runs `docker build -f <ctx>/Dockerfile <ctx>`
   // so COPY statements resolve inside the app dir (aegis-ai monorepo fix).
+  const buildEnv = toBuildEnvObject(env);
+  const buildArgKeys = Object.keys(buildEnv);
   try {
     if (dockerfile) {
-      await writeRemoteFile(`${buildDir}/Dockerfile`, dockerfile);
+      let finalDockerfile = dockerfile;
+      if (buildArgKeys.length > 0) {
+        const argLines = buildArgKeys.map((k) => `ARG ${k}`).join('\n');
+        finalDockerfile = finalDockerfile.replace(/(WORKDIR\s+\/app[^\n]*\n)/i, `$1${argLines}\n`);
+      }
+      await writeRemoteFile(`${buildDir}/Dockerfile`, finalDockerfile);
     }
     const dockerignoreRel = (contextRel === '.' ? '.dockerignore' : `${contextRel}/.dockerignore`).toLowerCase();
     const hasDockerignore = files.some(f => buildFileRelPath(f).toLowerCase() === dockerignoreRel);
@@ -2076,7 +2086,7 @@ async function deployProjectInternal(subdomain, sanitizedSubdomain, files, hooks
       async () => {
         emitStep('build', 'running', `docker build (${runtime}, context ${contextRel})`);
         try {
-          await buildImage({ imageTag, buildDir, previousImage: hooks.previousImage || null }, emitLog);
+          await buildImage({ imageTag, buildDir, previousImage: hooks.previousImage || null, buildEnv }, emitLog);
         } catch (err) {
           const ctxList = await sshExec(`ls -la ${shq(buildDir)} 2>/dev/null || echo 'DIR_MISSING'`).catch(() => 'DIR_MISSING');
           const rootList = contextRel === '.'
