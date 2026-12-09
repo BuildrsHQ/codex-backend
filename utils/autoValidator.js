@@ -179,6 +179,19 @@ class AutoValidator {
             const lockfile = this.detectLockfile(names);
             let scripts = {};
             let checks = cfg.checks;
+            let manifestDir = '.';
+            if (manifests[0]?.path) {
+                const rawPath = String(manifests[0].path).replace(/\\/g, '/').replace(/^\/+/, '');
+                const manifestName = String(manifests[0].name || '').toLowerCase();
+                let dir = rawPath;
+                if (manifestName && rawPath.toLowerCase().endsWith(`/${manifestName}`)) {
+                    dir = rawPath.slice(0, -(manifestName.length + 1));
+                } else if (manifestName && rawPath.toLowerCase() === manifestName) {
+                    dir = '';
+                }
+                dir = dir.replace(/^\/+|\/+$/g, '');
+                if (dir && !dir.includes('..')) manifestDir = dir;
+            }
 
             if (detectedLang === 'node') {
                 const pkgEntry = entries.find((e) => String(e.name || '').toLowerCase() === 'package.json');
@@ -207,14 +220,18 @@ class AutoValidator {
                         checks.push({
                             name: 'typecheck',
                             source: 'tsc',
-                            cmd: () => (scripts.typecheck ? 'npm run typecheck' : 'npx --no-install tsc --noEmit --pretty false'),
+                            cmd: () => (scripts.typecheck
+                                ? 'npm run typecheck'
+                                : 'if [ -x ./node_modules/.bin/tsc ]; then ./node_modules/.bin/tsc --noEmit --pretty false; elif command -v tsc >/dev/null 2>&1; then tsc --noEmit --pretty false; else echo "tsc not installed; skipping typecheck"; fi'),
                         });
                     }
                     if (hasLint) {
                         checks.push({
                             name: 'lint',
                             source: 'eslint',
-                            cmd: () => (scripts.lint ? 'npm run lint' : 'npx --no-install eslint . --ext .js,.jsx,.ts,.tsx --format compact'),
+                            cmd: () => (scripts.lint
+                                ? 'npm run lint'
+                                : 'if [ -x ./node_modules/.bin/eslint ]; then ./node_modules/.bin/eslint . --ext .js,.jsx,.ts,.tsx --format compact; elif command -v eslint >/dev/null 2>&1; then eslint . --ext .js,.jsx,.ts,.tsx --format compact; else echo "eslint not installed; skipping lint"; fi'),
                         });
                     }
                     if (hasTests) {
@@ -231,6 +248,7 @@ class AutoValidator {
                 hasConfig: true,
                 language: detectedLang,
                 manifests,
+                manifestDir,
                 scripts,
                 installScript: cfg.install({ lockfile }),
                 checks,
@@ -425,8 +443,19 @@ class AutoValidator {
                 return results;
             }
 
+            const normalizedProjectId = projectId ? String(projectId).replace(/^local:/, '') : null;
             const gitService = require('./gitService');
-            const workspacePath = gitService.getWorkspacePath ? gitService.getWorkspacePath(workspaceId) : null;
+            const workspacePath = gitService.getWorkspacePath
+                ? (normalizedProjectId
+                    ? gitService.getWorkspacePath(workspaceId, normalizedProjectId)
+                    : gitService.getWorkspacePath(workspaceId))
+                : null;
+            const manifestSubdir = config.manifestDir && config.manifestDir !== '.' ? config.manifestDir : null;
+            const withManifestDir = (cmdStr) => {
+                if (!manifestSubdir) return cmdStr;
+                const safeDir = manifestSubdir.replace(/"/g, '\\"');
+                return `cd "${safeDir}" && ${cmdStr}`;
+            };
 
             // Where the commands run: the isolated sandbox in production (its
             // workspace bind-mounted read-write), or the host in dev/test.
@@ -438,6 +467,7 @@ class AutoValidator {
                     sandboxValidator,
                     workspacePath,
                     workspaceId,
+                    projectId: normalizedProjectId,
                     language: config.language,
                 });
                 if (prepared.error) return prepared.error;
@@ -446,7 +476,7 @@ class AutoValidator {
                     cleanupRemoteDir = uploaded.remoteDir;
                     runCommand = (cmd, opts = {}) => sandboxRemote.runCommand({
                         remoteDir: uploaded.remoteDir,
-                        cmd,
+                        cmd: withManifestDir(cmd),
                         language: config.language,
                         timeoutMs: opts.timeout,
                     });
@@ -459,17 +489,19 @@ class AutoValidator {
                     sandboxValidator,
                     workspacePath,
                     workspaceId,
+                    projectId: normalizedProjectId,
                     language: config.language,
                 });
                 if (prepared.error) return prepared.error;
                 runCommand = (cmd, opts = {}) => sandboxValidator.runCommand({
                     hostDir: prepared.hostDir,
-                    cmd,
+                    cmd: withManifestDir(cmd),
                     language: config.language,
                     timeoutMs: opts.timeout,
                 });
             } else {
-                const cwd = workspacePath || process.cwd();
+                const baseCwd = workspacePath || process.cwd();
+                const cwd = manifestSubdir ? path.join(baseCwd, manifestSubdir) : baseCwd;
                 runCommand = (cmd, opts = {}) => execPromise(cmd, {
                     cwd,
                     timeout: opts.timeout,
@@ -605,7 +637,7 @@ class AutoValidator {
      * first — but never over a directory that already has files, which may hold
      * in-flight edits the host path would have validated as-is.
      */
-    async _prepareSandboxWorkspace({ gitService, sandboxValidator, workspacePath, workspaceId, language }) {
+    async _prepareSandboxWorkspace({ gitService, sandboxValidator, workspacePath, workspaceId, projectId = null, language }) {
         if (!workspacePath || !path.isAbsolute(String(workspacePath))) {
             return { error: this._validationUnavailableResult('this workspace has no on-disk directory to mount into the sandbox') };
         }
@@ -613,7 +645,7 @@ class AutoValidator {
         let entries = await fs.readdir(workspacePath).catch(() => []);
         if (!entries.length && typeof gitService.hydrateFromVFS === 'function') {
             try {
-                await gitService.hydrateFromVFS(workspaceId);
+                await gitService.hydrateFromVFS(workspaceId, projectId);
             } catch (err) {
                 console.warn(`Could not hydrate workspace for sandbox validation: ${err.message}`);
             }
