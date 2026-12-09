@@ -184,19 +184,23 @@ class NotificationService {
                 }
             }
 
+            const oid = (v) => {
+                const s = idOf(v);
+                return s && mongoose.Types.ObjectId.isValid(s) ? s : null;
+            };
             const now = new Date();
             const docs = recipients.map((userId) => ({
                 userId,
                 type,
                 title,
                 message,
-                actor: actor,
+                actor: oid(actor),
                 actorName,
                 actorAvatar,
-                company: idOf(company),
-                project: idOf(project),
-                channel: idOf(channel),
-                task: idOf(task),
+                company: oid(company),
+                project: oid(project),
+                channel: oid(channel),
+                task: oid(task),
                 data,
                 priority,
                 link,

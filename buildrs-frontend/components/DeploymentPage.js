@@ -313,7 +313,7 @@ export default function DeploymentPage() {
     }
   }, []);
 
-  useEffect(() => { loadDeployments({ forceRefresh: hasLoadedDeploymentsRef.current }); }, [loadDeployments]);
+  useEffect(() => { loadDeployments({ forceRefresh: true }); }, [loadDeployments]);
 
   useEffect(() => {
     return subscribeRealtimeDomain(['deployments', 'agents'], () => {

@@ -147,6 +147,7 @@ async function redeployDeploymentInternal({
     },
   };
 
+  console.log(`[agent-auto-deploy] starting redeploy for ${subdomain} (project=${resolvedProjectId || 'none'}, workspace=${resolvedWorkspaceFilter || 'none'})`);
   if (!preserveSelfHeal) resetSelfHealState(deployment);
   deployment.status = 'building';
   deployment.errorMessage = null;

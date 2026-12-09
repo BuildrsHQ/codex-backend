@@ -17,6 +17,7 @@ const TONE = {
   task_assigned: 'var(--warning, #e5b84a)',
   agent_failed: 'var(--danger, #ec1414)',
   agent_needs_input: 'var(--warning, #e5b84a)',
+  deployment_started: 'var(--accent, #12dce5)',
   deployment_failed: 'var(--danger, #ec1414)',
   deployment_heal_failed: 'var(--danger, #ec1414)',
   deployment_healing: 'var(--warning, #e5b84a)',
