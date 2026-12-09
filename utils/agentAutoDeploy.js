@@ -2,7 +2,9 @@ const Company = require('../models/Company');
 const CodeFile = require('../models/CodeFile');
 const Deployment = require('../models/Deployment');
 const LocalProject = require('../models/LocalProject');
+const LocalTask = require('../models/LocalTask');
 const TeamProject = require('../models/TeamProject');
+const TeamTask = require('../models/TeamTask');
 const depService = require('./deploymentService');
 const { withSlot } = require('./deployQueue');
 const { toEnvObject } = require('./deployEnv');
@@ -335,15 +337,22 @@ async function redeployDeployment(args = {}) {
     10 * 60 * 1000,
     (parseInt(process.env.DEPLOY_TIMEOUT_MS, 10) || 900000) + 5 * 60 * 1000
   );
-  return withSlot(redeployLockName(deployment.subdomain), { max: 1, leaseMs }, () => (
-    redeployDeploymentInternal(args)
-  ));
+  return withSlot(
+    redeployLockName(deployment.subdomain),
+    { max: 1, leaseMs, queue: true, waitMs: 120000 },
+    () => redeployDeploymentInternal(args)
+  );
 }
 
-async function resolveDeployContextForMerge({ execution, workspaceId }) {
+async function resolveDeployContextForMerge({ execution, workspaceId, userId = null }) {
   const meta = execution?.metadata;
   const metaProjectId = meta?.get ? (meta.get('projectId') || meta.get('projectKey')) : (meta?.projectId || meta?.projectKey);
-  const projectId = normalizeProjectId(execution?.projectId || metaProjectId);
+  let projectId = normalizeProjectId(execution?.projectId || metaProjectId);
+  if (!projectId && execution?.taskId) {
+    const lt = await LocalTask.findById(execution.taskId).select('projectId').lean().catch(() => null);
+    const tt = !lt ? await TeamTask.findById(execution.taskId).select('project').lean().catch(() => null) : null;
+    projectId = normalizeProjectId(lt?.projectId || tt?.project);
+  }
   const metaWorkspaceId = meta?.get ? meta.get('workspaceId') : meta?.workspaceId;
   const fallbackWorkspaceId = workspaceId || metaWorkspaceId || null;
   if (!projectId && !fallbackWorkspaceId) {
@@ -351,8 +360,8 @@ async function resolveDeployContextForMerge({ execution, workspaceId }) {
   }
 
   const project = projectId
-    ? ((await LocalProject.findById(projectId).select('workspaceId githubRepoName').lean().catch(() => null))
-      || (await TeamProject.findById(projectId).select('company githubRepoName').lean().catch(() => null)))
+    ? ((await LocalProject.findById(projectId).select('name workspaceId githubRepoName').lean().catch(() => null))
+      || (await TeamProject.findById(projectId).select('name company githubRepoName').lean().catch(() => null)))
     : null;
   const resolvedWorkspaceId = fallbackWorkspaceId || project?.workspaceId || project?.company || null;
   if (resolvedWorkspaceId) {
@@ -370,19 +379,32 @@ async function resolveDeployContextForMerge({ execution, workspaceId }) {
     ...(isObjectId ? [{ projectId }] : []),
     ...(repoFullName ? [{ repoFullName }] : []),
   ];
+  const activeStatuses = ['success', 'live', 'deployed', 'active', 'running', 'building', 'deploying', 'queued', 'failed'];
   let deployment = orFilters.length
     ? await Deployment.findOne({
       $or: orFilters,
-      status: { $in: ['success', 'live', 'deployed', 'active', 'running', 'building', 'deploying', 'queued', 'failed'] },
+      status: { $in: activeStatuses },
     }).sort({ updatedAt: -1 })
     : null;
 
   if (!deployment && resolvedWorkspaceId) {
     deployment = await Deployment.findOne({
       workspaceId: String(resolvedWorkspaceId),
-      status: { $in: ['success', 'live', 'deployed', 'active', 'running', 'building', 'deploying', 'queued', 'failed'] },
+      status: { $in: activeStatuses },
     }).sort({ updatedAt: -1 });
   }
+
+  if (!deployment && project?.name && (userId || execution?.userId)) {
+    const slug = String(project.name).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
+    if (slug) {
+      deployment = await Deployment.findOne({
+        userId: userId || execution.userId,
+        subdomain: slug,
+        status: { $in: activeStatuses },
+      }).sort({ updatedAt: -1 });
+    }
+  }
+
   if (!deployment) return { skipped: true, reason: 'No active or failed deployment exists for this project.' };
 
   return { skipped: false, deployment, resolvedWorkspaceId, projectId };
@@ -394,7 +416,7 @@ async function redeployApprovedProject({ execution, userId, workspaceId, deploym
   let projectId = normalizeProjectId(execution?.projectId);
 
   if (!deployment) {
-    const resolved = await resolveDeployContextForMerge({ execution, workspaceId });
+    const resolved = await resolveDeployContextForMerge({ execution, workspaceId, userId });
     if (resolved.skipped) return resolved;
     deployment = resolved.deployment;
     resolvedWorkspaceId = resolved.resolvedWorkspaceId;
@@ -406,7 +428,7 @@ async function redeployApprovedProject({ execution, userId, workspaceId, deploym
     userId,
     workspaceId: resolvedWorkspaceId,
     projectId: normalizeProjectId(projectId || deployment.projectKey || (deployment.projectId ? String(deployment.projectId) : null)),
-    reason: `Redeploying ${deployment.subdomain}.buildrshq.dev after approved changes.`,
+    reason: `Automatic deployment started from merge (${deployment.subdomain}.buildrshq.dev).`,
   });
 }
 

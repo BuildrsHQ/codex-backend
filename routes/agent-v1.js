@@ -1017,21 +1017,43 @@ router.post('/approve', authenticateToken, async (req, res) => {
         ...(result.sddVerification ? { sddVerification: result.sddVerification } : {}),
       });
     }
+    let autoDeployPayload = result.autoDeploy || null;
+    if (autoDeployPayload?.triggered && !autoDeployPayload.subdomain) {
+      try {
+        const agentAutoDeploy = require('../utils/agentAutoDeploy');
+        const resolvedDeploy = await agentAutoDeploy.resolveDeployContextForMerge({
+          execution: result.execution,
+          workspaceId,
+          userId: req.userId,
+        });
+        if (!resolvedDeploy.skipped && resolvedDeploy.deployment) {
+          autoDeployPayload = {
+            triggered: true,
+            deploymentId: String(resolvedDeploy.deployment._id),
+            subdomain: resolvedDeploy.deployment.subdomain,
+          };
+        } else {
+          autoDeployPayload = { triggered: false, reason: resolvedDeploy.reason || 'No active deployment found.' };
+        }
+      } catch (deployLookupErr) {
+        console.warn('[agent-v1] auto-deploy lookup:', deployLookupErr.message);
+      }
+    }
     emitExecutionLifecycle(req.userId, result.execution._id, result.execution.status || 'approved', {
       taskId: taskId || result.execution.taskId,
       projectId: result.execution.projectId || resolveProjectId({ execution: result.execution }),
-      autoDeploy: result.autoDeploy || null,
+      autoDeploy: autoDeployPayload,
     });
     res.json({
       success: true,
       execution: result.execution,
       message: planOnly
         ? 'Agent plan accepted'
-        : result.autoDeploy?.triggered && result.autoDeploy?.subdomain
-        ? `Agent branch merged — auto-deploying ${result.autoDeploy.subdomain}.buildrshq.dev`
+        : autoDeployPayload?.triggered && autoDeployPayload?.subdomain
+        ? `Agent branch merged — auto-deploying ${autoDeployPayload.subdomain}.buildrshq.dev`
         : 'Agent branch merged',
       sddVerification: result.sddVerification,
-      autoDeploy: result.autoDeploy || null,
+      autoDeploy: autoDeployPayload,
     });
   } catch (error) {
     console.error('Approve execution error:', error);
