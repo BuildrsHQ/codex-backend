@@ -290,11 +290,17 @@ async function approveExecution({
     try { await containerWorker.teardownWorker(targetTaskId); } catch { /* best effort */ }
   }
 
-  const resolvedProjectId = execution.projectId || metaValue(execution, 'projectId') || syncedTask?.projectId || null;
+  const rawProjectId = execution.projectId
+    || metaValue(execution, 'projectId')
+    || metaValue(execution, 'projectKey')
+    || syncedTask?.projectId
+    || (typeof agentChangeSet.resolveProjectId === 'function' ? agentChangeSet.resolveProjectId({ execution }) : null)
+    || null;
+  const resolvedProjectId = rawProjectId ? String(rawProjectId).replace(/^local:/, '') : null;
   const shouldAutoDeploy = Boolean((hasChanges || appliedChanges?.applied) && resolvedProjectId);
   const autoDeploy = { triggered: shouldAutoDeploy };
   if (shouldAutoDeploy) {
-    const executionForDeploy = execution.projectId
+    const executionForDeploy = execution.projectId === resolvedProjectId
       ? execution
       : { ...(typeof execution.toObject === 'function' ? execution.toObject() : execution), projectId: resolvedProjectId };
     setImmediate(() => {

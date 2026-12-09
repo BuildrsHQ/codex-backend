@@ -46,7 +46,7 @@ function getDeploymentBadge(deploymentStats) {
 function ProjectsGridSkeleton() {
   return (
     <section
-      className="grid flex-1 grid-cols-1 content-start gap-4 md:grid-cols-2"
+      className="grid flex-1 grid-cols-1 content-start gap-5 md:grid-cols-2"
       role="status"
       aria-label="Loading projects"
     >
@@ -513,7 +513,7 @@ export default function Projects() {
                   </div>
                 </section>
               ) : (
-                <section className="grid flex-1 grid-cols-1 content-start gap-4 md:grid-cols-2" aria-label="Projects">
+                <section className="grid flex-1 grid-cols-1 content-start gap-5 md:grid-cols-2" aria-label="Projects">
                   {projects.map((project) => {
                     const progress = Math.min(100, Math.max(0, Number(project.progress) || 0));
                     const technologies = Array.isArray(project.technologies) && project.technologies.length
@@ -543,7 +543,7 @@ export default function Projects() {
                           }
                         }}
                         aria-label={`Open ${project.name} project details`}
-                        className="group flex flex-col rounded-xl border border-white/[0.08] bg-[#101d2c]/90 p-5 text-left shadow-[0_14px_34px_rgba(0,0,0,0.16)] transition hover:border-[#12dce5]/35 hover:bg-[#101d2c]"
+                        className="group flex min-w-0 flex-col rounded-xl border border-white/[0.08] bg-[#101d2c]/90 p-5 text-left shadow-[0_14px_34px_rgba(0,0,0,0.16)] transition hover:border-[#12dce5]/35 hover:bg-[#101d2c]"
                       >
                         <div className="flex items-start justify-between gap-3">
                           <div className="flex min-w-0 items-center gap-3">
@@ -622,7 +622,7 @@ export default function Projects() {
                           />
                         </div>
 
-                        <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-white/[0.06] pt-3 text-[11px] text-[#909cad]">
+                        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-white/[0.06] pt-3 text-[11px] text-[#909cad]">
                           <span className="inline-flex min-w-0 items-center gap-1.5 truncate font-mono">
                             <GitBranch className="h-3 w-3 shrink-0 text-[#12dce5]" />
                             <span>{project.defaultBranch || 'main'}</span>

@@ -11,6 +11,13 @@ const { validateDeployFiles, backfillFileContent, repoRefFromProject, limits: de
 const { notifyDeploymentEvent } = require('./notificationTriggers');
 const { emitDeploymentUpdate } = require('./realtimeBus');
 
+function normalizeProjectId(value) {
+  if (!value) return null;
+  const raw = String(value).trim();
+  if (!raw) return null;
+  return raw.startsWith('local:') ? raw.slice(6) : raw;
+}
+
 function resetSelfHealState(deployment) {
   deployment.selfHeal = {
     status: null,
@@ -60,9 +67,11 @@ async function redeployDeploymentInternal({
 } = {}) {
   if (!deployment) throw new Error('A deployment is required to redeploy.');
 
-  const resolvedProjectId = projectId
+  const resolvedProjectId = normalizeProjectId(
+    projectId
     || deployment.projectKey
-    || (deployment.projectId ? String(deployment.projectId) : null);
+    || (deployment.projectId ? String(deployment.projectId) : null)
+  );
   if (!resolvedProjectId) throw new Error('The deployment is not linked to a project.');
 
   const subdomain = deployment.subdomain;
@@ -322,11 +331,14 @@ async function redeployDeployment(args = {}) {
 }
 
 async function resolveDeployContextForMerge({ execution, workspaceId }) {
-  const projectId = execution?.projectId ? String(execution.projectId) : null;
+  const meta = execution?.metadata;
+  const metaProjectId = meta?.get ? (meta.get('projectId') || meta.get('projectKey')) : (meta?.projectId || meta?.projectKey);
+  const projectId = normalizeProjectId(execution?.projectId || metaProjectId);
   if (!projectId) return { skipped: true, reason: 'Execution is not linked to a project.' };
 
-  const project = await LocalProject.findById(projectId).select('workspaceId githubRepoName').lean()
-    || await TeamProject.findById(projectId).select('company githubRepoName').lean();
+  const isObjectId = /^[0-9a-fA-F]{24}$/.test(projectId);
+  const project = (await LocalProject.findById(projectId).select('workspaceId githubRepoName').lean().catch(() => null))
+    || (await TeamProject.findById(projectId).select('company githubRepoName').lean().catch(() => null));
   const resolvedWorkspaceId = workspaceId || project?.workspaceId || project?.company || null;
   if (resolvedWorkspaceId) {
     const company = await Company.findById(resolvedWorkspaceId).select('settings.autoDeployOnMerge').lean();
@@ -337,13 +349,14 @@ async function resolveDeployContextForMerge({ execution, workspaceId }) {
 
   const repoRef = repoRefFromProject(project);
   const repoFullName = repoRef?.fullName || project?.githubRepoName || null;
+  const orFilters = [
+    { projectKey: { $in: [projectId, `local:${projectId}`] } },
+    ...(isObjectId ? [{ projectId }] : []),
+    ...(repoFullName ? [{ repoFullName }] : []),
+  ];
   const deployment = await Deployment.findOne({
-    $or: [
-      { projectKey: { $in: [projectId, `local:${projectId}`] } },
-      { projectId },
-      ...(repoFullName ? [{ repoFullName }] : []),
-    ],
-    status: { $in: ['success', 'live', 'deployed', 'active', 'running', 'failed'] },
+    $or: orFilters,
+    status: { $in: ['success', 'live', 'deployed', 'active', 'running', 'building', 'deploying', 'queued', 'failed'] },
   }).sort({ updatedAt: -1 });
   if (!deployment) return { skipped: true, reason: 'No active or failed deployment exists for this project.' };
 
@@ -353,7 +366,7 @@ async function resolveDeployContextForMerge({ execution, workspaceId }) {
 async function redeployApprovedProject({ execution, userId, workspaceId, deployment: preloadedDeployment = null }) {
   let deployment = preloadedDeployment;
   let resolvedWorkspaceId = workspaceId || null;
-  let projectId = execution?.projectId ? String(execution.projectId) : null;
+  let projectId = normalizeProjectId(execution?.projectId);
 
   if (!deployment) {
     const resolved = await resolveDeployContextForMerge({ execution, workspaceId });
@@ -367,7 +380,7 @@ async function redeployApprovedProject({ execution, userId, workspaceId, deploym
     deployment,
     userId,
     workspaceId: resolvedWorkspaceId,
-    projectId: projectId || deployment.projectKey || (deployment.projectId ? String(deployment.projectId) : null),
+    projectId: normalizeProjectId(projectId || deployment.projectKey || (deployment.projectId ? String(deployment.projectId) : null)),
     reason: `Redeploying ${deployment.subdomain}.buildrshq.dev after approved changes.`,
   });
 }
