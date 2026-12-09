@@ -339,11 +339,11 @@ async function resolveDeployContextForMerge({ execution, workspaceId }) {
   const repoFullName = repoRef?.fullName || project?.githubRepoName || null;
   const deployment = await Deployment.findOne({
     $or: [
-      { projectKey: projectId },
+      { projectKey: { $in: [projectId, `local:${projectId}`] } },
       { projectId },
       ...(repoFullName ? [{ repoFullName }] : []),
     ],
-    status: { $in: ['success', 'failed'] },
+    status: { $in: ['success', 'live', 'deployed', 'active', 'running', 'failed'] },
   }).sort({ updatedAt: -1 });
   if (!deployment) return { skipped: true, reason: 'No active or failed deployment exists for this project.' };
 

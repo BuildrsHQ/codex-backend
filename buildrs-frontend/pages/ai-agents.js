@@ -817,7 +817,7 @@ function ModelPicker({ current, onClose, onSave }) {
       try {
         const data = await Promise.race([
           apiFetch('/api/ai-pair/providers', { forceRefresh: true }),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('Provider request timed out')), 8000)),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('Provider request timed out')), 25000)),
         ]);
         if (!active) return;
         // Purge any groq provider or models completely

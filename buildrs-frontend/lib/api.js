@@ -32,7 +32,7 @@ if (typeof window !== 'undefined' && API_BASE_URL) {
 // back to localhost in production (REST-on-render + socket-on-localhost is a
 // guaranteed split failure).
 export const SOCKET_URL = normalizeApiBaseUrl(process.env.NEXT_PUBLIC_SOCKET_URL || API_BASE_URL);
-const DEFAULT_TIMEOUT_MS = 15000;
+const DEFAULT_TIMEOUT_MS = 45000;
 const MAX_RETRIES = 2;
 
 // ---------------------------------------------------------------------------
@@ -445,6 +445,10 @@ export async function apiFetch(path, options = {}) {
       } catch (err) {
         lastError = err;
         if (err.name === 'AbortError') {
+          if (attempt < MAX_RETRIES && method === 'GET') {
+            await new Promise((resolve) => setTimeout(resolve, 1000 * (attempt + 1)));
+            continue;
+          }
           throw new Error('Request timed out');
         }
         if (err.message === 'Session expired' || err.message === 'Unauthorized') {
