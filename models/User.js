@@ -147,14 +147,6 @@ const userSchema = new mongoose.Schema({
         type: Boolean,
         default: false
     },
-    byomProviders: [{
-        provider: { type: String, required: true },
-        apiKeyEncrypted: { type: String },
-        endpoint: { type: String },
-        models: { type: [String], default: [] },
-        customModels: { type: [String], default: [] },
-        connectedAt: { type: Date, default: Date.now }
-    }],
     subscription: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Subscription'
@@ -203,7 +195,7 @@ userSchema.pre('save', async function(next) {
     if (!this.isModified('password')) return next();
     
     try {
-        const salt = await bcrypt.genSalt(10);
+        const salt = await bcrypt.genSalt(12);
         this.password = await bcrypt.hash(this.password, salt);
         next();
     } catch (error) {
