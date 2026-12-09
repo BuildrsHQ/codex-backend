@@ -27,7 +27,7 @@ class AgentContextService {
 
     getCacheKey(opts) {
         const key = `${opts.userId}|${opts.companyId}|${opts.taskId || ''}|${opts.projectId || ''}|${opts.message?.slice(0, 100) || ''}|${opts.currentFile?.path || ''}`;
-        return require('crypto').createHash('md5').update(key).digest('hex');
+        return require('crypto').createHash('sha256').update(key).digest('hex');
     }
 
     /**
@@ -152,7 +152,7 @@ class AgentContextService {
 
             // Calculate token estimate
             bundle.meta.tokenEstimate = this.estimateTokens(bundle);
-            bundle.meta.contextHash = require('crypto').createHash('md5').update(JSON.stringify(bundle)).digest('hex');
+            bundle.meta.contextHash = require('crypto').createHash('sha256').update(JSON.stringify(bundle)).digest('hex');
 
             // Cache
             if (useCache) {
