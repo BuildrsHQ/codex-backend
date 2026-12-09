@@ -207,14 +207,14 @@ class AutoValidator {
                         checks.push({
                             name: 'typecheck',
                             source: 'tsc',
-                            cmd: () => (scripts.typecheck ? 'npm run typecheck' : 'npx tsc --noEmit --pretty false'),
+                            cmd: () => (scripts.typecheck ? 'npm run typecheck' : 'npx --no-install tsc --noEmit --pretty false'),
                         });
                     }
                     if (hasLint) {
                         checks.push({
                             name: 'lint',
                             source: 'eslint',
-                            cmd: () => (scripts.lint ? 'npm run lint' : 'npx eslint . --ext .js,.jsx,.ts,.tsx --format compact'),
+                            cmd: () => (scripts.lint ? 'npm run lint' : 'npx --no-install eslint . --ext .js,.jsx,.ts,.tsx --format compact'),
                         });
                     }
                     if (hasTests) {
@@ -474,7 +474,12 @@ class AutoValidator {
                     cwd,
                     timeout: opts.timeout,
                     maxBuffer: 20 * 1024 * 1024,
-                    ...(opts.isInstall ? { env: { ...process.env, CI: 'true', npm_config_audit: 'false' } } : {}),
+                    env: {
+                        ...process.env,
+                        npm_config_update_notifier: 'false',
+                        NO_UPDATE_NOTIFIER: '1',
+                        ...(opts.isInstall ? { CI: 'true', npm_config_audit: 'false' } : {}),
+                    },
                 });
             }
 
@@ -497,11 +502,13 @@ class AutoValidator {
                     results.details.install = { passed: true };
                 } catch (err) {
                     results.commandsRun.push(`${config.installScript} (failed)`);
-                    const installErrors = this.parseErrors(err.stderr || err.stdout || err.message, 'install');
+                    const installOutput = [err.stdout, err.stderr, err.message].filter(Boolean).join('\n');
+                    const installErrors = this.parseErrors(installOutput, 'install');
                     if (installErrors.length) {
                         results.errors.push(...installErrors.filter(e => e.severity === 'error'));
                     }
-                    results.details.install = { passed: false, error: (err.message || '').slice(0, 500) };
+                    const installDetail = installOutput.split('\n').map((l) => l.trim()).filter((l) => l && !/^npm notice\b/i.test(l)).slice(-3).join(' | ').slice(0, 240);
+                    results.details.install = { passed: false, error: (err.message || '').slice(0, 500), ...(installDetail ? { detail: installDetail } : {}) };
                     // Dependencies missing means nothing was actually checked: a
                     // failed install is a failed validation even when the output
                     // had no parseable error lines.
@@ -531,7 +538,7 @@ class AutoValidator {
                 }
                 try {
                     const { stdout, stderr } = await runCommand(cmd, { timeout: checkTimeout });
-                    const output = stderr || stdout || '';
+                    const output = [stdout, stderr].filter(Boolean).join('\n');
                     results.commandsRun.push(`${check.name} (${cmd})`);
                     const errors = this.parseErrors(output, check.source);
                     if (errors.length > 0) {
@@ -546,13 +553,13 @@ class AutoValidator {
                     }
                 } catch (err) {
                     results.commandsRun.push(`${check.name} (failed)`);
-                    const rawOutput = String(err.stderr || err.stdout || err.message || '');
+                    const rawOutput = [err.stdout, err.stderr, err.message].filter(Boolean).join('\n');
                     const errors = this.parseErrors(rawOutput, check.source);
                     if (errors.length > 0) {
                         results.errors.push(...errors.filter(e => e.severity === 'error'));
                         results.warnings.push(...errors.filter(e => e.severity === 'warning'));
                     }
-                    const detailSnippet = rawOutput.trim().split('\n').map((l) => l.trim()).filter(Boolean).slice(-3).join(' | ').slice(0, 240);
+                    const detailSnippet = rawOutput.trim().split('\n').map((l) => l.trim()).filter((l) => l && !/^npm notice\b/i.test(l)).slice(-3).join(' | ').slice(0, 240);
                     results.details[check.name] = { passed: false, errors: errors.length, ...(detailSnippet ? { detail: detailSnippet } : {}) };
                     if (this._isTimeoutError(err)) {
                         results.success = false;
