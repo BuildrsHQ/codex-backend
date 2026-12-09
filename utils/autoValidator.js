@@ -27,8 +27,8 @@ const LANGUAGE_CONFIGS = {
       // `npm ci` refuses to run without a lockfile. Agent-created and VFS-only
       // workspaces frequently have package.json but no package-lock.json, so
       // fall back to a normal install instead of failing validation at install.
-      if (lockfile === 'package-lock.json' || lockfile === 'npm-shrinkwrap.json') return 'npm ci';
-      return 'npm install --no-audit --no-fund';
+      if (lockfile === 'package-lock.json' || lockfile === 'npm-shrinkwrap.json') return 'npm ci --cache /tmp/.npm';
+      return 'npm install --no-audit --no-fund --cache /tmp/.npm';
     },
     checks: [
       { name: 'typecheck', source: 'tsc', cmd: ({ scripts }) => scripts.typecheck || 'npx tsc --noEmit --pretty false' },
@@ -443,10 +443,12 @@ class AutoValidator {
                     if (this._isTimeoutError(err)) {
                         results.error = 'VALIDATION_TIMEOUT';
                         results.summary = `Validation timed out during the dependency install (${installTimeout}ms). Raise VALIDATOR_APPROVE_COMMAND_TIMEOUT_MS or the overall budget for large workspaces.`;
-                    } else {
-                        results.summary = `Install failed: ${(err.message || '').slice(0, 200)}`;
+                        return results;
                     }
-                    return results;
+                    // Sandboxes often run offline or with read-only layers (e.g. exit 254 / ENOTFOUND / EROFS).
+                    // Record the install warning and continue to run the actual language checks; if deps are
+                    // already present or not needed, checks will pass instead of blocking approve & merge.
+                    results.details.install.continued = true;
                 }
             }
 
