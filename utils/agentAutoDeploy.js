@@ -72,7 +72,10 @@ async function redeployDeploymentInternal({
     || deployment.projectKey
     || (deployment.projectId ? String(deployment.projectId) : null)
   );
-  if (!resolvedProjectId) throw new Error('The deployment is not linked to a project.');
+  const resolvedWorkspaceFilter = workspaceId || deployment.workspaceId || null;
+  if (!resolvedProjectId && !resolvedWorkspaceFilter) {
+    throw new Error('The deployment is not linked to a project or workspace.');
+  }
 
   const subdomain = deployment.subdomain;
   let buildLogs = '';
@@ -160,9 +163,16 @@ async function redeployDeploymentInternal({
   });
 
   try {
-    const files = await CodeFile.find({ project: resolvedProjectId })
-      .select('name path content language encoding contentOmitted size')
-      .lean();
+    let files = resolvedProjectId
+      ? await CodeFile.find({ project: resolvedProjectId })
+        .select('name path content language encoding contentOmitted size')
+        .lean()
+      : [];
+    if (!files.length && resolvedWorkspaceFilter) {
+      files = await CodeFile.find({ company: resolvedWorkspaceFilter })
+        .select('name path content language encoding contentOmitted size')
+        .lean();
+    }
     if (!files.length) throw new Error('The approved project has no files to deploy.');
 
     const normalizedFiles = files.map((file) => ({
@@ -334,14 +344,19 @@ async function resolveDeployContextForMerge({ execution, workspaceId }) {
   const meta = execution?.metadata;
   const metaProjectId = meta?.get ? (meta.get('projectId') || meta.get('projectKey')) : (meta?.projectId || meta?.projectKey);
   const projectId = normalizeProjectId(execution?.projectId || metaProjectId);
-  if (!projectId) return { skipped: true, reason: 'Execution is not linked to a project.' };
+  const metaWorkspaceId = meta?.get ? meta.get('workspaceId') : meta?.workspaceId;
+  const fallbackWorkspaceId = workspaceId || metaWorkspaceId || null;
+  if (!projectId && !fallbackWorkspaceId) {
+    return { skipped: true, reason: 'Execution is not linked to a project or workspace.' };
+  }
 
-  const isObjectId = /^[0-9a-fA-F]{24}$/.test(projectId);
-  const project = (await LocalProject.findById(projectId).select('workspaceId githubRepoName').lean().catch(() => null))
-    || (await TeamProject.findById(projectId).select('company githubRepoName').lean().catch(() => null));
-  const resolvedWorkspaceId = workspaceId || project?.workspaceId || project?.company || null;
+  const project = projectId
+    ? ((await LocalProject.findById(projectId).select('workspaceId githubRepoName').lean().catch(() => null))
+      || (await TeamProject.findById(projectId).select('company githubRepoName').lean().catch(() => null)))
+    : null;
+  const resolvedWorkspaceId = fallbackWorkspaceId || project?.workspaceId || project?.company || null;
   if (resolvedWorkspaceId) {
-    const company = await Company.findById(resolvedWorkspaceId).select('settings.autoDeployOnMerge').lean();
+    const company = await Company.findById(resolvedWorkspaceId).select('settings.autoDeployOnMerge').lean().catch(() => null);
     if (company?.settings?.autoDeployOnMerge === false) {
       return { skipped: true, reason: 'Auto-deploy on agent merge is disabled for this workspace.' };
     }
@@ -349,15 +364,25 @@ async function resolveDeployContextForMerge({ execution, workspaceId }) {
 
   const repoRef = repoRefFromProject(project);
   const repoFullName = repoRef?.fullName || project?.githubRepoName || null;
+  const isObjectId = projectId ? /^[0-9a-fA-F]{24}$/.test(projectId) : false;
   const orFilters = [
-    { projectKey: { $in: [projectId, `local:${projectId}`] } },
+    ...(projectId ? [{ projectKey: { $in: [projectId, `local:${projectId}`] } }] : []),
     ...(isObjectId ? [{ projectId }] : []),
     ...(repoFullName ? [{ repoFullName }] : []),
   ];
-  const deployment = await Deployment.findOne({
-    $or: orFilters,
-    status: { $in: ['success', 'live', 'deployed', 'active', 'running', 'building', 'deploying', 'queued', 'failed'] },
-  }).sort({ updatedAt: -1 });
+  let deployment = orFilters.length
+    ? await Deployment.findOne({
+      $or: orFilters,
+      status: { $in: ['success', 'live', 'deployed', 'active', 'running', 'building', 'deploying', 'queued', 'failed'] },
+    }).sort({ updatedAt: -1 })
+    : null;
+
+  if (!deployment && resolvedWorkspaceId) {
+    deployment = await Deployment.findOne({
+      workspaceId: String(resolvedWorkspaceId),
+      status: { $in: ['success', 'live', 'deployed', 'active', 'running', 'building', 'deploying', 'queued', 'failed'] },
+    }).sort({ updatedAt: -1 });
+  }
   if (!deployment) return { skipped: true, reason: 'No active or failed deployment exists for this project.' };
 
   return { skipped: false, deployment, resolvedWorkspaceId, projectId };

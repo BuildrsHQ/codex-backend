@@ -297,15 +297,22 @@ async function approveExecution({
     || (typeof agentChangeSet.resolveProjectId === 'function' ? agentChangeSet.resolveProjectId({ execution }) : null)
     || null;
   const resolvedProjectId = rawProjectId ? String(rawProjectId).replace(/^local:/, '') : null;
-  const shouldAutoDeploy = Boolean((hasChanges || appliedChanges?.applied) && resolvedProjectId);
+  const shouldAutoDeploy = Boolean((hasChanges || appliedChanges?.applied) && (resolvedProjectId || workspaceId));
   const autoDeploy = { triggered: shouldAutoDeploy };
   if (shouldAutoDeploy) {
-    const executionForDeploy = execution.projectId === resolvedProjectId
+    const executionForDeploy = (!resolvedProjectId || execution.projectId === resolvedProjectId)
       ? execution
       : { ...(typeof execution.toObject === 'function' ? execution.toObject() : execution), projectId: resolvedProjectId };
     setImmediate(() => {
       require('./agentAutoDeploy')
         .redeployApprovedProject({ execution: executionForDeploy, userId, workspaceId })
+        .then((res) => {
+          if (res?.skipped) {
+            console.log('[agent-approval] auto-deploy skipped:', res.reason);
+          } else if (res?.deployment?.subdomain) {
+            console.log(`[agent-approval] auto-deploy completed for ${res.deployment.subdomain}.buildrshq.dev`);
+          }
+        })
         .catch((error) => console.error('[agent-approval] automatic redeployment failed:', error.message));
     });
   }
