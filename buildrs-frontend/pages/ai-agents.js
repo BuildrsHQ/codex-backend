@@ -33,6 +33,7 @@ import { useCurrentCompany } from '../hooks/useCurrentCompany';
 import { agentApi, apiFetch } from '../lib/api';
 import useAgentExecutionRealtime from '../lib/useAgentExecutionRealtime';
 import { subscribeRealtimeDomain } from '../lib/realtimeClient';
+import AgentSessionDetail from '../components/AgentSessionDetail';
 import s from '../styles/AiAgents.module.css';
 
 const AGENT_SESSIONS_CACHE_PREFIX = 'buildrs-agent-sessions-lite-v1';
@@ -1844,8 +1845,9 @@ function AiAgentsPage() {
   const sessionId = router.query.session || router.query.executionId || router.query.id;
 
   const [hasHydrated, setHasHydrated] = useState(false);
-  const [tab, setTab] = useState('terminal');
-  const activeTab = ['terminal', 'diff', 'validation'].includes(tab) ? tab : 'terminal';
+  const [tab, setTab] = useState('');
+  const activeTab = ['terminal', 'diff', 'validation'].includes(tab) ? tab : '';
+  const [tweakOpen, setTweakOpen] = useState(false);
 
   const cachedSessions = readAgentSessionsSnapshot(userId);
   const [sessions, setSessions] = useState(() => (Array.isArray(cachedSessions) ? cachedSessions : []));
@@ -2284,44 +2286,62 @@ function AiAgentsPage() {
           </div>
         );
       }
-      if (view === 'tweak') {
-        return (
-          <div className={s.page}>
-            <TweakSession
-              execution={session}
-              onBack={() => router.push({ pathname: '/ai-agents', query: { session: session._id } })}
-              onSubmit={submitTweak}
-              busy={busy}
-              error={actionError}
-            />
-          </div>
-        );
-      }
       return (
-        <div className={s.page}>
-          <SessionDetail
-            execution={session}
-            liveStream={liveStreamById[String(session._id)] || null}
-            tab={activeTab}
-            onTab={(next) => {
-              setTab(next);
-              router.replace({ pathname: '/ai-agents', query: { session: session._id, tab: next } }, undefined, { shallow: true });
-            }}
-            onBack={() => router.push('/ai-agents')}
-            onTweak={() => router.push({ pathname: '/ai-agents', query: { session: session._id, view: 'tweak' } })}
-            onRefresh={() => refreshSessions()}
-            onRetry={retrySession}
-            onSubmitTweak={submitTweak}
-            onOpenModelPicker={() => setShowModelPicker(true)}
-            selectedModel={model}
-            busy={busy}
-            notice={notice}
-            error={actionError}
-            onApprove={approve}
-            onReject={reject}
-            onCancel={cancelRun}
-          />
-        </div>
+        <AgentSessionDetail
+          execution={session}
+          liveStream={liveStreamById[String(session._id)] || null}
+          tab={activeTab}
+          onTab={(next) => {
+            setTab(next);
+            router.replace({ pathname: '/ai-agents', query: { session: session._id, tab: next } }, undefined, { shallow: true });
+          }}
+          onBack={() => {
+            setTweakOpen(false);
+            router.push('/ai-agents');
+          }}
+          onRefresh={() => refreshSessions()}
+          onRetry={retrySession}
+          onSubmitTweak={submitTweak}
+          onOpenModelPicker={() => setShowModelPicker(true)}
+          selectedModel={model}
+          busy={busy}
+          notice={notice}
+          error={actionError}
+          onApprove={approve}
+          onReject={reject}
+          onCancel={cancelRun}
+          tweakOpen={tweakOpen || view === 'tweak'}
+          onOpenTweak={() => setTweakOpen(true)}
+          onCloseTweak={() => {
+            setTweakOpen(false);
+            if (view === 'tweak') {
+              router.replace({ pathname: '/ai-agents', query: { session: session._id } }, undefined, { shallow: true });
+            }
+          }}
+          helpers={{
+            statusMeta,
+            LiveDuration,
+            formatClock,
+            formatMessageTime,
+            isoDateTime,
+            formatWhen,
+            endOf,
+            progressOf,
+            filesOf,
+            terminalRows,
+            actionPlanSteps,
+            sessionPrompt,
+            sessionActivityState,
+            terminalTag,
+            validationRows,
+            ResultPill,
+            InlineCodeDiff,
+            parseAgentSummary,
+            renderInlineCode,
+            REVIEWABLE,
+            IN_PROGRESS,
+          }}
+        />
       );
     }
 
