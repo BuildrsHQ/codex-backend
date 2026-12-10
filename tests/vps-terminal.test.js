@@ -24,8 +24,7 @@ describe('VPS terminal transport', () => {
     expect(src).toContain('setWindow(rows, cols, 0, 0)');
   });
 
-  test('terminalService selects the VPS transport and round-trips files', () => {
-    const src = read('utils/terminalService.js');
+  test('terminalService selects the VPS transport and round-trips files', () => {    const src = read('utils/terminalService.js');
     expect(src).toContain("require('./vpsShell')");
     expect(src).toContain('new VpsShell(');
     expect(src).toContain('vps: true');
@@ -50,5 +49,11 @@ describe('VPS terminal transport', () => {
     const src = read('utils/terminalService.js');
     expect(src).toMatch(/type: this\.usePty \? 'pty' : 'simulated'/);
     expect(src).toContain('token: sessionToken');
+  });
+
+  test('push strips the archive root so the root-owned tmpfs is untouched', () => {
+    const src = read('utils/vpsShell.js');
+    expect(src).toContain('--no-same-owner --strip-components=1 -xzf -');
+    expect(src).not.toContain('tar -C /workspace --no-same-owner -xzf -');
   });
 });
