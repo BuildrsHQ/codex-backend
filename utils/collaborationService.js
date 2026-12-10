@@ -305,7 +305,7 @@ class CollaborationService {
             // Save to database
             await CodeFile.findByIdAndUpdate(fileId, {
                 content,
-                ydocState: Y.encodeStateAsUpdate(ydoc),
+                ydocState: Buffer.from(Y.encodeStateAsUpdate(ydoc)),
                 lastModified: new Date()
             });
             

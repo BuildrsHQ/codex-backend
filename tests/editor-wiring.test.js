@@ -94,6 +94,13 @@ describe('Terminal wiring (Phase 4)', () => {
     expect(src()).toContain("socket.on('terminal:data'");
   });
 
+  test('terminal create sends a resolvable workspace scope, never the legacy default', () => {
+    const source = src();
+    expect(source).toContain('const scopeId = workspaceId || selectedProject?.workspaceId || userId;');
+    expect(source).toContain('workspaceId: scopeId,');
+    expect(source).not.toContain("workspaceId: workspaceId || user?._id || 'default'");
+  });
+
   test('fake command shell is gone', () => {
     expect(src()).not.toContain('handleTerminalCommand');
     expect(src()).not.toContain('BuildrsHQ Terminal');
@@ -118,6 +125,22 @@ describe('Terminal wiring (Phase 4)', () => {
   test('server exposes the /terminal namespace', () => {
     expect(read('server.js')).toContain("io.of('/terminal')");
     expect(read('server.js')).toContain("terminalService.createTerminal");
+  });
+});
+
+describe('Binary preview', () => {
+  const src = () => read('buildrs-frontend/pages/editor.js');
+
+  test('editor renders image files from a data URI instead of Monaco text', () => {
+    expect(src()).toContain('function imageMimeFor(file)');
+    expect(src()).toContain('const selectedImageSrc = useMemo(');
+    expect(src()).toContain('imageMimeFor(selectedFile) ? (');
+  });
+
+  test('github contents API keeps binary files base64', () => {
+    const gh = read('routes/github-api.js');
+    expect(gh).toContain('const isBinary =');
+    expect(gh).toContain("encoding: isBinary ? 'base64'");
   });
 });
 
