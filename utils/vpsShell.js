@@ -286,7 +286,11 @@ class VpsShell {
   async pushFiles() {
     if (!fs.existsSync(this.workspacePath)) return;
     const tar = await this._tarLocal(this.workspacePath);
-    await this._runOrThrow(`docker exec -i ${shq(this.container)} tar -C /workspace --no-same-owner -xzf -`, {
+    // The archive starts with a '.' entry. /workspace is a root-owned tmpfs, so
+    // as uid 1000 tar cannot restore that directory's mode/mtime and exits 2
+    // ("Cannot utime/change mode: Operation not permitted"). Strip the top-level
+    // entry so only the files are extracted and the mount root is untouched.
+    await this._runOrThrow(`docker exec -i ${shq(this.container)} tar -C /workspace --no-same-owner --strip-components=1 -xzf -`, {
       stdin: tar,
       timeoutMs: 30000,
     });
