@@ -1911,8 +1911,12 @@ async function deployProject(subdomain, files, hooks = {}) {
   if (!files || files.length === 0) {
     throw new DeployError('No files to deploy. Please add files to your project before deploying.', { stage: 'validation', fault: 'user' });
   }
-  // One deploy per subdomain at a time. Fails fast rather than queueing: a
-  // second deploy of the same app would race the first for the same name.
+  // One deploy per subdomain at a time. Callers that already hold `lock:<sanitized>`
+  // (e.g. agentAutoDeploy.redeployDeployment) pass `hooks.lockHeld = true` so they
+  // don't self-deadlock on the same non-reentrant slot.
+  if (hooks && hooks.lockHeld === true) {
+    return await deployProjectInternal(subdomain, sanitized, files, hooks);
+  }
   try {
     return await withSlot(
       `lock:${sanitized}`,

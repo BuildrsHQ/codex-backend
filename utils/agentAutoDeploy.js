@@ -223,6 +223,8 @@ async function redeployDeploymentInternal({
     const stored = typeof deployment.toObject === 'function' ? deployment.toObject() : deployment;
     const result = await depService.deployProject(subdomain, normalizedFiles, {
       ...hooks,
+      // `redeployDeployment` already holds `lock:<subdomain>` via `withSlot`.
+      lockHeld: true,
       // Stored entries are decrypted here and injected into `docker run`.
       env: toEnvObject(deployment.env || []),
       // Same resources, domains, hooks, strategy and scaling as the last deploy.
