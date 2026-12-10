@@ -443,7 +443,13 @@ router.get('/repos/:owner/:repo/contents/*', authenticateToken, async (req, res)
         
         // If it's a file, decode content
         if (!Array.isArray(contents) && contents.type === 'file') {
-            const content = Buffer.from(contents.content, 'base64').toString('utf-8');
+            // Binary files must stay base64: decoding them to UTF-8 corrupts
+            // images/media and breaks the editor preview.
+            const isBinary = /\.(png|jpe?g|gif|webp|avif|bmp|ico|svg|pdf|zip|gz|mp4|webm|mov|mp3|wav|ogg|woff2?|ttf|otf|eot)$/i
+                .test(contents.name || contents.path || '');
+            const content = isBinary
+                ? String(contents.content || '').replace(/\s+/g, '')
+                : Buffer.from(contents.content || '', 'base64').toString('utf-8');
             res.json({
                 success: true,
                 type: 'file',
@@ -453,7 +459,7 @@ router.get('/repos/:owner/:repo/contents/*', authenticateToken, async (req, res)
                     sha: contents.sha,
                     size: contents.size,
                     content,
-                    encoding: contents.encoding,
+                    encoding: isBinary ? 'base64' : (contents.encoding || 'utf-8'),
                     url: contents.html_url
                 }
             });

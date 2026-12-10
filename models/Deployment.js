@@ -88,7 +88,7 @@ const deploymentSchema = new mongoose.Schema({
     },
     runtime: {
         type: String,
-        enum: ['node', 'python', 'go', 'ruby', 'php', 'rust', 'java', 'dotnet', 'elixir', 'swift', 'dart', 'static', 'docker', 'compose', 'unsupported', 'unknown'],
+        enum: ['node', 'python', 'go', 'ruby', 'php', 'rust', 'java', 'dotnet', 'elixir', 'swift', 'dart', 'static', 'frontend', 'docker', 'compose', 'unsupported', 'unknown'],
         default: 'unknown'
     },
     // Environment variables injected into the container at run time. Secret

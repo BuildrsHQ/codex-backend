@@ -309,6 +309,31 @@ function isPrivateFile(file) {
   return /(^|\/)\.env[^/]*(?:\/|$)/i.test(filePath);
 }
 
+const IMAGE_MIME_BY_EXT = {
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif',
+  webp: 'image/webp', avif: 'image/avif', bmp: 'image/bmp', ico: 'image/x-icon',
+  svg: 'image/svg+xml',
+};
+
+function imageMimeFor(file) {
+  const name = `${file?.path || ''}/${file?.name || ''}`.split('?')[0];
+  const dot = name.lastIndexOf('.');
+  if (dot === -1) return null;
+  return IMAGE_MIME_BY_EXT[name.slice(dot + 1).toLowerCase()] || null;
+}
+
+function imageDataUri(file, content) {
+  const mime = imageMimeFor(file);
+  if (!mime) return null;
+  const raw = String(content ?? '');
+  if (!raw) return null;
+  if (/^data:/i.test(raw)) return raw;
+  if (mime === 'image/svg+xml' && /^\s*</.test(raw)) {
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(raw)}`;
+  }
+  return `data:${mime};base64,${raw.replace(/\s+/g, '')}`;
+}
+
 function buildFileTree(files) {
   const root = { name: 'root', type: 'folder', children: {} };
   files.forEach((f) => {
@@ -1671,8 +1696,18 @@ export default function Editor() {
         termSocketRef.current = socket;
 
         socket.on('connect', () => {
+          // Send a real scope id: the selected company, the project's stored
+          // workspace, or the caller's user id (resolved server-side to their
+          // personal workspace). The legacy shared 'default' id is rejected by
+          // the backend, which surfaced as "Workspace not found or access
+          // denied" for personal accounts.
+          const scopeId = workspaceId || selectedProject?.workspaceId || userId;
+          if (!scopeId) {
+            term.writeln('\x1b[31mNo workspace available for this session.\x1b[0m');
+            return;
+          }
           socket.emit('terminal:create', {
-            workspaceId: workspaceId || user?._id || 'default',
+            workspaceId: scopeId,
             options: {
               cols: term.cols,
               rows: term.rows,
@@ -2658,6 +2693,10 @@ export default function Editor() {
   };
 
   const monacoLanguage = useMemo(() => getMonacoLanguage(selectedFile?.language), [selectedFile?.language]);
+  const selectedImageSrc = useMemo(
+    () => (imageMimeFor(selectedFile) ? imageDataUri(selectedFile, content) : null),
+    [selectedFile, content]
+  );
 
   const handleEditorChange = useCallback((value) => {
     const val = value ?? '';
@@ -5533,18 +5572,32 @@ export default function Editor() {
                               Loading file…
                             </div>
                           )}
-                          <MonacoEditor
-                            height="100%"
-                            path={selectedFile ? `file:///${selectedFile._id || selectedFile.id || 'file'}/${String(selectedFile.path || selectedFile.name || 'untitled').replace(/^\/+/, '')}` : undefined}
-                            language={monacoLanguage}
-                            value={content}
-                            onChange={handleEditorChange}
-                            onMount={handleEditorMount}
-                            beforeMount={handleEditorWillMount}
-                            theme="buildrs-figma"
-                            options={monacoOptions}
-                            loading={<div className="ed-ide-empty">Loading editor...</div>}
-                          />
+                          {imageMimeFor(selectedFile) ? (
+                            <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#0b0f16', padding: 24, overflow: 'auto' }}>
+                              {selectedImageSrc ? (
+                                <img
+                                  src={selectedImageSrc}
+                                  alt={selectedFile.name || 'Image preview'}
+                                  style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }}
+                                />
+                              ) : (
+                                <div className="ed-ide-empty">Image preview unavailable</div>
+                              )}
+                            </div>
+                          ) : (
+                            <MonacoEditor
+                              height="100%"
+                              path={selectedFile ? `file:///${selectedFile._id || selectedFile.id || 'file'}/${String(selectedFile.path || selectedFile.name || 'untitled').replace(/^\/+/, '')}` : undefined}
+                              language={monacoLanguage}
+                              value={content}
+                              onChange={handleEditorChange}
+                              onMount={handleEditorMount}
+                              beforeMount={handleEditorWillMount}
+                              theme="buildrs-figma"
+                              options={monacoOptions}
+                              loading={<div className="ed-ide-empty">Loading editor...</div>}
+                            />
+                          )}
                         </div>
                       )}
                     </div>
@@ -5845,11 +5898,21 @@ export default function Editor() {
                                     <span className="ed-sidebar-title">Code</span>
                                     <div className="ed-code-wrap">
                                       {selectedFile ? (
-                                        <MonacoEditor height="100%"
-                                          path={`file:///preview/${selectedFile._id || selectedFile.id || 'file'}/${String(selectedFile.path || selectedFile.name || 'untitled').replace(/^\/+/, '')}`}
-                                          language={monacoLanguage} value={content} onChange={handleEditorChange} theme="buildrs-figma"
-                                          beforeMount={handleEditorWillMount}
-                                          options={monacoPreviewOptions} />
+                                        imageMimeFor(selectedFile) ? (
+                                          <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#0b0f16', padding: 12, overflow: 'auto' }}>
+                                            {selectedImageSrc ? (
+                                              <img src={selectedImageSrc} alt={selectedFile.name || 'Image preview'} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
+                                            ) : (
+                                              <div className="ed-ide-empty">Image preview unavailable</div>
+                                            )}
+                                          </div>
+                                        ) : (
+                                          <MonacoEditor height="100%"
+                                            path={`file:///preview/${selectedFile._id || selectedFile.id || 'file'}/${String(selectedFile.path || selectedFile.name || 'untitled').replace(/^\/+/, '')}`}
+                                            language={monacoLanguage} value={content} onChange={handleEditorChange} theme="buildrs-figma"
+                                            beforeMount={handleEditorWillMount}
+                                            options={monacoPreviewOptions} />
+                                        )
                                       ) : (
                                         <div className="ed-ide-empty">Select a file to preview</div>
                                       )}
