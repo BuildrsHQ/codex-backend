@@ -40,7 +40,7 @@ class VectorMemory {
      * In-Memory Vector Store (Development)
      */
     initializeInMemory() {
-        this.store = [];
+        this.memories = [];
         this.backend = 'memory';
     }
 
@@ -254,7 +254,7 @@ class VectorMemory {
     storeInMemory(content, embedding, metadata, userId, workspaceId) {
         const id = `mem_${Date.now()}`;
         
-        this.store.push({
+        this.memories.push({
             id,
             content,
             embedding,
@@ -390,7 +390,7 @@ class VectorMemory {
 
     retrieveFromMemory(queryEmbedding, k, userId, workspaceId) {
         // Calculate cosine similarity
-        let results = this.store.map(item => {
+        let results = this.memories.map(item => {
             // Filter by user/workspace
             if (userId && item.metadata.userId.toString() !== userId.toString()) {
                 return null;
@@ -444,7 +444,7 @@ class VectorMemory {
                 await this.weaviate.data.deleter().withId(id).do();
                 break;
             default:
-                this.store = this.store.filter(item => item.id !== id);
+                this.memories = this.memories.filter(item => item.id !== id);
         }
 
         return { success: true, message: 'Memory deleted' };
@@ -472,7 +472,7 @@ class VectorMemory {
                 // Similar limitation
                 break;
             default:
-                this.store = this.store.filter(item => {
+                this.memories = this.memories.filter(item => {
                     if (item.metadata.userId.toString() !== userId.toString()) return true;
                     if (workspaceId && item.metadata.workspaceId?.toString() !== workspaceId.toString()) return true;
                     return false;
@@ -493,7 +493,7 @@ class VectorMemory {
                 const count = await this.VectorMemory.countDocuments(query);
                 return { total: count, backend: 'mongodb' };
             default:
-                const filtered = this.store.filter(item => {
+                const filtered = this.memories.filter(item => {
                     if (item.metadata.userId.toString() !== userId.toString()) return false;
                     if (workspaceId && item.metadata.workspaceId?.toString() !== workspaceId.toString()) return false;
                     return true;
