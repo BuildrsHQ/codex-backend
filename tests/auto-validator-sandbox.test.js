@@ -178,9 +178,11 @@ describe('autoValidator in the isolated sandbox', () => {
 
     expect(result.success).toBe(false);
     expect(result.details.install.passed).toBe(false);
-    expect(result.summary).toMatch(/Install failed/);
-    // No check ran after the install failed.
-    expect(sandboxValidator.runCommand).toHaveBeenCalledTimes(1);
+    expect(result.summary).toMatch(/install exited non-zero/);
+    // Checks still run for diagnostics (offline sandboxes often fail installs
+    // while deps are already present), but the validation fails overall.
+    expect(result.details.install.continued).toBe(true);
+    expect(sandboxValidator.runCommand.mock.calls.length).toBeGreaterThan(1);
   });
 
   test('a language without an allowlisted image is refused, not run', async () => {
@@ -227,7 +229,7 @@ describe('autoValidator in the isolated sandbox', () => {
     try {
       const result = await autoValidator.validate({ workspaceId: 'workspace-1' });
 
-      expect(gitService.hydrateFromVFS).toHaveBeenCalledWith('workspace-1');
+      expect(gitService.hydrateFromVFS).toHaveBeenCalledWith('workspace-1', null);
       expect(result.success).toBe(true);
     } finally {
       fs.rmSync(emptyDir, { recursive: true, force: true });

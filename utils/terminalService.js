@@ -1005,7 +1005,15 @@ class TerminalService {
     if (!terminal) return;
 
     const walk = async (dir) => {
-      const entries = await fs.readdir(dir, { withFileTypes: true });
+      let entries;
+      try {
+        entries = await fs.readdir(dir, { withFileTypes: true });
+      } catch (e) {
+        // A directory can vanish mid-teardown (concurrent destroy racing the
+        // pull-back); there is simply nothing left to sync for it.
+        if (e.code === 'ENOENT') return;
+        throw e;
+      }
       for (const e of entries) {
         const full = path.join(dir, e.name);
         if (e.isDirectory()) {

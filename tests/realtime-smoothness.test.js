@@ -67,7 +67,10 @@ describe('Global realtime smoothness and AI live streaming contracts', () => {
     expect(api).toContain('export function peekApiCache(');
     expect(api).toContain('inFlightGets');
     expect(aiAgents).toContain('liveStreamById');
-    expect(aiAgents).toContain('formatDuration(execution.startedAt || execution.createdAt, endOf(execution), nowMs)');
+    // Live durations tick in an isolated component (LiveDuration) so the page
+    // does not re-render every second.
+    expect(aiAgents).toContain('formatDuration(startedAt, endedAt, tick)');
+    expect(aiAgents).toContain('endedAt={endOf(execution)}');
     expect(agentRoute).toContain('if (msg.payload?.ephemeral) return;');
     expect(agentRoute).toContain("router.get('/sessions/:executionId'");
 
