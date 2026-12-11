@@ -20,6 +20,16 @@ function isRedisConfigured() {
     return Boolean(process.env.REDIS_URL);
 }
 
+// ioredis plus the Socket.IO adapter attach several 'error' handlers to the
+// shared client and we intentionally swallow them all, so opt out of Node's
+// default 10-listener leak heuristic. Guarded: test doubles may not implement
+// setMaxListeners.
+function unlimitedErrorListeners(client) {
+    if (client && typeof client.setMaxListeners === 'function') {
+        try { client.setMaxListeners(0); } catch (_) { /* ignore */ }
+    }
+}
+
 // Connected { pub, sub } pair, or null (unconfigured or unreachable).
 // Negative-cached briefly so a dead Redis doesn't stall every caller.
 async function getRedisClients() {
@@ -34,9 +44,11 @@ async function getRedisClients() {
             maxRetriesPerRequest: 2,
         });
         pub.on('error', () => {});
+        unlimitedErrorListeners(pub);
         await pub.connect();
         const sub = pub.duplicate();
         sub.on('error', () => {});
+        unlimitedErrorListeners(sub);
         await sub.connect();
         clients = { pub, sub };
         return clients;
@@ -100,6 +112,7 @@ async function subscribeAuthRevoke(handler) {
     try {
         const sub = redis.pub.duplicate();
         sub.on('error', () => {});
+        unlimitedErrorListeners(sub);
         await sub.connect();
         await sub.subscribe(AUTH_REVOKE_CHANNEL);
         sub.on('message', (channel, message) => {
@@ -174,6 +187,7 @@ function getRateLimitStore(name = 'default') {
                 maxRetriesPerRequest: 2,
             });
             rateLimitClient.on('error', () => {});
+            unlimitedErrorListeners(rateLimitClient);
         }
         const RedisStore = require('rate-limit-redis');
         const store = new RedisStore({

@@ -73,6 +73,7 @@ async function ensureSubscriber() {
     if (!redis) return null;
     const sub = redis.pub.duplicate();
     sub.on('error', () => {});
+    if (typeof sub.setMaxListeners === 'function') sub.setMaxListeners(0);
     await sub.connect();
     await sub.subscribe(CHANNEL);
     sub.on('message', (channel, message) => {

@@ -22,19 +22,19 @@ test('uses npm install when there is no lockfile', async () => {
   withFiles(['package.json']);
   const config = await autoValidator.detectConfig('ws');
   expect(config.language).toBe('node');
-  expect(config.installScript).toBe('npm install --no-audit --no-fund');
+  expect(config.installScript).toBe('npm install --no-audit --no-fund --cache /tmp/.npm');
 });
 
 test('uses npm ci when package-lock.json is present', async () => {
   withFiles(['package.json', 'package-lock.json']);
   const config = await autoValidator.detectConfig('ws');
-  expect(config.installScript).toBe('npm ci');
+  expect(config.installScript).toBe('npm ci --cache /tmp/.npm');
 });
 
 test('uses npm ci when npm-shrinkwrap.json is present', async () => {
   withFiles(['package.json', 'npm-shrinkwrap.json']);
   const config = await autoValidator.detectConfig('ws');
-  expect(config.installScript).toBe('npm ci');
+  expect(config.installScript).toBe('npm ci --cache /tmp/.npm');
 });
 
 test('uses pnpm when pnpm-lock.yaml is present', async () => {

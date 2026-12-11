@@ -678,10 +678,14 @@ app.use('/api/ai-context', figmaContextRoutes, teamMemoryRoutes, ticketBridgeRou
 // ============================================================
 if (process.env.SENTRY_DSN) {
     const Sentry = require('@sentry/node');
-    if (Sentry.Handlers && Sentry.Handlers.errorHandler) {
+    // @sentry/node v8+ removed Sentry.Handlers; setupExpressErrorHandler is the
+    // supported registration (must run after the routes it should cover).
+    if (typeof Sentry.setupExpressErrorHandler === 'function') {
+        Sentry.setupExpressErrorHandler(app);
+    } else if (Sentry.Handlers && Sentry.Handlers.errorHandler) {
         app.use(Sentry.Handlers.errorHandler());
     } else {
-        console.log('⚠ Sentry errorHandler middleware unavailable — continuing without it');
+        console.warn('⚠ Sentry error handler unavailable — continuing without it');
     }
 }
 
