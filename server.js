@@ -164,13 +164,12 @@ if (process.env.SENTRY_DSN) {
         beforeBreadcrumb(breadcrumb) {
             return scrubSentryBreadcrumb(breadcrumb);
         },
+        // Request scoping: expressIntegration replaces the removed
+        // Sentry.Handlers.requestHandler() middleware in @sentry/node v8+.
+        integrations: typeof Sentry.expressIntegration === 'function' ? [Sentry.expressIntegration()] : undefined,
     });
-    // Request handler middleware may not exist in all Sentry Node versions;
-    // guard against undefined so a missing API never crashes boot.
-    if (Sentry.Handlers && Sentry.Handlers.requestHandler) {
+    if (typeof Sentry.expressIntegration !== 'function' && Sentry.Handlers && Sentry.Handlers.requestHandler) {
         app.use(Sentry.Handlers.requestHandler());
-    } else {
-        console.log('⚠ Sentry requestHandler middleware unavailable — continuing without it');
     }
     console.log('✓ Sentry initialized');
 } else {
