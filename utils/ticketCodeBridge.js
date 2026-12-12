@@ -4,9 +4,25 @@ const aiService = require('../utils/aiService');
 const githubService = require('../utils/githubService');
 const LocalProject = require('../models/LocalProject');
 
+// A ticket belongs to the user who opened it. Guest tickets have no owner and
+// are addressed by their (secret) object id, so they stay reachable. Enforce
+// ownership so one account cannot analyze another account's ticket by id and
+// read its subject/body back through the AI-extracted context.
+function assertTicketAccess(ticket, userId) {
+    if (!ticket) return;
+    if (ticket.userId && String(ticket.userId) !== String(userId)) {
+        const error = new Error('Ticket access denied');
+        error.status = 403;
+        error.statusCode = 403;
+        error.code = 'TICKET_FORBIDDEN';
+        throw error;
+    }
+}
+
 async function analyzeTicket(ticketId, userId) {
     const ticket = await SupportTicket.findById(ticketId);
     if (!ticket) throw new Error('Ticket not found');
+    assertTicketAccess(ticket, userId);
     
     const analysis = await TicketAnalysis.findOne({ ticketId, userId });
     if (analysis) {
@@ -103,6 +119,7 @@ async function generateTicketFix(ticketId, userId) {
     
     const ticket = await SupportTicket.findById(ticketId);
     if (!ticket) throw new Error('Ticket not found');
+    assertTicketAccess(ticket, userId);
     
     const fixPrompt = `You are an expert developer. Based on the analyzed support ticket, generate a fix.
 

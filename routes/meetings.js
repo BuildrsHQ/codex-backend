@@ -141,8 +141,29 @@ router.get('/', authenticateToken, requireCompanyMember, async (req, res) => {
         const companyId = req.query.companyId != null ? String(req.query.companyId) : req.query.companyId;
         const status = req.query.status != null ? String(req.query.status) : req.query.status;
         const { upcoming } = req.query;
-        
-        const query = { company: companyId };
+
+        // No companyId used to build `{ company: undefined }`, which Mongoose
+        // strips to `{}` — an authenticated caller then received EVERY
+        // tenant's meetings (hosts, participant emails, roomIds, settings).
+        // Scope the list to meetings the caller hosts or attends, plus the
+        // workspaces they belong to.
+        let query;
+        if (companyId) {
+            query = { company: companyId };
+        } else {
+            const myCompanies = await Company.find({
+                $or: [{ owner: req.userId }, { 'members.user': req.userId }],
+            }).select('_id').lean();
+            query = {
+                $or: [
+                    { host: req.userId },
+                    { 'participants.user': req.userId },
+                    ...(myCompanies.length
+                        ? [{ company: { $in: myCompanies.map((company) => company._id) } }]
+                        : []),
+                ],
+            };
+        }
         
         if (status) {
             query.status = status;

@@ -899,6 +899,37 @@ class TerminalService {
     }
   }
 
+  /**
+   * Relay an editor workspace change into every live PTY terminal attached to
+   * that workspace.
+   *
+   * The socket handler (`workspace:change`) only had the workspaceId from the
+   * client, and matched terminals by it without authorizing the caller. Any
+   * authenticated socket could therefore push file create/update/delete deltas
+   * into another tenant's live terminal (and, via the fs watcher, into their
+   * persisted VFS). Membership is checked here so every caller gets the same
+   * guarantee. The workspaceId is canonicalized before matching so personal
+   * (user-id alias) and company forms line up with the stored session scope.
+   */
+  async relayWorkspaceChange(userId, payload = {}) {
+    const { workspaceId, event, data } = payload;
+    if (!workspaceId) return { ok: false, reason: 'workspaceId required' };
+
+    const { assertWorkspaceAccess } = require('./workspaceAuth');
+    const access = await assertWorkspaceAccess(workspaceId, userId);
+    if (!access.ok) return { ok: false, reason: access.reason };
+
+    const scopedWorkspaceId = String(access.workspaceId || workspaceId);
+    let applied = 0;
+    for (const [sessionId, terminal] of this.terminals) {
+      if (terminal && terminal.type === 'pty' && String(terminal.workspaceId) === scopedWorkspaceId) {
+        await this.applyPtyDelta(sessionId, event, data);
+        applied += 1;
+      }
+    }
+    return { ok: true, applied };
+  }
+
   async applyPtyDelta(sessionId, event, data) {
     const terminal = this.terminals.get(sessionId);
     if (!terminal || terminal.type !== 'pty') return;
