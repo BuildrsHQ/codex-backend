@@ -472,14 +472,21 @@ router.post('/handoff/from-chat', authenticateToken, async (req, res) => {
         let runtimeState = null;
         if (debugSessionId) {
             try {
-                const session = await debugAdapter.getSession(debugSessionId);
-                runtimeState = {
-                    sessionId: debugSessionId,
-                    variables: session.state?.variables || {},
-                    callStack: session.state?.callStack || [],
-                    error: session.state?.error || null,
-                    envSnapshot: session.state?.env || {}
-                };
+                // Owned lookup only: debug session ids are guessable, so
+                // getSession(id) would copy a foreign session's variables and
+                // env snapshot into this handoff.
+                const session = typeof debugAdapter.getOwnedSession === 'function'
+                    ? debugAdapter.getOwnedSession(debugSessionId, req.userId)
+                    : null;
+                if (session) {
+                    runtimeState = {
+                        sessionId: debugSessionId,
+                        variables: session.state?.variables || {},
+                        callStack: session.state?.callStack || [],
+                        error: session.state?.error || null,
+                        envSnapshot: session.state?.env || {}
+                    };
+                }
             } catch (e) { console.error('Debug session attach failed:', e.message); }
         }
 
