@@ -175,7 +175,16 @@ router.put('/:id', authenticateToken, async (req, res) => {
         }
         if (name) server.name = name;
         if (transport) server.transport = transport;
-        if (serverUrl !== undefined) server.serverUrl = serverUrl;
+        if (serverUrl !== undefined) {
+            // Same SSRF gate as creation. The probe re-validates before every
+            // fetch, but an unvalidated stored URL is still an ingress point
+            // for runners that fetch it directly.
+            const urlCheck = await validateOutboundUrl(serverUrl);
+            if (!urlCheck.ok) {
+                return res.status(400).json({ success: false, message: `Invalid serverUrl: ${urlCheck.reason}` });
+            }
+            server.serverUrl = serverUrl;
+        }
         if (command !== undefined) server.command = command;
         if (Array.isArray(args)) server.args = args;
         // REDACTED values mean "keep the stored secret for this key".

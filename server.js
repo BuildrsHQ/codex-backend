@@ -1339,12 +1339,9 @@ terminalNamespace.on('connection', (socket) => {
     // Relay workspace changes from main namespace to PTY sessions
     socket.on('workspace:change', async (payload) => {
         try {
-            const { workspaceId, event, data } = payload;
-            for (const [sessionId, terminal] of terminalService.terminals) {
-                if (terminal.workspaceId === workspaceId && terminal.type === 'pty') {
-                    await terminalService.applyPtyDelta(sessionId, event, data);
-                }
-            }
+            // Membership is enforced inside the service: a client-supplied
+            // workspaceId must not reach a foreign tenant's live terminals.
+            await terminalService.relayWorkspaceChange(socket.userId, payload || {});
         } catch (error) {
             console.error('Terminal workspace change error:', error);
         }

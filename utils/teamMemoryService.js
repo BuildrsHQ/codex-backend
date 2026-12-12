@@ -12,11 +12,27 @@ async function addTeamConvention(data) {
     return await TeamConvention.create(data);
 }
 
+// Fields the client may change. Identity fields (companyId, createdBy) are
+// owned by the server: without this allowlist a member could OBJECT.assign the
+// whole request body and move a convention into another tenant.
+const UPDATABLE_FIELDS = Object.freeze([
+    'category',
+    'rule',
+    'description',
+    'examples',
+    'techStack',
+    'priority',
+    'isActive',
+]);
+
 async function updateTeamConvention(conventionId, companyId, updates) {
     const convention = await TeamConvention.findOne({ _id: conventionId, companyId });
     if (!convention) throw new Error('Convention not found');
     
-    Object.assign(convention, updates);
+    const safe = updates && typeof updates === 'object' ? updates : {};
+    for (const field of UPDATABLE_FIELDS) {
+        if (safe[field] !== undefined) convention[field] = safe[field];
+    }
     await convention.save();
     return convention;
 }
