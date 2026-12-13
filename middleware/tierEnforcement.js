@@ -346,6 +346,7 @@ function enforceSpecEngineLevel(minLevel) {
     const levels = ['read_only', 'full_sdd', 'realtime_drift', 'team_library', 'cross_repo', 'custom'];
     return function(req, res, next) {
         const subscription = req.subscription;
+        if (!subscription) return next();
         const currentLevel = subscription.getSpecEngineLevel();
         const currentIndex = levels.indexOf(currentLevel);
         const requiredIndex = levels.indexOf(minLevel);

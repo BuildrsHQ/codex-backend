@@ -2477,6 +2477,37 @@ function AiAgentsPage() {
           </div>
         )}
 
+        {creditInfo && (creditLimit === 0 || (creditLimit > 0 && creditRemaining <= 0)) && (
+          <div className="flex flex-col justify-between gap-3 rounded-2xl border border-[#e5b84a]/30 bg-[#e5b84a]/[0.07] px-5 py-3.5 sm:flex-row sm:items-center">
+            <div className="text-xs">
+              <p className="font-semibold text-[#f6d98e]">
+                {creditLimit === 0
+                  ? 'Free plan includes 0 hosted AI credits'
+                  : `All ${creditLimit} monthly hosted AI credits used`}
+              </p>
+              <p className="mt-0.5 text-[#c7d5de]">
+                Connect your own API key (BYOM) to keep running AI agents, or upgrade your plan for hosted credits.
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowModelPicker(true)}
+                className="rounded-xl border border-white/[0.15] bg-white/[0.06] px-3.5 py-2 text-xs font-medium text-white transition hover:bg-white/[0.12]"
+              >
+                Use BYOM Key
+              </button>
+              <button
+                type="button"
+                onClick={() => router.push('/billing')}
+                className="rounded-xl bg-[#12dce5] px-3.5 py-2 text-xs font-semibold text-[#06131a] transition hover:bg-[#3ee7ef]"
+              >
+                Upgrade Plan
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Overview KPI Strip */}
         <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="AI Agent metrics">
           {kpis.map((stat) => (

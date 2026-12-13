@@ -2,6 +2,7 @@ const { sendInternalError } = require('../utils/httpErrors');
 const express = require('express');
 const router = express.Router();
 const { authenticateToken } = require('../middleware/auth');
+const { enforceSpecEngineLevel } = require('../middleware/tierEnforcement');
 const mongoose = require('mongoose');
 const SpecModel = require('../models/SpecModel');
 const LocalProject = require('../models/LocalProject');
@@ -15,7 +16,7 @@ const realtimeBus = require('../utils/realtimeBus');
  * Specs are project-level. Creating one records the project's workspace (when
  * it has one) purely as collaboration context — never as an access requirement.
  */
-router.post('/', authenticateToken, async (req, res) => {
+router.post('/', authenticateToken, enforceSpecEngineLevel('full_sdd'), async (req, res) => {
   try {
     const {
       projectId, title, description, content, targetFiles, targetModules, assertions, specId,
@@ -135,7 +136,7 @@ router.delete('/:specId', authenticateToken, async (req, res) => {
   }
 });
 
-router.post('/verify', authenticateToken, async (req, res) => {
+router.post('/verify', authenticateToken, enforceSpecEngineLevel('full_sdd'), async (req, res) => {
   try {
     const { specId, projectId, taskId } = req.body;
     const spec = specId
@@ -162,7 +163,7 @@ router.post('/verify', authenticateToken, async (req, res) => {
  * Drift reporting is project-scoped; a workspace scope is still accepted and
  * expands to every project in that workspace.
  */
-router.post('/drift-report', authenticateToken, async (req, res) => {
+router.post('/drift-report', authenticateToken, enforceSpecEngineLevel('realtime_drift'), async (req, res) => {
   try {
     const { projectId, workspaceId } = req.body;
     let target = projectId || workspaceId;

@@ -129,20 +129,27 @@ async function reconcileDowngradedDeployments({ now = new Date() } = {}) {
   const activeDeps = await Deployment.find({ status: { $in: ACTIVE_STATUSES } });
   if (!activeDeps.length) return { stopped: 0, downscaled: 0, warned: 0 };
 
-  const byUser = new Map();
+  const byScope = new Map();
   for (const dep of activeDeps) {
-    const uid = String(dep.userId || '');
-    if (!uid) continue;
-    if (!byUser.has(uid)) byUser.set(uid, []);
-    byUser.get(uid).push(dep);
+    const wsId = dep.workspaceId ? String(dep.workspaceId) : '';
+    const uid = dep.userId ? String(dep.userId) : '';
+    const key = wsId ? `team:${wsId}:${uid}` : `user:${uid}`;
+    if (!uid && !wsId) continue;
+    if (!byScope.has(key)) byScope.set(key, { wsId, uid, deps: [] });
+    byScope.get(key).deps.push(dep);
   }
 
   let totalStopped = 0;
   let totalDownscaled = 0;
   let totalWarned = 0;
 
-  for (const [uid, deps] of byUser.entries()) {
-    const sub = await Subscription.findOne({ userId: uid, type: 'personal' });
+  for (const { wsId, uid, deps } of byScope.values()) {
+    let sub = wsId
+      ? await Subscription.findOne({ company: wsId, type: 'team' }).catch(() => null)
+      : null;
+    if (!sub && uid) {
+      sub = await Subscription.findOne({ userId: uid, type: 'personal' });
+    }
     if (!sub || sub.tier !== 'developer') continue;
     const res = await reconcileUserDeployments(sub, deps, now);
     totalStopped += res.stopped;
