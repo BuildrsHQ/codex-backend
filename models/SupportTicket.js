@@ -114,9 +114,8 @@ const supportTicketSchema = new mongoose.Schema({
 });
 
 // Update timestamp on save
-supportTicketSchema.pre('save', function(next) {
+supportTicketSchema.pre('save', function() {
     this.updatedAt = Date.now();
-    next();
 });
 
 // Indexes: the agent queue and owner lookups scanned the whole collection.

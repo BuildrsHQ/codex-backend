@@ -66,9 +66,8 @@ const specSchema = new mongoose.Schema({
   },
 });
 
-specSchema.pre('save', function(next) {
+specSchema.pre('save', function() {
   this.updatedAt = Date.now();
-  next();
 });
 
 specSchema.index({ projectId: 1, specId: 1 });

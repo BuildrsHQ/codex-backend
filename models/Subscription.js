@@ -183,10 +183,9 @@ subscriptionSchema.methods.applyMonthlyReset = function(now = new Date()) {
     return this;
 };
 
-subscriptionSchema.pre('save', function(next) {
+subscriptionSchema.pre('save', function() {
     this.updatedAt = Date.now();
     this.applyMonthlyReset();
-    next();
 });
 
 subscriptionSchema.methods.getMonthlyCreditLimit = function() {
@@ -490,13 +489,12 @@ module.exports = mongoose.model('Subscription', subscriptionSchema);
 // Indexes for the hot cron paths (billingCron per-minute trial scan,
 // creditPoolService hourly reset scan) — the schema previously had none
 // (only the userId unique index).
-subscriptionSchema.pre('save', function(next) {
+subscriptionSchema.pre('save', function() {
     if (this.companyId) {
         this.type = 'team';
     } else {
         this.type = 'personal';
     }
-    next();
 });
 
 subscriptionSchema.index({ userId: 1 }, { unique: true, sparse: true });

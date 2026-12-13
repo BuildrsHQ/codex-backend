@@ -70,9 +70,8 @@ const integrationSchema = new mongoose.Schema({
 });
 
 // Update timestamp on save
-integrationSchema.pre('save', function(next) {
+integrationSchema.pre('save', function() {
     this.updatedAt = Date.now();
-    next();
 });
 
 // findOneAndUpdate / updateOne bypass document setters, and every OAuth
@@ -91,17 +90,14 @@ function encryptTokenFieldsInUpdate() {
         }
     }
 }
-integrationSchema.pre('findOneAndUpdate', function (next) {
+integrationSchema.pre('findOneAndUpdate', function() {
     encryptTokenFieldsInUpdate.call(this);
-    next();
 });
-integrationSchema.pre('updateOne', function (next) {
+integrationSchema.pre('updateOne', function() {
     encryptTokenFieldsInUpdate.call(this);
-    next();
 });
-integrationSchema.pre('updateMany', function (next) {
+integrationSchema.pre('updateMany', function() {
     encryptTokenFieldsInUpdate.call(this);
-    next();
 });
 
 // Index for faster queries

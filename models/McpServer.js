@@ -96,9 +96,8 @@ function encryptSecretsInUpdate() {
     }
 }
 for (const hook of ['findOneAndUpdate', 'updateOne', 'updateMany']) {
-    mcpServerSchema.pre(hook, function (next) {
+    mcpServerSchema.pre(hook, function() {
         encryptSecretsInUpdate.call(this);
-        next();
     });
 }
 
