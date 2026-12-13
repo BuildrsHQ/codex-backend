@@ -42,6 +42,7 @@ function downgradeExpiredTrial(subscription, now = new Date()) {
         return false;
     }
     subscription.status = 'expired';
+    subscription.demotedAt = subscription.demotedAt || now;
     subscription.upgradeTo('developer');
     return true;
 }

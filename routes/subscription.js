@@ -12,6 +12,8 @@ const {
     COMPUTE_OVERAGE_RATE_MINOR_PER_HOUR,
     DEFAULT_COMPUTE_OVERAGE_CAP_MINOR,
 } = require('../utils/overagePolicy');
+const { getStorageUsageBytes } = require('../middleware/tierEnforcement');
+const { limitFor } = require('../utils/tierLimits');
 const {
     applyPendingChanges,
     describeState,
@@ -100,6 +102,10 @@ router.get('/current', authenticateToken, async (req, res) => {
             });
         }
 
+        const usedStorageBytes = await getStorageUsageBytes({ userId: req.userId });
+        const usedStorageMB = Math.round((usedStorageBytes / (1024 * 1024)) * 100) / 100;
+        const limitStorageMB = limitFor(subscription.tier, 'maxStorageMB');
+
         res.json({
             success: true,
             // `state` is the shape the billing UI renders. The legacy fields
@@ -128,6 +134,10 @@ router.get('/current', authenticateToken, async (req, res) => {
                         limit: subscription.getMonthlyCreditLimit(),
                         remaining: subscription.getRemainingCredits().remaining,
                         resetAt: subscription.creditPool?.resetAt || null,
+                    },
+                    storage: {
+                        usedMB: usedStorageMB,
+                        limitMB: limitStorageMB,
                     },
                     computeHours: {
                         used: subscription.cloudComputeHours?.usedThisMonth || 0,
@@ -167,6 +177,10 @@ router.get('/invoices', authenticateToken, async (req, res) => {
             .sort({ createdAt: -1 })
             .limit(limit)
             .lean();
+
+        const usedStorageBytes = await getStorageUsageBytes({ userId: req.userId });
+        const usedStorageMB = Math.round((usedStorageBytes / (1024 * 1024)) * 100) / 100;
+        const limitStorageMB = limitFor(subscription.tier, 'maxStorageMB');
 
         res.json({
             success: true,
@@ -231,6 +245,10 @@ router.get('/entitlement', authenticateToken, async (req, res) => {
         }
         const creditPool = await subscription.getRemainingCredits();
         const compute = await subscription.getRemainingCompute();
+        const usedStorageBytes = await getStorageUsageBytes({ userId: req.userId });
+        const usedStorageMB = Math.round((usedStorageBytes / (1024 * 1024)) * 100) / 100;
+        const limitStorageMB = limitFor(subscription.tier, 'maxStorageMB');
+
         res.json({
             success: true,
             tier: subscription.tier,
@@ -297,6 +315,10 @@ router.post('/overage', authenticateToken, async (req, res) => {
         }
         subscription.cloudComputeHours.overageEnabled = enabled;
         await subscription.save();
+
+        const usedStorageBytes = await getStorageUsageBytes({ userId: req.userId });
+        const usedStorageMB = Math.round((usedStorageBytes / (1024 * 1024)) * 100) / 100;
+        const limitStorageMB = limitFor(subscription.tier, 'maxStorageMB');
 
         res.json({
             success: true,
@@ -400,6 +422,10 @@ router.post('/upgrade', authenticateToken, async (req, res) => {
 
         await subscription.save();
 
+        const usedStorageBytes = await getStorageUsageBytes({ userId: req.userId });
+        const usedStorageMB = Math.round((usedStorageBytes / (1024 * 1024)) * 100) / 100;
+        const limitStorageMB = limitFor(subscription.tier, 'maxStorageMB');
+
         res.json({
             success: true,
             message: `Successfully upgraded to ${tier} tier`,
@@ -499,6 +525,10 @@ router.post('/cancel', authenticateToken, async (req, res) => {
         broadcastAdminSync('overview', { action: 'subscription.cancel' });
 
         const next = describeState(subscription);
+        const usedStorageBytes = await getStorageUsageBytes({ userId: req.userId });
+        const usedStorageMB = Math.round((usedStorageBytes / (1024 * 1024)) * 100) / 100;
+        const limitStorageMB = limitFor(subscription.tier, 'maxStorageMB');
+
         res.json({
             success: true,
             message: next.hasPendingChange
@@ -575,6 +605,10 @@ router.post('/resume', authenticateToken, async (req, res) => {
             broadcastAdminSync('users', { id: req.userId });
             broadcastAdminSync('overview', { action: 'subscription.resume' });
         }
+
+        const usedStorageBytes = await getStorageUsageBytes({ userId: req.userId });
+        const usedStorageMB = Math.round((usedStorageBytes / (1024 * 1024)) * 100) / 100;
+        const limitStorageMB = limitFor(subscription.tier, 'maxStorageMB');
 
         res.json({
             success: true,
@@ -682,6 +716,10 @@ router.post('/change-plan', authenticateToken, async (req, res) => {
         broadcastAdminSync('overview', { action: 'subscription.change-plan' });
 
         const next = describeState(subscription);
+        const usedStorageBytes = await getStorageUsageBytes({ userId: req.userId });
+        const usedStorageMB = Math.round((usedStorageBytes / (1024 * 1024)) * 100) / 100;
+        const limitStorageMB = limitFor(subscription.tier, 'maxStorageMB');
+
         res.json({
             success: true,
             message: next.hasPendingChange

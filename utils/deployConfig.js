@@ -49,14 +49,34 @@ function maxReplicas() {
   return Math.floor(envNumber('DEPLOY_MAX_REPLICAS', 3));
 }
 
-function resolveResources(input, existing) {
-  const out = { ...resourceDefaults(), ...(existing || {}) };
-  if (input === undefined || input === null) return out;
-  if (typeof input !== 'object' || Array.isArray(input)) throw new ConfigError('resources must be an object');
+function resolveResources(input, existing, caps = null) {
   const limits = resourceLimits();
-  for (const key of Object.keys(limits)) {
+  const maxMem = caps?.maxMemoryMb != null ? Math.min(limits.memoryMb.max, caps.maxMemoryMb) : limits.memoryMb.max;
+  const maxCpu = caps?.maxCpus != null ? Math.min(limits.cpus.max, caps.maxCpus) : limits.cpus.max;
+  const defaults = resourceDefaults();
+  const base = {
+    ...defaults,
+    memoryMb: Math.min(defaults.memoryMb, maxMem),
+    cpus: Math.min(defaults.cpus, maxCpu),
+    ...(existing || {}),
+  };
+  if (input === undefined || input === null) {
+    return {
+      ...base,
+      memoryMb: Math.min(base.memoryMb, maxMem),
+      cpus: Math.min(base.cpus, maxCpu),
+    };
+  }
+  if (typeof input !== 'object' || Array.isArray(input)) throw new ConfigError('resources must be an object');
+  const out = { ...base };
+  const effectiveLimits = {
+    ...limits,
+    memoryMb: { ...limits.memoryMb, max: maxMem },
+    cpus: { ...limits.cpus, max: maxCpu },
+  };
+  for (const key of Object.keys(effectiveLimits)) {
     if (input[key] === undefined) continue;
-    const spec = limits[key];
+    const spec = effectiveLimits[key];
     const n = Number(input[key]);
     if (!Number.isFinite(n) || n < spec.min || n > spec.max) {
       throw new ConfigError(`${spec.label} must be between ${spec.min} and ${spec.max}${spec.unit}`);
@@ -72,25 +92,33 @@ function toInt(value, label) {
   return n;
 }
 
-function resolveScaling(input, existing) {
-  const cap = maxReplicas();
+function resolveScaling(input, existing, caps = null) {
+  const serverCap = maxReplicas();
+  const cap = caps?.maxReplicas != null ? Math.min(serverCap, caps.maxReplicas) : serverCap;
   const base = { min: 1, max: 1, desired: 1, ...(existing || {}) };
   const src = input === undefined || input === null ? {} : input;
   if (typeof src !== 'object' || Array.isArray(src)) throw new ConfigError('scaling must be an object');
   const min = src.min === undefined ? base.min : toInt(src.min, 'Minimum replicas');
   const max = src.max === undefined ? base.max : toInt(src.max, 'Maximum replicas');
   if (min < 1) throw new ConfigError('Minimum replicas must be at least 1');
-  if (max > cap) throw new ConfigError(`Maximum replicas cannot exceed ${cap} on this server`);
+  if (max > cap) throw new ConfigError(`Maximum replicas cannot exceed ${cap} on your current plan`);
   if (max < min) throw new ConfigError('Maximum replicas cannot be less than minimum replicas');
   const desiredRaw = src.desired === undefined ? base.desired : toInt(src.desired, 'Desired replicas');
   const desired = Math.min(max, Math.max(min, desiredRaw));
   return { min, max, desired };
 }
 
-function resolveCustomDomains(input, existing) {
+function resolveCustomDomains(input, existing, caps = null) {
   if (input === undefined || input === null) return Array.isArray(existing) ? [...existing] : [];
   if (!Array.isArray(input)) throw new ConfigError('customDomains must be a list of hostnames');
-  if (input.length > MAX_CUSTOM_DOMAINS) throw new ConfigError(`At most ${MAX_CUSTOM_DOMAINS} custom domains are allowed`);
+  const domainCap = caps?.maxCustomDomains != null ? Math.min(MAX_CUSTOM_DOMAINS, caps.maxCustomDomains) : MAX_CUSTOM_DOMAINS;
+  if (input.length > domainCap) {
+    throw new ConfigError(
+      domainCap === 0
+        ? 'Custom domains are not available on the Free plan. Upgrade to Pro to add custom domains.'
+        : `At most ${domainCap} custom domain${domainCap === 1 ? '' : 's'} allowed on your current plan`
+    );
+  }
   const platform = platformDomain();
   const out = [];
   for (const raw of input) {

@@ -5,6 +5,8 @@ const router = express.Router();
 const CodeFile = require('../models/CodeFile');
 const LocalProject = require('../models/LocalProject');
 const { authenticateToken } = require('../middleware/auth');
+const { checkTrialStatus } = require('../middleware/trial');
+const { enforceStorageLimit } = require('../middleware/tierEnforcement');
 const { getAllowedLanguages, isLanguageAllowed, getAllLanguagesWithStatus } = require('../utils/languageRestrictions');
 const { addAuditLog } = require('../utils/auditLogService');
 const { trimToLast, MAX_VERSIONS } = require('../utils/retention');
@@ -137,7 +139,7 @@ router.get('/languages', authenticateToken, async (req, res) => {
  *         description: Unauthorized
  */
 // Create new code file
-router.post('/files', authenticateToken, async (req, res) => {
+router.post('/files', authenticateToken, checkTrialStatus, enforceStorageLimit(), async (req, res) => {
     try {
         const { name, language, content, companyId, projectId, path } = req.body;
         
@@ -288,7 +290,7 @@ router.post('/files', authenticateToken, async (req, res) => {
  *         description: Unauthorized
  */
 // Batch create multiple files (for AI agent)
-router.post('/files/batch', authenticateToken, async (req, res) => {
+router.post('/files/batch', authenticateToken, checkTrialStatus, enforceStorageLimit(), async (req, res) => {
     try {
         const { files, companyId, workspaceId, projectId } = req.body;
         
@@ -607,7 +609,7 @@ const file = await CodeFile.findOne({
 });
 
 // Update file
-router.put('/files/:id', authenticateToken, async (req, res) => {
+router.put('/files/:id', authenticateToken, checkTrialStatus, enforceStorageLimit(), async (req, res) => {
     try {
         const { content, name, language } = req.body;
         

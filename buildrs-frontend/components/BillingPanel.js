@@ -308,6 +308,10 @@ export default function BillingPanel({ router, toast }) {
     );
 
   const compute = subscription?.usage?.computeHours || null;
+  const storageUsage = subscription?.usage?.storage || null;
+  const storageUsedMB = Number(storageUsage?.usedMB || 0);
+  const storageLimitMB = storageUsage?.limitMB;
+  const storageUsedPct = storageLimitMB > 0 ? Math.min(100, Math.round((storageUsedMB / storageLimitMB) * 100)) : 0;
   const creditsUsage = subscription?.usage?.credits || null;
   const creditLimit = creditsUsage?.limit;
   const creditUsed = Number(creditsUsage?.used || 0);
@@ -594,6 +598,42 @@ export default function BillingPanel({ router, toast }) {
                   creditRemaining <= 0 ? 'bg-[#ff8189]' : creditRemaining <= creditLimit * 0.2 ? 'bg-[#e5b84a]' : 'bg-[#12dce5]'
                 }`}
                 style={{ width: `${Math.max(0, 100 - creditUsedPct)}%` }}
+              />
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Storage Usage */}
+      {storageUsage && (
+        <section className="rounded-2xl border border-white/[0.08] bg-[#131926]/90 p-5" aria-label="Workspace storage usage">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="blp-eyebrow">Workspace Storage</p>
+              <h2 className="mt-1 text-base font-semibold text-white">
+                {storageLimitMB === null || storageLimitMB === undefined
+                  ? `${storageUsedMB} MB used · Unlimited`
+                  : `${storageUsedMB} MB / ${storageLimitMB} MB used`}
+              </h2>
+              <p className="mt-1 text-xs text-[#8fa3b0]">
+                {storageLimitMB === null || storageLimitMB === undefined
+                  ? 'Unlimited workspace file and deployment storage on your plan.'
+                  : `${Math.max(0, Number((storageLimitMB - storageUsedMB).toFixed(2)))} MB remaining (${storageUsedPct}% used)`}
+              </p>
+            </div>
+            {storageLimitMB > 0 && storageUsedMB >= storageLimitMB && (
+              <span className="rounded-full border border-[#ff8189]/35 bg-[#ff8189]/10 px-3 py-1 text-xs font-medium text-[#ffb3b8]">
+                Storage full — upgrade plan
+              </span>
+            )}
+          </div>
+          {storageLimitMB > 0 && (
+            <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/[0.07]">
+              <div
+                className={`h-full rounded-full transition-all duration-300 ${
+                  storageUsedPct >= 95 ? 'bg-[#ff8189]' : storageUsedPct >= 80 ? 'bg-[#e5b84a]' : 'bg-[#56e5a9]'
+                }`}
+                style={{ width: `${storageUsedPct}%` }}
               />
             </div>
           )}

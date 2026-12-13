@@ -18,6 +18,11 @@ const TIER_LIMITS = {
         maxDebugHostRooms: 0,
         maxDebugParticipants: 0,
         maxActiveDeployments: 1,
+        maxStorageMB: 50,
+        maxDeployMemoryMb: 512,
+        maxDeployCpus: 0.5,
+        maxDeployReplicas: 1,
+        maxCustomDomains: 0,
     },
     pro: {
         monthlyCredits: 20,
@@ -27,6 +32,11 @@ const TIER_LIMITS = {
         maxDebugHostRooms: 1,
         maxDebugParticipants: 2,
         maxActiveDeployments: 3,
+        maxStorageMB: 2000,
+        maxDeployMemoryMb: 1024,
+        maxDeployCpus: 1,
+        maxDeployReplicas: 2,
+        maxCustomDomains: 2,
     },
     pro_plus: {
         monthlyCredits: 70,
@@ -36,6 +46,11 @@ const TIER_LIMITS = {
         maxDebugHostRooms: 3,
         maxDebugParticipants: 4,
         maxActiveDeployments: 10,
+        maxStorageMB: 10000,
+        maxDeployMemoryMb: 2048,
+        maxDeployCpus: 2,
+        maxDeployReplicas: 3,
+        maxCustomDomains: 5,
     },
     team_standard: {
         monthlyCredits: 40,
@@ -45,6 +60,11 @@ const TIER_LIMITS = {
         maxDebugHostRooms: null,
         maxDebugParticipants: 4,
         maxActiveDeployments: 20,
+        maxStorageMB: 25000,
+        maxDeployMemoryMb: 2048,
+        maxDeployCpus: 2,
+        maxDeployReplicas: 3,
+        maxCustomDomains: 5,
     },
     team_premium: {
         monthlyCredits: 200,
@@ -54,6 +74,11 @@ const TIER_LIMITS = {
         maxDebugHostRooms: null,
         maxDebugParticipants: 8,
         maxActiveDeployments: null,
+        maxStorageMB: 100000,
+        maxDeployMemoryMb: 2048,
+        maxDeployCpus: 2,
+        maxDeployReplicas: 5,
+        maxCustomDomains: 10,
     },
     enterprise: {
         monthlyCredits: null,
@@ -63,6 +88,11 @@ const TIER_LIMITS = {
         maxDebugHostRooms: null,
         maxDebugParticipants: null,
         maxActiveDeployments: null,
+        maxStorageMB: null,
+        maxDeployMemoryMb: null,
+        maxDeployCpus: null,
+        maxDeployReplicas: null,
+        maxCustomDomains: null,
     },
 };
 
@@ -84,4 +114,15 @@ function remainingFor(limit, used) {
     return limit - used;
 }
 
-module.exports = { TIER_LIMITS, limitFor, limitAllows, remainingFor };
+function tierDeployCaps(tier) {
+    if (!tier || !TIER_LIMITS[tier]) return null;
+    const row = TIER_LIMITS[tier];
+    return {
+        maxMemoryMb: row.maxDeployMemoryMb,
+        maxCpus: row.maxDeployCpus,
+        maxReplicas: row.maxDeployReplicas,
+        maxCustomDomains: row.maxCustomDomains,
+    };
+}
+
+module.exports = { TIER_LIMITS, limitFor, limitAllows, remainingFor, tierDeployCaps };

@@ -12,7 +12,7 @@ const sub = (tier) => new Subscription({ tier });
 
 describe('TIER_LIMITS table', () => {
   test('pro values match the legacy getters', () => {
-    expect(TIER_LIMITS.pro).toEqual({
+    expect(TIER_LIMITS.pro).toMatchObject({
       monthlyCredits: 20,
       cloudComputeHours: 10,
       maxConcurrentAgentJobs: 1,

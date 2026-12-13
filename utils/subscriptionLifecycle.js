@@ -158,6 +158,7 @@ function applyPendingChanges(subscription, now = new Date()) {
         // Cancel without a replacement plan: drop to Free and end billing.
         if (subscription.tier !== FREE_TIER) {
             subscription.upgradeTo(FREE_TIER);
+            subscription.demotedAt = subscription.demotedAt || now;
             changed = true;
         }
         if (subscription.status === 'active' || subscription.status === 'trial') {

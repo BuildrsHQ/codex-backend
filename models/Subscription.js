@@ -56,6 +56,8 @@ const subscriptionSchema = new mongoose.Schema({
         enum: ['developer', 'pro', 'pro_plus', 'team_standard', 'team_premium', 'enterprise']
     },
     changeEffectiveAt: { type: Date },
+    demotedAt: { type: Date },
+    downgradeGraceNotifiedAt: { type: Date },
     billingCycle: { type: Number, default: 0 },
     metadata: { type: mongoose.Schema.Types.Mixed },
     // Team billing

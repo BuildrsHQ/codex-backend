@@ -21,6 +21,8 @@ const {
     assertCompanyMembership,
 } = require('../middleware/workspaceAccess');
 const { authenticateToken } = require('../middleware/auth');
+const { checkTrialStatus } = require('../middleware/trial');
+const { enforceStorageLimit } = require('../middleware/tierEnforcement');
 const permissionMatrix = require('../middleware/permissionMatrix');
 
 // A file/folder may only be attached to a project the caller can reach.
@@ -469,7 +471,7 @@ router.get('/search-stats', authenticateToken, async (req, res) => {
  * Create a new file via VFS
  * POST /api/vfs/files
  */
-router.post('/files', authenticateToken, permissionMatrix.requirePermission('vfs', 'write'), async (req, res) => {
+router.post('/files', authenticateToken, checkTrialStatus, enforceStorageLimit(), permissionMatrix.requirePermission('vfs', 'write'), async (req, res) => {
   try {
     const { name, language, content, path, companyId, projectId } = req.body;
     
@@ -520,7 +522,7 @@ router.post('/files', authenticateToken, permissionMatrix.requirePermission('vfs
  * Update a file via VFS
  * PUT /api/vfs/files/:fileId
  */
-router.put('/files/:fileId', authenticateToken, permissionMatrix.requirePermission('vfs', 'write'), async (req, res) => {
+router.put('/files/:fileId', authenticateToken, checkTrialStatus, enforceStorageLimit(), permissionMatrix.requirePermission('vfs', 'write'), async (req, res) => {
   try {
     const { fileId } = req.params;
     const { content, name, language } = req.body;

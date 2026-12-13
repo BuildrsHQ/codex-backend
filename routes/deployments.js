@@ -13,6 +13,7 @@ const CodeFile = require('../models/CodeFile');
 const { authenticateToken } = require('../middleware/auth');
 const { resolveWorkspaceScope } = require('../utils/workspaceIdentity');
 const { enforceDeploymentLimit } = require('../middleware/tierEnforcement');
+const { tierDeployCaps, limitFor } = require('../utils/tierLimits');
 const depService = require('../utils/deploymentService');
 const { normalizeEnv, toEnvObject, redact } = require('../utils/deployEnv');
 const { redeployDeployment, resetSelfHealState } = require('../utils/agentAutoDeploy');
@@ -59,12 +60,12 @@ function classifyPreDeployError(err) {
 
 // Request-level deploy settings, merged over the stored deployment's values so
 // a redeploy that omits them keeps what was configured before.
-function resolveRequestConfig(body = {}, existing = null) {
+function resolveRequestConfig(body = {}, existing = null, caps = null) {
     const current = existing ? deployConfig.configFromDeployment(existing) : null;
     return {
-        resources: deployConfig.resolveResources(body.resources, current && current.resources),
-        scaling: deployConfig.resolveScaling(body.scaling, current && current.scaling),
-        customDomains: deployConfig.resolveCustomDomains(body.customDomains, current && current.customDomains),
+        resources: deployConfig.resolveResources(body.resources, current && current.resources, caps),
+        scaling: deployConfig.resolveScaling(body.scaling, current && current.scaling, caps),
+        customDomains: deployConfig.resolveCustomDomains(body.customDomains, current && current.customDomains, caps),
         hooks: deployConfig.resolveHooks(body.hooks, current && current.hooks),
         strategy: deployConfig.resolveStrategy(body.strategy, current && current.strategy),
     };
@@ -518,9 +519,20 @@ router.post('/', authenticateToken, enforceDeploymentLimit(), async (req, res) =
         console.log('[deploy] directEnv keys:', (directEnv || []).map(e => e.key));
         const envEntries = normalizeEnv(directEnv, { existing: deployment ? deployment.env : [] });
         console.log('[deploy] envEntries stored:', envEntries.map(e => e.key));
+        const deployCaps = tierDeployCaps(req.subscription?.tier);
+        const maxBundleMB = req.subscription?.tier ? limitFor(req.subscription.tier, 'maxStorageMB') : null;
+        if (maxBundleMB && maxBundleMB > 0) {
+            const totalBytes = normalizedFiles.reduce((sum, f) => sum + Buffer.byteLength(String(f?.content || ''), 'utf8'), 0);
+            if (totalBytes > maxBundleMB * 1024 * 1024) {
+                return res.status(403).json({
+                    error: `Deployment bundle (${Math.round(totalBytes / (1024 * 1024))} MB) exceeds your plan's ${maxBundleMB} MB storage limit.`,
+                    code: 'STORAGE_LIMIT_REACHED',
+                });
+            }
+        }
         let requestConfig;
         try {
-            requestConfig = resolveRequestConfig(req.body, deployment);
+            requestConfig = resolveRequestConfig(req.body, deployment, deployCaps);
             const added = requestConfig.customDomains.filter(d => !(deployment?.customDomains || []).includes(d));
             deployConfig.assertEnvEntries(
                 Object.entries(toEnvObject(envEntries)).map(([key, value]) => ({ key, value }))
@@ -1190,7 +1202,7 @@ router.patch('/:id/domains', authenticateToken, async (req, res) => {
         if (!Array.isArray(req.body?.customDomains)) {
             return res.status(400).json({ error: 'customDomains must be a list of hostnames' });
         }
-        const domains = deployConfig.resolveCustomDomains(req.body.customDomains);
+        const domains = deployConfig.resolveCustomDomains(req.body.customDomains, null, tierDeployCaps(req.subscription?.tier));
         const existing = deployment.customDomains || [];
         const added = domains.filter(d => !existing.includes(d));
         await depService.verifyCustomDomains(added);
@@ -1228,7 +1240,7 @@ router.patch('/:id/scaling', authenticateToken, async (req, res) => {
         if (deployment.status === 'building' || deployment.status === 'deploying') {
             return res.status(409).json({ error: 'Wait for the current deployment to finish before changing scaling.' });
         }
-        const scaling = deployConfig.resolveScaling(req.body, deployment.scaling);
+        const scaling = deployConfig.resolveScaling(req.body, deployment.scaling, tierDeployCaps(req.subscription?.tier));
         const current = deployment.scaling || {};
         await Deployment.updateOne(
             { _id: deployment._id, userId: req.userId },

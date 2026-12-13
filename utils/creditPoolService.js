@@ -45,6 +45,9 @@ class CreditPoolService {
             this.resetInterval = setInterval(() => {
                 const { withLeadership } = require('./redis');
                 withLeadership('creditpool-reset', 55 * 60 * 1000, () => this.resetMonthlyCredits());
+                withLeadership('tier-downgrade-reaper', 55 * 60 * 1000, () => (
+                    require('./tierDowngradeReaper').reconcileDowngradedDeployments()
+                ));
             }, 60 * 60 * 1000); // Check hourly
         } else {
             this.resetInterval = null;
