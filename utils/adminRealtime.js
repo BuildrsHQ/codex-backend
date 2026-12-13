@@ -3,8 +3,58 @@
  * Emits real-time synchronization events to authenticated platform admins.
  */
 const jwt = require('jsonwebtoken');
+const { isTokenVersionCurrent } = require('../middleware/auth');
 
 let adminNamespace = null;
+
+/**
+ * Verify an admin socket handshake: signature, live platform-admin account,
+ * and the account's current tokenVersion. The version check matters: a
+ * password change / logout-all / ban bumps it, and a pre-bump credential must
+ * not reconnect to live admin broadcasts. Throws an Error with a stable
+ * message on any failure.
+ */
+async function authenticateAdminSocketToken(socket) {
+    const token = socket.handshake.auth?.token || socket.handshake.headers?.authorization?.replace(/^Bearer\s+/i, '');
+    if (!token) {
+        throw new Error('Authentication token required');
+    }
+
+    let decoded;
+    try {
+        decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
+    } catch {
+        throw new Error('Invalid admin session token');
+    }
+
+    const userId = decoded.userId || decoded.id;
+    if (!userId) {
+        throw new Error('Invalid token payload');
+    }
+
+    const User = require('../models/User');
+    const user = await User.findById(userId).select('platformRole tokenVersion isBanned email fullName').lean();
+    if (!user || user.isBanned) {
+        throw new Error('Account inactive');
+    }
+
+    if (user.platformRole !== 'admin' && user.platformRole !== 'super_admin') {
+        throw new Error('Platform admin privileges required');
+    }
+
+    if (!isTokenVersionCurrent(decoded.tokenVersion, user.tokenVersion)) {
+        throw new Error('Session has been revoked. Please sign in again.');
+    }
+
+    return {
+        userId: String(user._id),
+        admin: {
+            id: String(user._id),
+            email: user.email,
+            role: user.platformRole,
+        },
+    };
+}
 
 function initAdminRealtime(io) {
     if (!io) return;
@@ -13,40 +63,9 @@ function initAdminRealtime(io) {
 
     ns.use(async (socket, next) => {
         try {
-            const token = socket.handshake.auth?.token || socket.handshake.headers?.authorization?.replace(/^Bearer\s+/i, '');
-            if (!token) {
-                return next(new Error('Authentication token required'));
-            }
-
-            let decoded;
-            try {
-                decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
-            } catch {
-                return next(new Error('Invalid admin session token'));
-            }
-
-            const userId = decoded.userId || decoded.id;
-            if (!userId) {
-                return next(new Error('Invalid token payload'));
-            }
-
-            const User = require('../models/User');
-            const user = await User.findById(userId).select('platformRole tokenVersion isBanned email fullName').lean();
-            if (!user || user.isBanned) {
-                return next(new Error('Account inactive'));
-            }
-
-            if (user.platformRole !== 'admin' && user.platformRole !== 'super_admin') {
-                return next(new Error('Platform admin privileges required'));
-            }
-
-            socket.userId = String(user._id);
-            socket.admin = {
-                id: String(user._id),
-                email: user.email,
-                role: user.platformRole,
-            };
-
+            const { userId, admin } = await authenticateAdminSocketToken(socket);
+            socket.userId = userId;
+            socket.admin = admin;
             next();
         } catch (err) {
             next(new Error(err.message || 'Authentication error'));
@@ -98,6 +117,7 @@ function broadcastAdminNotification(notification) {
 
 module.exports = {
     initAdminRealtime,
+    authenticateAdminSocketToken,
     broadcastAdminSync,
     broadcastAdminNotification
 };
