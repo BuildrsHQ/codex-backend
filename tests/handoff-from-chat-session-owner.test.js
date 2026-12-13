@@ -33,7 +33,7 @@ jest.mock('../models/DebugHandoff', () => ({
 }));
 
 const mockForeignState = {
-    state: { variables: { API_KEY: 'sk_live_secret' }, callStack: ['main'], env: { TOKEN: 'abc' }, error: null },
+    state: { variables: { API_KEY: 'fake-secret-value' }, callStack: ['main'], env: { TOKEN: 'abc' }, error: null },
 };
 jest.mock('../utils/debugAdapter', () => ({
     getSession: () => mockForeignState,
@@ -85,6 +85,6 @@ describe('handoff/from-chat debug session ownership', () => {
             .send({ title: 'bug', debugSessionId: FOREIGN_SESSION });
 
         expect(res.status).toBe(201);
-        expect(mockCreated.runtimeState.variables).toEqual({ API_KEY: 'sk_live_secret' });
+        expect(mockCreated.runtimeState.variables).toEqual({ API_KEY: 'fake-secret-value' });
     });
 });
