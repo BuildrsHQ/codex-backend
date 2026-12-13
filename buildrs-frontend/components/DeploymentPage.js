@@ -140,7 +140,13 @@ function releaseTag(tag) {
 }
 
 function sourceLabel(source) {
-  return { build: 'Build', rollback: 'Rollback', promotion: 'Promotion', 'domain update': 'Domain update' }[source] || 'Build';
+  return {
+    build: 'Manual deploy',
+    'auto-deploy': 'Auto-deploy',
+    rollback: 'Rollback',
+    promotion: 'Promotion',
+    'domain update': 'Domain update',
+  }[source] || 'Build';
 }
 
 function uptimeMeta(d) {
@@ -553,8 +559,9 @@ export default function DeploymentPage() {
     }
   };
 
-  const rollbackTo = (release) => {
-    if (!window.confirm(`Roll ${detail.subdomain}.buildrshq.dev back to release ${releaseTag(release.imageTag)}? The current version keeps serving until the rollback is healthy.`)) return;
+  const rollbackTo = (release, versionLabel = null) => {
+    const targetName = versionLabel ? `${versionLabel} (${releaseTag(release.imageTag)})` : releaseTag(release.imageTag);
+    if (!window.confirm(`Roll ${detail.subdomain}.buildrshq.dev to ${targetName}? The current version keeps serving until the target is healthy.`)) return;
     runDeployAction(`rollback:${release.imageTag}`, `/api/deployments/${detail._id}/rollback`, { imageTag: release.imageTag });
   };
 
@@ -1616,35 +1623,89 @@ export default function DeploymentPage() {
                             </div>
                             {releases.length === 0 ? (
                               <p className="deploy-muted">Each successful deploy is preserved as an immutable release artifact you can roll back to.</p>
-                            ) : (
-                              <div className="deploy-release-list">
-                                {[...releases].reverse().map((r) => {
-                                  const live = r.imageTag === detail.currentImage;
-                                  return (
-                                    <div key={r.imageTag} className="deploy-release-row">
-                                      <div className="deploy-release-main">
-                                        <span className="deploy-release-name">
-                                          {live ? 'Live release' : sourceLabel(r.source)}
-                                          <span className="deploy-release-tag deploy-mono">{releaseTag(r.imageTag)}</span>
-                                        </span>
-                                        <span className="deploy-release-meta">{sourceLabel(r.source)} · {timeAgo(r.createdAt)}</span>
-                                      </div>
-                                      <span className={`deploy-pill ${live ? 'deploy-status-ready' : 'deploy-status-unknown'}`}>
-                                        <span className="deploy-pill-dot" />{live ? 'Live' : 'Previous'}
-                                      </span>
-                                      <div className="deploy-release-actions">
-                                        {!live && (
-                                          <button type="button" className="deploy-btn-outline" disabled={opBusy} onClick={() => rollbackTo(r)}>
-                                            <RotateCcw className="w-4 h-4" />
-                                            {actionBusy === `rollback:${r.imageTag}` ? 'Rolling back…' : 'Roll back'}
-                                          </button>
+                            ) : (() => {
+                              const numbered = releases.map((r, idx) => ({ ...r, versionNum: idx + 1, versionLabel: `v${idx + 1}` }));
+                              const liveRelease = numbered.find((r) => r.imageTag === detail.currentImage) || null;
+                              const prevRelease = detail.previousImage && detail.previousImage !== detail.currentImage
+                                ? numbered.find((r) => r.imageTag === detail.previousImage) || null
+                                : null;
+                              return (
+                                <>
+                                  {(liveRelease || prevRelease) && (
+                                    <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#0b101b] px-4 py-2.5 text-xs">
+                                      <div className="flex flex-wrap items-center gap-3">
+                                        {liveRelease && (
+                                          <span className="inline-flex items-center gap-1.5 text-[#dcebf1]">
+                                            <span className="h-2 w-2 rounded-full bg-[#56e5a9]" />
+                                            Live: <strong className="font-mono text-white">{liveRelease.versionLabel}</strong>
+                                          </span>
+                                        )}
+                                        {prevRelease && (
+                                          <span className="inline-flex items-center gap-1.5 text-[#c7d5de]">
+                                            <span className="h-2 w-2 rounded-full bg-[#e5b84a]" />
+                                            Just left: <strong className="font-mono text-[#f6d98e]">{prevRelease.versionLabel}</strong>
+                                          </span>
                                         )}
                                       </div>
+                                      {prevRelease && (
+                                        <button
+                                          type="button"
+                                          className="deploy-btn-outline"
+                                          disabled={opBusy}
+                                          onClick={() => rollbackTo(prevRelease, prevRelease.versionLabel)}
+                                        >
+                                          <RotateCcw className="w-3.5 h-3.5" />
+                                          {actionBusy === `rollback:${prevRelease.imageTag}` ? 'Restoring…' : `Restore ${prevRelease.versionLabel}`}
+                                        </button>
+                                      )}
                                     </div>
-                                  );
-                                })}
-                              </div>
-                            )}
+                                  )}
+                                  <div className="deploy-release-list">
+                                    {[...numbered].reverse().map((r) => {
+                                      const live = r.imageTag === detail.currentImage;
+                                      const justLeft = !live && detail.previousImage && r.imageTag === detail.previousImage;
+                                      const isForward = liveRelease && r.versionNum > liveRelease.versionNum;
+                                      const contextBits = [
+                                        r.note || sourceLabel(r.source),
+                                        r.branch ? r.branch : null,
+                                        r.commit ? String(r.commit).slice(0, 7) : null,
+                                        timeAgo(r.createdAt),
+                                      ].filter(Boolean);
+                                      return (
+                                        <div key={r.imageTag} className="deploy-release-row">
+                                          <div className="deploy-release-main">
+                                            <span className="deploy-release-name">
+                                              <span className="mr-1.5 rounded border border-white/[0.12] bg-white/[0.05] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-white">
+                                                {r.versionLabel}
+                                              </span>
+                                              {live ? 'Live release' : (r.note || sourceLabel(r.source))}
+                                              <span className="deploy-release-tag deploy-mono">{releaseTag(r.imageTag)}</span>
+                                            </span>
+                                            <span className="deploy-release-meta">{contextBits.join(' · ')}</span>
+                                          </div>
+                                          <span className={`deploy-pill ${live ? 'deploy-status-ready' : justLeft ? 'deploy-status-building' : 'deploy-status-unknown'}`}>
+                                            <span className="deploy-pill-dot" />
+                                            {live ? 'Live' : justLeft ? 'Previously Live' : 'Archived'}
+                                          </span>
+                                          <div className="deploy-release-actions">
+                                            {!live && (
+                                              <button type="button" className="deploy-btn-outline" disabled={opBusy} onClick={() => rollbackTo(r, r.versionLabel)}>
+                                                <RotateCcw className="w-4 h-4" />
+                                                {actionBusy === `rollback:${r.imageTag}`
+                                                  ? 'Rolling back…'
+                                                  : isForward
+                                                    ? `Roll forward to ${r.versionLabel}`
+                                                    : `Roll back to ${r.versionLabel}`}
+                                              </button>
+                                            )}
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                </>
+                              );
+                            })()}
 
                             {detail.currentImage && promoteOptions.length > 0 && (
                               <div className="deploy-promote">

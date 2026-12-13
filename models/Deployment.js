@@ -249,10 +249,18 @@ const deploymentSchema = new mongoose.Schema({
         type: String,
         default: null
     },
+    // The image that was live immediately before the currentImage (for 1-click undo rollback).
+    previousImage: {
+        type: String,
+        default: null
+    },
     releases: {
         type: [{
             imageTag: { type: String, required: true },
             source: { type: String, default: 'build' },
+            branch: { type: String, default: null },
+            commit: { type: String, default: null },
+            note: { type: String, default: null },
             createdAt: { type: Date, default: Date.now }
         }],
         default: []

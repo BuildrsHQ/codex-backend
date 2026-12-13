@@ -232,10 +232,20 @@ async function redeployDeploymentInternal({
       previousImage: deployment.currentImage || null,
     });
     if (result.imageTag) {
+      if (deployment.currentImage && deployment.currentImage !== result.imageTag) {
+        deployment.previousImage = deployment.currentImage;
+      }
       deployment.currentImage = result.imageTag;
       deployment.releases = [
         ...(deployment.releases || []),
-        { imageTag: result.imageTag, source: 'build', createdAt: new Date() },
+        {
+          imageTag: result.imageTag,
+          source: 'auto-deploy',
+          branch: deployment.branch || null,
+          commit: deployment.commit || null,
+          note: reason || 'Auto-deploy from merge',
+          createdAt: new Date(),
+        },
       ].slice(-20);
     }
     if (result.exposePort) deployment.exposePort = result.exposePort;

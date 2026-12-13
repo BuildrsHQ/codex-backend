@@ -119,8 +119,12 @@ async function startReleaseOperation(req, res, deployment, {
     revertPatch = {},
     work,
     releaseSource = null,
+    releaseNote = null,
+    releaseBranch = null,
+    releaseCommit = null,
     notifySuccess = null,
 }) {
+    const priorImage = deployment.currentImage || null;
     const buildRunId = randomUUID();
     const claimed = await Deployment.findOneAndUpdate(
         buildDeployClaimFilter({ id: deployment._id, userId: req.userId }),
@@ -174,9 +178,15 @@ async function startReleaseOperation(req, res, deployment, {
     setImmediate(async () => {
         try {
             const result = await work({ onStep, onLog });
-            if (releaseSource) {
+            const existingReleases = Array.isArray(deployment.releases) ? deployment.releases : [];
+            const alreadyTracked = releaseSource === 'rollback'
+                && existingReleases.some(r => r && r.imageTag === result.imageTag);
+            if (releaseSource && !alreadyTracked) {
                 await Deployment.updateOne(filter, { $pull: { releases: { imageTag: result.imageTag } } });
             }
+            const nextPreviousImage = (priorImage && result.imageTag && priorImage !== result.imageTag)
+                ? priorImage
+                : (deployment.previousImage || null);
             const completed = await Deployment.findOneAndUpdate(
                 filter,
                 {
@@ -185,6 +195,7 @@ async function startReleaseOperation(req, res, deployment, {
                         containerId: result.containerId,
                         deployedUrl: result.url,
                         currentImage: result.imageTag,
+                        previousImage: nextPreviousImage,
                         exposePort: claimPatch.exposePort || deployment.exposePort || 80,
                         errorMessage: null,
                         fault: null,
@@ -195,10 +206,17 @@ async function startReleaseOperation(req, res, deployment, {
                         'scaling.current': result.replicas || 1,
                         'scaling.lastError': null,
                     },
-                    ...(releaseSource ? {
+                    ...(releaseSource && !alreadyTracked ? {
                         $push: {
                             releases: {
-                                $each: [{ imageTag: result.imageTag, source: releaseSource, createdAt: new Date() }],
+                                $each: [{
+                                    imageTag: result.imageTag,
+                                    source: releaseSource,
+                                    branch: releaseBranch ?? deployment.branch ?? null,
+                                    commit: releaseCommit ?? null,
+                                    note: releaseNote || (releaseSource === 'promotion' ? 'Promoted release' : 'Release update'),
+                                    createdAt: new Date(),
+                                }],
                                 $slice: -RELEASE_HISTORY_MAX,
                             },
                         },
@@ -1030,6 +1048,7 @@ router.post('/', authenticateToken, enforceDeploymentLimit(), async (req, res) =
                             buildLogs: depService.capLogTail(buildLog),
                             runtimeLogs: String(runtimeLogs).slice(-200000),
                             currentImage: imageTag || undefined,
+                            ...(previousImage && imageTag && previousImage !== imageTag ? { previousImage } : {}),
                             exposePort: exposePort || undefined,
                             'scaling.current': replicas,
                             'scaling.lastError': null,
@@ -1038,7 +1057,14 @@ router.post('/', authenticateToken, enforceDeploymentLimit(), async (req, res) =
                         ...(imageTag ? {
                             $push: {
                                 releases: {
-                                    $each: [{ imageTag, source: 'build', createdAt: new Date() }],
+                                    $each: [{
+                                        imageTag,
+                                        source: 'build',
+                                        branch: deployContext.branch || null,
+                                        commit: deployContext.commit || null,
+                                        note: previousImage ? 'Manual redeploy' : 'Initial deploy',
+                                        createdAt: new Date(),
+                                    }],
                                     $slice: -RELEASE_HISTORY_MAX,
                                 },
                             },
@@ -1182,6 +1208,8 @@ router.post('/:id/promote', authenticateToken, async (req, res) => {
                 return depService.deployExistingImage(spec, hooks);
             },
             releaseSource: 'promotion',
+            releaseBranch: sourceDoc.branch || null,
+            releaseNote: `Promoted from ${source.subdomain}`,
             notifySuccess: () => `${target.subdomain}.buildrshq.dev now runs the release from ${source.subdomain}.`,
         });
     } catch (error) {
