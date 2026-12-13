@@ -1,10 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { usePathname } from 'next/navigation';
 import { tierDisplayLabel, tierDisplayDetail, resolveTier, isTrialing } from '../lib/tier';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, Zap } from 'lucide-react';
 import { getAvatarUrl, handleAvatarError } from '../lib/utils';
+import { subscriptionApi } from '../lib/api';
+import { subscribeRealtimeDomain } from '../lib/realtimeClient';
+import useAuthStore from '../store/authStore';
 import WorkspaceGlobalHeader from './WorkspaceGlobalHeader';
 import BuildrsMascot from './BuildrsMascot';
 import { BuildrsIcon } from './BuildrsSvg';
@@ -52,6 +55,46 @@ export default function Sidebar({
   const tierLabel = tierDisplayLabel(subscription, user?.subscription?.tier);
   const tierDetail = tierDisplayDetail(subscription, user?.subscription?.tier);
   const isTrial = isTrialing(subscription);
+  const setSubscription = useAuthStore((s) => s.setSubscription);
+  const token = useAuthStore((s) => s.token);
+  const [liveCredits, setLiveCredits] = useState(() => subscription?.usage?.credits || null);
+
+  useEffect(() => {
+    if (subscription?.usage?.credits) {
+      setLiveCredits(subscription.usage.credits);
+    }
+  }, [subscription]);
+
+  useEffect(() => {
+    if (!token) return undefined;
+    let active = true;
+    const loadCredits = (forceRefresh = false) => {
+      subscriptionApi.getCurrent(forceRefresh ? { forceRefresh: true } : undefined)
+        .then((res) => {
+          if (!active || !res?.subscription) return;
+          setSubscription(res.subscription);
+          if (res.subscription.usage?.credits) {
+            setLiveCredits(res.subscription.usage.credits);
+          }
+        })
+        .catch(() => {});
+    };
+    if (!subscription?.usage?.credits) loadCredits(false);
+    const unsub = subscribeRealtimeDomain(['billing', 'subscription', 'agents'], () => loadCredits(true));
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, [token, setSubscription]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const creditLimit = liveCredits?.limit;
+  const creditUsed = Number(liveCredits?.used || 0);
+  const creditRemaining = creditLimit === null || creditLimit === undefined
+    ? null
+    : Math.max(0, Number((liveCredits?.remaining ?? (creditLimit - creditUsed)).toFixed(2)));
+  const creditPct = creditLimit > 0 ? Math.min(100, Math.round((creditRemaining / creditLimit) * 100)) : 0;
+  const creditLow = creditLimit > 0 && creditRemaining <= Math.max(1, creditLimit * 0.2);
+  const creditEmpty = creditLimit === 0 || (creditLimit > 0 && creditRemaining <= 0);
   const isMoreRouteActive = MORE_ITEMS.some(
     (item) => pathname === item.href || pathname.startsWith(item.href + '/')
   );
@@ -136,6 +179,38 @@ export default function Sidebar({
             )}
           </div>
         </nav>
+
+        <div className="px-3 pb-2">
+          <Link
+            href="/billing"
+            className="block rounded-xl border border-white/[0.08] bg-[#131926]/85 px-3 py-2.5 no-underline transition hover:border-[#12dce5]/35"
+            title="View monthly AI credit usage and billing"
+          >
+            <div className="flex items-center justify-between gap-2 text-[11px]">
+              <span className="inline-flex items-center gap-1.5 font-medium text-[#b9cad5]">
+                <Zap size={11} className={creditEmpty ? 'text-[#ff8189]' : creditLow ? 'text-[#e5b84a]' : 'text-[#12dce5]'} />
+                AI Credits
+              </span>
+              <span className={`font-mono text-[10px] font-semibold ${creditEmpty ? 'text-[#ff8189]' : creditLow ? 'text-[#e5b84a]' : 'text-[#a4edf0]'}`}>
+                {creditLimit === null || creditLimit === undefined
+                  ? (tierSlug === 'enterprise' ? 'Unlimited' : '—')
+                  : creditLimit === 0
+                    ? '0 (BYOM)'
+                    : `${creditRemaining}/${creditLimit}`}
+              </span>
+            </div>
+            {creditLimit > 0 && (
+              <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.07]">
+                <div
+                  className={`h-full rounded-full transition-all duration-300 ${
+                    creditEmpty ? 'bg-[#ff8189]' : creditLow ? 'bg-[#e5b84a]' : 'bg-[#12dce5]'
+                  }`}
+                  style={{ width: `${creditPct}%` }}
+                />
+              </div>
+            )}
+          </Link>
+        </div>
 
         <div className="sidebar-user relative">
           <div className="pointer-events-auto absolute -top-[34px] right-3 z-20">

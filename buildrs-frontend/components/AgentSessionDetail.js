@@ -447,6 +447,11 @@ export default function AgentSessionDetail({
                   <ChevronDown size={11} />
                 </button>
               )}
+              {Number.isFinite(Number(execution.creditsCharged)) && Number(execution.creditsCharged) > 0 && (
+                <span className="rounded-md border border-[#12dce5]/25 bg-[#12dce5]/10 px-2 py-0.5 font-mono text-[11px] text-[#a4edf0]">
+                  {Number(execution.creditsCharged)} credit{Number(execution.creditsCharged) === 1 ? '' : 's'} burned
+                </span>
+              )}
             </div>
           </div>
 

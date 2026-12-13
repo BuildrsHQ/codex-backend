@@ -20,6 +20,19 @@ const AGENT_JOB_CREDIT_COST = Number.isFinite(configuredAgentCreditCost) && conf
     ? configuredAgentCreditCost
     : 1;
 
+// Target ~67% gross margin (3x markup): each credit represents ~$0.33 of raw
+// LLM token budget, so 20 credits on a $20/mo Pro plan caps raw LLM spend at ~$6.60.
+const TARGET_MARGIN_MULTIPLIER = 3;
+const CREDIT_RAW_COST_BUDGET_USD = 0.33;
+
+function estimateModelRatesPerMillion(model = '') {
+    const m = String(model || '').toLowerCase();
+    if (/opus|o1|o3|gpt-5|claude-4|pro-2\.5/.test(m)) return { inUsd: 10, outUsd: 30 };
+    if (/sonnet|claude|gpt-4|gemini-2\.5-pro|gemini-1\.5-pro/.test(m)) return { inUsd: 3, outUsd: 12 };
+    if (/flash|mini|haiku|nano|lite|8b|7b|small/.test(m)) return { inUsd: 0.15, outUsd: 0.6 };
+    return { inUsd: 1.5, outUsd: 6 };
+}
+
 // Overage is recorded in minor units so a later invoice can use the same
 // amount without re-pricing history. Billing is opt-in per subscription and
 // capped monthly; see utils/overagePolicy.js.
@@ -69,6 +82,46 @@ class CreditPoolService {
         } catch (error) {
             console.error('CreditPoolService reset error:', error);
         }
+    }
+
+    /**
+     * Compute a margin-preserving credit cost from token usage and model tier.
+     */
+    calculateTokenCreditCost({ model = '', inputTokens = 0, outputTokens = 0, baseCost = AGENT_JOB_CREDIT_COST, maxCost = 5 } = {}) {
+        const inTok = Math.max(0, Number(inputTokens) || 0);
+        const outTok = Math.max(0, Number(outputTokens) || 0);
+        if (inTok === 0 && outTok === 0) return baseCost;
+        const { inUsd, outUsd } = estimateModelRatesPerMillion(model);
+        const rawUsd = (inTok / 1e6) * inUsd + (outTok / 1e6) * outUsd;
+        const marginCredits = (rawUsd * TARGET_MARGIN_MULTIPLIER) / CREDIT_RAW_COST_BUDGET_USD;
+        const rounded = Math.round(marginCredits * 100) / 100;
+        return Math.min(maxCost, Math.max(baseCost, rounded));
+    }
+
+    /**
+     * Settle additional token-weighted credits after an agent run completes,
+     * clamped to remaining monthly credits when Pay-As-You-Go is off.
+     */
+    async settleExtraCredits(userId, extraAmount, context = {}) {
+        const extra = Math.round((Number(extraAmount) || 0) * 100) / 100;
+        if (extra <= 0) return { success: true, charged: 0 };
+        if (context.type === 'team' && context.companyId) {
+            return this.deductTeamCredits(context.companyId, extra);
+        }
+        const subscription = await Subscription.findOne({ userId, type: 'personal' });
+        if (!subscription || subscription.tier === 'developer') {
+            return { success: false, charged: 0 };
+        }
+        const monthlyLimit = subscription.getMonthlyCreditLimit();
+        const used = subscription.creditPool?.usedThisMonth || 0;
+        const remaining = remainingFor(monthlyLimit, used);
+        if (remaining === Infinity) return { success: true, charged: extra, remaining: Infinity };
+        const toCharge = subscription.allowPayAsYouGo
+            ? extra
+            : Math.max(0, Math.min(extra, Math.round(remaining * 100) / 100));
+        if (toCharge <= 0) return { success: true, charged: 0, remaining: Math.max(0, remaining) };
+        const res = await this.deductPersonalCredits(userId, toCharge);
+        return { ...res, charged: res.success ? toCharge : 0 };
     }
 
     /**

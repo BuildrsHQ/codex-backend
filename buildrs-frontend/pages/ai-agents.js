@@ -2399,6 +2399,13 @@ function AiAgentsPage() {
       },
     ];
 
+    const creditInfo = subscription?.usage?.credits || null;
+    const creditLimit = creditInfo?.limit;
+    const creditUsed = Number(creditInfo?.used || 0);
+    const creditRemaining = creditLimit === null || creditLimit === undefined
+      ? null
+      : Math.max(0, Number((creditInfo?.remaining ?? (creditLimit - creditUsed)).toFixed(2)));
+
     return (
       <div className="flex min-h-[calc(100vh-4rem)] flex-col gap-5 p-6 lg:p-7">
         {/* Header */}
@@ -2416,6 +2423,28 @@ function AiAgentsPage() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
+            {creditInfo && (
+              <button
+                type="button"
+                onClick={() => router.push('/billing')}
+                title="View monthly AI credit usage and billing"
+                className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 font-mono text-[11px] font-semibold transition ${
+                  creditLimit === 0 || (creditLimit > 0 && creditRemaining <= 0)
+                    ? 'border-[#ff8189]/35 bg-[#ff8189]/10 text-[#ffb3b8] hover:bg-[#ff8189]/20'
+                    : creditLimit > 0 && creditRemaining <= Math.max(1, creditLimit * 0.2)
+                      ? 'border-[#e5b84a]/35 bg-[#e5b84a]/10 text-[#f6d98e] hover:bg-[#e5b84a]/20'
+                      : 'border-[#12dce5]/30 bg-[#12dce5]/10 text-[#a4edf0] hover:bg-[#12dce5]/20'
+                }`}
+              >
+                <span>
+                  {creditLimit === null
+                    ? 'Credits: Unlimited'
+                    : creditLimit === 0
+                      ? '0 credits · BYOM'
+                      : `${creditRemaining}/${creditLimit} credits left`}
+                </span>
+              </button>
+            )}
             <button
               type="button"
               onClick={syncSessions}

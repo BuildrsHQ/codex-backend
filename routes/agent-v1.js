@@ -640,10 +640,27 @@ router.post('/delegate', agentDelegateLimiter, authenticateToken, enforceConcurr
     // The worker saves the run too, so a save of this request's copy would
     // fail with a version error and lose the outcome (and the credit refund).
     const onWorkerComplete = async (result) => {
+      let finalCreditsCharged = AGENT_JOB_CREDIT_COST;
+      const usage = result?.usage || result?.tokenUsage || null;
+      if (usage && typeof CreditPoolService.calculateTokenCreditCost === 'function') {
+        const computedCost = CreditPoolService.calculateTokenCreditCost({
+          model: effectiveModel,
+          inputTokens: usage.inputTokens ?? usage.promptTokens ?? usage.prompt_tokens ?? 0,
+          outputTokens: usage.outputTokens ?? usage.completionTokens ?? usage.completion_tokens ?? 0,
+          baseCost: AGENT_JOB_CREDIT_COST,
+        });
+        const extra = Math.round((computedCost - AGENT_JOB_CREDIT_COST) * 100) / 100;
+        if (extra > 0 && typeof CreditPoolService.settleExtraCredits === 'function') {
+          const settled = await CreditPoolService.settleExtraCredits(req.userId, extra).catch(() => null);
+          if (settled?.charged > 0) {
+            finalCreditsCharged = Math.round((AGENT_JOB_CREDIT_COST + settled.charged) * 100) / 100;
+          }
+        }
+      }
       await AgentExecution.updateOne(
         { _id: execution._id, status: { $in: ['queued', 'idle', 'running'] } },
         {
-          $set: { status: 'awaiting_review', completedAt: new Date() },
+          $set: { status: 'awaiting_review', completedAt: new Date(), creditsCharged: finalCreditsCharged },
           $push: {
             logs: {
               timestamp: new Date(),
@@ -1127,7 +1144,7 @@ router.post('/tweak', authenticateToken, async (req, res) => {
     const tweakProvider = metaValue(execution, 'provider') || undefined;
     const tweakModel = aiRouterService.normalizeModel(tweakProvider || 'openrouter', metaValue(execution, 'model') || execution.model || null);
     const creditCost = tier === 'cheap'
-      ? Math.floor(AGENT_JOB_CREDIT_COST * 0.4)
+      ? Math.max(0.25, Number((AGENT_JOB_CREDIT_COST * 0.4).toFixed(2)))
       : AGENT_JOB_CREDIT_COST;
     const credit = await CreditPoolService.deductCredits(req.userId, creditCost);
     if (!credit.success) {

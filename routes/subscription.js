@@ -126,6 +126,8 @@ router.get('/current', authenticateToken, async (req, res) => {
                     credits: {
                         used: subscription.creditPool?.usedThisMonth || 0,
                         limit: subscription.getMonthlyCreditLimit(),
+                        remaining: subscription.getRemainingCredits().remaining,
+                        resetAt: subscription.creditPool?.resetAt || null,
                     },
                     computeHours: {
                         used: subscription.cloudComputeHours?.usedThisMonth || 0,

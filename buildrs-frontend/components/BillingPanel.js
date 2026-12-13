@@ -308,6 +308,13 @@ export default function BillingPanel({ router, toast }) {
     );
 
   const compute = subscription?.usage?.computeHours || null;
+  const creditsUsage = subscription?.usage?.credits || null;
+  const creditLimit = creditsUsage?.limit;
+  const creditUsed = Number(creditsUsage?.used || 0);
+  const creditRemaining = creditLimit === null || creditLimit === undefined
+    ? null
+    : Math.max(0, Number((creditsUsage?.remaining ?? (creditLimit - creditUsed)).toFixed(2)));
+  const creditUsedPct = creditLimit > 0 ? Math.min(100, Math.round((creditUsed / creditLimit) * 100)) : 0;
   const overageEnabled = compute?.overageEnabled === true;
   const overageCapMinor = compute?.overageCapMinor || 0;
   const overageRateMinor = compute?.overageRateMinorPerHour || 100;
@@ -551,6 +558,46 @@ export default function BillingPanel({ router, toast }) {
             Update payment
           </button>
         </div>
+      )}
+
+      {/* Monthly AI Credits & Burn */}
+      {creditsUsage && (
+        <section className="rounded-2xl border border-white/[0.08] bg-[#131926]/90 p-5" aria-label="Monthly AI credit usage">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="blp-eyebrow">Monthly AI Credits</p>
+              <h2 className="mt-1 text-base font-semibold text-white">
+                {creditLimit === null
+                  ? 'Unlimited AI Credits'
+                  : creditLimit === 0
+                    ? '0 Cloud Credits (Free / BYOM)'
+                    : `${creditRemaining} of ${creditLimit} credits remaining`}
+              </h2>
+              <p className="mt-1 text-xs text-[#8fa3b0]">
+                {creditLimit === null
+                  ? `Burned this month: ${creditUsed} credits`
+                  : creditLimit === 0
+                    ? 'Connect your own API key (BYOM) or upgrade to Pro for hosted cloud AI credits.'
+                    : `Burned this month: ${creditUsed} credits (${creditUsedPct}%)${creditsUsage.resetAt ? ` · Resets ${formatDate(creditsUsage.resetAt)}` : ''}`}
+              </p>
+            </div>
+            {creditLimit !== null && creditLimit > 0 && creditRemaining <= 0 && (
+              <span className="rounded-full border border-[#ff8189]/35 bg-[#ff8189]/10 px-3 py-1 text-xs font-medium text-[#ffb3b8]">
+                Quota exhausted — upgrade or use BYOM
+              </span>
+            )}
+          </div>
+          {creditLimit !== null && creditLimit > 0 && (
+            <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/[0.07]">
+              <div
+                className={`h-full rounded-full transition-all duration-300 ${
+                  creditRemaining <= 0 ? 'bg-[#ff8189]' : creditRemaining <= creditLimit * 0.2 ? 'bg-[#e5b84a]' : 'bg-[#12dce5]'
+                }`}
+                style={{ width: `${Math.max(0, 100 - creditUsedPct)}%` }}
+              />
+            </div>
+          )}
+        </section>
       )}
 
       {/* Platform plans */}
