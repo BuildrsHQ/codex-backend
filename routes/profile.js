@@ -301,6 +301,7 @@ router.get('/export', authenticateToken, async (req, res) => {
 router.get('/:userId?', authenticateToken, async (req, res) => {
     try {
         const userId = req.params.userId || req.userId;
+        const isSelf = String(userId) === String(req.userId);
         
         const user = await User.findById(userId)
             .select('-password -otp -otpExpires')
@@ -309,10 +310,49 @@ router.get('/:userId?', authenticateToken, async (req, res) => {
         if (!user) {
             return res.status(404).json({ success: false, message: 'User not found' });
         }
+
+        const raw = typeof user.toObject === 'function' ? user.toObject() : { ...user };
+
+        // Other users see a public profile only. The raw doc (and the fully
+        // populated subscription) carries payment customer ids, the encrypted
+        // card authorization token, subscription metadata, provider customer
+        // ids, onboarding invite emails and phone — none of which a peer
+        // profile endpoint should disclose. Even self never receives its own
+        // reusable payment token back over this endpoint.
+        if (!isSelf) {
+            return res.json({
+                success: true,
+                user: {
+                    _id: raw._id,
+                    fullName: raw.fullName,
+                    profilePicture: raw.profilePicture,
+                    bio: raw.bio,
+                    title: raw.title,
+                    location: raw.location,
+                    website: raw.website,
+                    socialLinks: raw.socialLinks,
+                    skills: raw.skills,
+                    status: raw.status,
+                    customStatus: raw.customStatus,
+                    createdAt: raw.createdAt,
+                },
+            });
+        }
+
+        if (raw.subscription && typeof raw.subscription === 'object') {
+            delete raw.subscription.paymentId;
+            delete raw.subscription.customerId;
+            delete raw.subscription.metadata;
+        }
+        delete raw.password;
+        delete raw.otp;
+        delete raw.otpExpires;
+        delete raw.paystackCustomerId;
+        delete raw.flutterwaveCustomerId;
         
         res.json({
             success: true,
-            user
+            user: raw
         });
     } catch (error) {
         return sendInternalError(req, res, error);

@@ -274,9 +274,12 @@ class CodeSearchService {
    */
   async searchByName(query, workspaceId, options = {}) {
     try {
+      // Substring semantics, not a user-supplied pattern: a raw `$regex` can
+      // backtrack catastrophically ((a+)+$). Escape metacharacters and cap.
+      const term = String(query || '').slice(0, 200).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const results = await CodeFile.find({
         company: workspaceId,
-        name: { $regex: query, $options: 'i' }
+        name: { $regex: term, $options: 'i' }
       })
       .select('name path language size')
       .limit(options.limit || 50)
