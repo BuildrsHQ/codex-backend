@@ -619,11 +619,27 @@ router.patch('/executions/:executionId', authenticateToken, async (req, res) => 
             return res.status(404).json({ success: false, message: 'Execution not found' });
         }
 
-        let metadataUpdate = update.metadata && typeof update.metadata === 'object'
-            ? { ...update.metadata }
-            : null;
+        // Server-owned metadata drives billing and approval decisions later
+        // (cancel refunds `creditsCharged`; approve skips validation when
+        // `planOnly`). Never let a PATCH overwrite them wholesale.
+        const SERVER_OWNED_METADATA = new Set([
+            'creditsCharged', 'creditRefunded', 'planOnly', 'provider', 'model',
+            'specId', 'specIds', 'localPrivacyMode', 'taskId', 'projectId',
+            'projectKey', 'fileWorkspaceId', 'agentBranch', 'branch',
+            'baseBranch', 'startedFrom',
+        ]);
+        const currentMetadata = execution.metadata && typeof execution.metadata.toObject === 'function'
+            ? execution.metadata.toObject()
+            : { ...(execution.metadata || {}) };
+        let metadataUpdate = null;
+        if (update.metadata && typeof update.metadata === 'object') {
+            metadataUpdate = { ...currentMetadata };
+            for (const [key, value] of Object.entries(update.metadata)) {
+                if (!SERVER_OWNED_METADATA.has(key)) metadataUpdate[key] = value;
+            }
+        }
         const requestedWorkspaceId = update.workspaceId || update.companyId
-            || metadataUpdate?.workspaceId || metadataUpdate?.companyId;
+            || (update.metadata && update.metadata.workspaceId) || (update.metadata && update.metadata.companyId);
         let workspaceId = null;
         if (requestedWorkspaceId) {
             const access = await assertWorkspaceAccess(requestedWorkspaceId, req.userId);
