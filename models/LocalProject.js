@@ -109,9 +109,8 @@ const localProjectSchema = new mongoose.Schema({
 });
 
 // Update timestamp on save
-localProjectSchema.pre('save', function(next) {
+localProjectSchema.pre('save', function() {
     this.updatedAt = Date.now();
-    next();
 });
 
 // Index for faster queries

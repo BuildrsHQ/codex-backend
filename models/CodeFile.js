@@ -140,12 +140,11 @@ codeFileSchema.add({
     },
 });
 
-codeFileSchema.pre('validate', function(next) {
+codeFileSchema.pre('validate', function() {
     this.name = String(this.name || '').trim();
     this.path = normalizePath(this.path);
     const key = pathKeyFor(this);
     if (key) this.pathKey = key;
-    next();
 });
 
 codeFileSchema.statics.fullPathFor = fullPathFor;
@@ -163,13 +162,12 @@ codeFileSchema.index({ project: 1, updatedAt: -1 });
 codeFileSchema.index({ updatedAt: -1 });
 
 // Update size before saving
-codeFileSchema.pre('save', function(next) {
+codeFileSchema.pre('save', function() {
     if (this.content) {
         this.size = this.encoding === 'base64'
             ? Buffer.byteLength(this.content, 'base64')
             : Buffer.byteLength(this.content, 'utf8');
     }
-    next();
 });
 
 // Auto-index file content into vector memory on save (debounced)

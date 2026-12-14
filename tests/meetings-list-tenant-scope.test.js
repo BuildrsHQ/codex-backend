@@ -44,6 +44,7 @@ const mockMeetings = [
 ];
 
 const mockCapturedFilters = [];
+const mockCapturedLimits = [];
 
 function mockMatches(filter, meeting) {
     if (filter.company !== undefined && String(filter.company) !== String(meeting.company)) return false;
@@ -63,10 +64,18 @@ function mockMatches(filter, meeting) {
 }
 
 function mockChain(list) {
+    const state = {};
     const obj = {
         populate() { return obj; },
         sort() { return obj; },
-        then(resolve) { return Promise.resolve(list).then(resolve); },
+        limit(n) { state.limit = n; mockCapturedLimits.push(n); return obj; },
+        skip(n) { state.skip = n; return obj; },
+        then(resolve) {
+            let out = list;
+            if (state.skip) out = out.slice(state.skip);
+            if (state.limit) out = out.slice(0, state.limit);
+            return Promise.resolve(out).then(resolve);
+        },
     };
     return obj;
 }
@@ -93,6 +102,7 @@ const as = (userId) => ({ Authorization: `Bearer ${token(userId)}` });
 describe('GET /api/meetings tenant scope', () => {
     beforeEach(() => {
         mockCapturedFilters.length = 0;
+        mockCapturedLimits.length = 0;
         clearLivenessCache();
     });
 
@@ -100,6 +110,17 @@ describe('GET /api/meetings tenant scope', () => {
         const res = await request(app).get(`/api/meetings?companyId=${OWN_COMPANY}`).set(as(VIEWER));
         expect(res.status).toBe(200);
         expect(res.body.meetings.map((m) => m._id)).toEqual(['m-workspace']);
+    });
+
+    test('list page size is bounded (default 100, hard cap 500)', async () => {
+        const capped = await request(app).get('/api/meetings?limit=99999').set(as(VIEWER));
+        expect(capped.status).toBe(200);
+        expect(mockCapturedLimits[mockCapturedLimits.length - 1]).toBe(500);
+
+        const page = await request(app).get('/api/meetings?limit=1').set(as(VIEWER));
+        expect(page.status).toBe(200);
+        expect(page.body.meetings).toHaveLength(1);
+        expect(page.body.limit).toBe(1);
     });
 
     test('without companyId the filter is not empty and stays within the caller scope', async () => {

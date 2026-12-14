@@ -6,6 +6,7 @@ const { authenticateToken } = require('../middleware/auth');
 const crypto = require('crypto');
 const Company = require('../models/Company');
 const { notifyMeetingEvent } = require('../utils/notificationTriggers');
+const { boundedLimit } = require('../utils/queryLimits');
 const realtimeBus = require('../utils/realtimeBus');
 
 // Verify user is a member of the company before operating
@@ -179,14 +180,24 @@ router.get('/', authenticateToken, requireCompanyMember, async (req, res) => {
             query.status = { $in: ['scheduled', 'ongoing'] };
         }
         
+        // Bounded page size: an unbounded list lets any member pull (and
+        // populate) every meeting in a busy workspace in one response.
+        const limit = boundedLimit(req.query.limit, 100, 500);
+        const skipRaw = Number.parseInt(req.query.skip, 10);
+        const skip = Number.isFinite(skipRaw) && skipRaw > 0 ? Math.min(skipRaw, 100000) : 0;
+
         const meetings = await MeetingRoom.find(query)
             .populate('host', 'fullName email profilePicture')
             .populate('participants.user', 'fullName email profilePicture')
-            .sort({ scheduledAt: 1 });
+            .sort({ scheduledAt: 1 })
+            .limit(limit)
+            .skip(skip);
         
         res.json({
             success: true,
-            meetings
+            meetings,
+            limit,
+            skip,
         });
     } catch (error) {
         return sendInternalError(req, res, error);
