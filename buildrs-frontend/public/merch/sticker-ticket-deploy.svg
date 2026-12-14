@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 250" width="660" height="250">
+  <title>BuildrsHQ Sticker - Production Boarding Pass Ticket</title>
+  <defs>
+    <linearGradient id="tktBg" x1="0" y1="0" x2="660" y2="250" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0f172a"/>
+      <stop offset="1" stop-color="#070a12"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Perforated Ticket Silhouette -->
+  <path d="M26 14 H468 A16 16 0 0 0 500 14 H634 A14 14 0 0 1 648 28 V222 A14 14 0 0 1 634 236 H500 A16 16 0 0 0 468 236 H26 A14 14 0 0 1 12 222 V28 A14 14 0 0 1 26 14 Z"
+        fill="url(#tktBg)" stroke="#e2e8f0" stroke-width="8" stroke-linejoin="round"/>
+
+  <!-- Perforated Tear Line -->
+  <line x1="484" y1="32" x2="484" y2="218" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 8"/>
+
+  <!-- Left Main Ticket Area (wider cyan pill for DEPLOY PASS // 01) -->
+  <rect x="38" y="38" width="194" height="30" rx="7" fill="#12dce5"/>
+  <text x="135" y="58" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="13" font-weight="700" letter-spacing="1.2" fill="#070a12">DEPLOY PASS // 01</text>
+
+  <text x="454" y="58" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="13" font-weight="600" letter-spacing="2" fill="#748194">BUILDRS · HQ</text>
+
+  <!-- Big Route Typography -->
+  <text x="38" y="134" font-family="'Space Grotesk', Inter, sans-serif" font-size="54" font-weight="700" letter-spacing="-1.5" fill="#ffffff">SPEC</text>
+  <text x="200" y="131" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="38" font-weight="700" fill="#12dce5">→</text>
+  <text x="256" y="134" font-family="'Space Grotesk', Inter, sans-serif" font-size="54" font-weight="700" letter-spacing="-1.5" fill="#ffffff">PROD</text>
+
+  <!-- Ticket Metadata Row -->
+  <text x="38" y="176" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="11" letter-spacing="2" fill="#748194">GATE</text>
+  <text x="38" y="198" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="15" font-weight="600" fill="#e2e8f0">APPROVED</text>
+
+  <text x="178" y="176" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="11" letter-spacing="2" fill="#748194">RUNTIME</text>
+  <text x="178" y="198" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="15" font-weight="600" fill="#12dce5">LIVE</text>
+
+  <text x="298" y="176" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="11" letter-spacing="2" fill="#748194">ROLLBACK</text>
+  <text x="298" y="198" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="15" font-weight="600" fill="#e2e8f0">1-CLICK</text>
+
+  <!-- Right Stub Barcode -->
+  <g transform="translate(514, 46)">
+    <rect x="0" y="0" width="6" height="118" fill="#e2e8f0"/>
+    <rect x="12" y="0" width="3" height="118" fill="#748194"/>
+    <rect x="20" y="0" width="9" height="118" fill="#12dce5"/>
+    <rect x="34" y="0" width="4" height="118" fill="#e2e8f0"/>
+    <rect x="44" y="0" width="11" height="118" fill="#e2e8f0"/>
+    <rect x="61" y="0" width="3" height="118" fill="#748194"/>
+    <rect x="70" y="0" width="8" height="118" fill="#12dce5"/>
+    <rect x="84" y="0" width="5" height="118" fill="#e2e8f0"/>
+    <rect x="94" y="0" width="4" height="118" fill="#748194"/>
+    <text x="49" y="148" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="13" font-weight="600" letter-spacing="2" fill="#748194">PROD-001</text>
+  </g>
+</svg>

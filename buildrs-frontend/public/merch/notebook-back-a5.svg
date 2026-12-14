@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1480 2100" width="1480" height="2100">
+  <title>BuildrsHQ A5 Notebook Back Cover - Hardware Spec Colophon</title>
+  <defs>
+    <linearGradient id="backBg" x1="0" y1="0" x2="1480" y2="2100" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0b101b"/>
+      <stop offset="1" stop-color="#05070c"/>
+    </linearGradient>
+    <pattern id="backDots" width="48" height="48" patternUnits="userSpaceOnUse">
+      <circle cx="24" cy="24" r="1.4" fill="#748194" fill-opacity="0.18"/>
+    </pattern>
+  </defs>
+
+  <rect x="0" y="0" width="1480" height="2100" fill="url(#backBg)"/>
+  <rect x="0" y="0" width="1480" height="2100" fill="url(#backDots)"/>
+
+  <!-- Spine Crease on Right Edge (Back Cover) -->
+  <line x1="1384" y1="0" x2="1384" y2="2100" stroke="#1e293b" stroke-width="2.5"/>
+
+  <!-- Subtle Peeking Mascot Resting on Top Architectural Rule -->
+  <g transform="translate(1060, 210) scale(1.45)">
+    <path d="M46 22 L62 22 L62 74 L46 74 C32.745 74 22 63.255 22 50 L22 46 C22 32.745 32.745 22 46 22 Z" fill="#12dce5" opacity="0.85"/>
+    <rect x="62" y="22" width="28" height="52" fill="#089bc2" opacity="0.85"/>
+    <rect x="90" y="22" width="16" height="20" fill="#062666"/>
+    <path d="M80 38 L118 38 L118 50 C118 63.255 107.255 74 94 74 L80 74 Z" fill="#052158"/>
+    <rect x="36" y="33" width="68" height="34" rx="15" fill="#050912" stroke="#12dce5" stroke-opacity="0.5" stroke-width="1.3"/>
+    <rect x="49" y="44" width="9" height="11" rx="4.5" fill="#2afaf0"/>
+    <rect x="81" y="44" width="9" height="11" rx="4.5" fill="#2afaf0"/>
+  </g>
+  <line x1="140" y1="318" x2="1280" y2="318" stroke="#1e293b" stroke-width="2"/>
+  <text x="140" y="294" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="22" font-weight="600" letter-spacing="4" fill="#748194">// BUILT FOR ENGINEERS WHO SHIP</text>
+
+  <!-- Minimalist Hardware-Style Colophon Spec Plate at Bottom -->
+  <rect x="140" y="1560" width="1140" height="360" rx="18" fill="#0a101d" stroke="#1e293b" stroke-width="2"/>
+  <line x1="140" y1="1645" x2="1280" y2="1645" stroke="#1e293b" stroke-width="2"/>
+  <text x="186" y="1614" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="22" font-weight="700" letter-spacing="4" fill="#12dce5">HARDWARE SPECIFICATION // SPEC-BOOK-A5</text>
+
+  <!-- Spec Rows -->
+  <g font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="22">
+    <text x="186" y="1720" fill="#748194">DIMENSIONS</text>
+    <text x="460" y="1720" fill="#e2e8f0">148 × 210 MM (A5)</text>
+
+    <text x="186" y="1784" fill="#748194">INTERIOR</text>
+    <text x="460" y="1784" fill="#e2e8f0">5MM ARCHITECTURAL DOT-GRID</text>
+
+    <text x="186" y="1848" fill="#748194">WORKSPACE</text>
+    <text x="460" y="1848" fill="#12dce5">BUILDRSHQ.DEV</text>
+  </g>
+
+  <!-- Clean Graphic Barcode on Right Side of Spec Plate -->
+  <g transform="translate(1020, 1690)">
+    <rect x="0" y="0" width="6" height="120" fill="#e2e8f0"/>
+    <rect x="14" y="0" width="3" height="120" fill="#748194"/>
+    <rect x="24" y="0" width="10" height="120" fill="#12dce5"/>
+    <rect x="42" y="0" width="4" height="120" fill="#e2e8f0"/>
+    <rect x="54" y="0" width="12" height="120" fill="#e2e8f0"/>
+    <rect x="74" y="0" width="3" height="120" fill="#748194"/>
+    <rect x="85" y="0" width="8" height="120" fill="#12dce5"/>
+    <rect x="102" y="0" width="5" height="120" fill="#e2e8f0"/>
+    <rect x="115" y="0" width="4" height="120" fill="#748194"/>
+    <rect x="128" y="0" width="10" height="120" fill="#e2e8f0"/>
+    <rect x="146" y="0" width="4" height="120" fill="#12dce5"/>
+    <text x="75" y="156" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="18" font-weight="600" letter-spacing="3" fill="#748194">BHQ-01</text>
+  </g>
+</svg>

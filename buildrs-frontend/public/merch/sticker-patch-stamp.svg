@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 420" width="420" height="420">
+  <title>BuildrsHQ Sticker - Mission Patch SHIP &gt; TALK</title>
+  <defs>
+    <linearGradient id="hexBg" x1="0" y1="0" x2="420" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0f172a"/>
+      <stop offset="1" stop-color="#050811"/>
+    </linearGradient>
+    <linearGradient id="hexRim" x1="0" y1="0" x2="420" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2afaf0"/>
+      <stop offset="0.5" stop-color="#12dce5"/>
+      <stop offset="1" stop-color="#0a4a8f"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Hexagon Mission Badge -->
+  <polygon points="210,16 382,114 382,306 210,404 38,306 38,114"
+           fill="url(#hexBg)" stroke="#e2e8f0" stroke-width="10" stroke-linejoin="round"/>
+  <!-- Inner stitched cyan ring -->
+  <polygon points="210,32 368,122 368,298 210,388 52,298 52,122"
+           fill="none" stroke="url(#hexRim)" stroke-width="3.5" stroke-dasharray="10 6" stroke-linejoin="round"/>
+
+  <!-- Subtle Blueprint Circuit Lines -->
+  <path d="M84 152 L134 152 L152 134 M336 152 L286 152 L268 134" stroke="#1e293b" stroke-width="2.5" fill="none"/>
+  <path d="M84 268 L134 268 L152 286 M336 268 L286 268 L268 286" stroke="#1e293b" stroke-width="2.5" fill="none"/>
+  <circle cx="84" cy="152" r="4" fill="#12dce5" opacity="0.55"/>
+  <circle cx="336" cy="152" r="4" fill="#12dce5" opacity="0.55"/>
+  <circle cx="84" cy="268" r="4" fill="#12dce5" opacity="0.55"/>
+  <circle cx="336" cy="268" r="4" fill="#12dce5" opacity="0.55"/>
+
+  <!-- Top Mission Header -->
+  <text x="210" y="96" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="13" font-weight="600" letter-spacing="3" fill="#748194">BUILDERS ONLY</text>
+
+  <!-- Central Bold Statement -->
+  <text x="210" y="202" text-anchor="middle" font-family="'Space Grotesk', Inter, sans-serif" font-size="60" font-weight="700" letter-spacing="-1.5" fill="#ffffff">SHIP</text>
+  <text x="210" y="252" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="36" font-weight="700" fill="#12dce5">&gt; TALK</text>
+
+  <!-- Bottom Coordinate Stamp (wider pill + clean padding) -->
+  <rect x="98" y="298" width="224" height="34" rx="17" fill="#0b1829" stroke="#12dce5" stroke-width="1.5" stroke-opacity="0.6"/>
+  <text x="210" y="320" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="13" font-weight="600" letter-spacing="1.8" fill="#12dce5">SPEC · BUILD · LIVE</text>
+</svg>

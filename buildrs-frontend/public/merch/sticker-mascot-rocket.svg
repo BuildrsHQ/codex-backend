@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 460" width="420" height="460">
+  <title>BuildrsHQ Sticker - Rocket Mascot SHIPPED</title>
+  <defs>
+    <linearGradient id="shipBg" x1="0" y1="0" x2="420" y2="460" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#111a2e"/>
+      <stop offset="1" stop-color="#070a12"/>
+    </linearGradient>
+    <linearGradient id="mCyan" x1="22" y1="22" x2="72" y2="76" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2afaf0"/>
+      <stop offset="1" stop-color="#12dce5"/>
+    </linearGradient>
+    <linearGradient id="mTeal" x1="56" y1="22" x2="96" y2="76" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0ec2db"/>
+      <stop offset="1" stop-color="#089bc2"/>
+    </linearGradient>
+    <linearGradient id="mNavy" x1="76" y1="36" x2="118" y2="76" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0a468a"/>
+      <stop offset="1" stop-color="#051f52"/>
+    </linearGradient>
+    <linearGradient id="mVisor" x1="36" y1="36" x2="104" y2="68" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0b1322"/>
+      <stop offset="1" stop-color="#04070e"/>
+    </linearGradient>
+    <linearGradient id="flame" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2afaf0"/>
+      <stop offset="0.5" stop-color="#12dce5"/>
+      <stop offset="1" stop-color="#089bc2" stop-opacity="0.2"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Die-cut vinyl sticker outer contour (white peel edge + dark badge) -->
+  <path d="M210 18 C320 18 394 88 394 202 C394 294 344 358 274 388 L292 436 L128 436 L146 388 C76 358 26 294 26 202 C26 88 100 18 210 18 Z"
+        fill="url(#shipBg)" stroke="#e2e8f0" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M210 26 C314 26 384 94 384 202 C384 288 338 350 266 380 L282 426 L138 426 L154 380 C82 350 36 288 36 202 C36 94 106 26 210 26 Z"
+        fill="none" stroke="#12dce5" stroke-width="2" stroke-opacity="0.45"/>
+
+  <!-- Starfield / Speed lines -->
+  <circle cx="88" cy="112" r="3" fill="#22f7ec" opacity="0.8"/>
+  <circle cx="332" cy="96" r="2.5" fill="#ffffff" opacity="0.7"/>
+  <circle cx="342" cy="240" r="3" fill="#12dce5" opacity="0.7"/>
+  <path d="M74 220 L74 260" stroke="#12dce5" stroke-width="2.5" stroke-linecap="round" opacity="0.45"/>
+  <path d="M348 164 L348 212" stroke="#12dce5" stroke-width="2.5" stroke-linecap="round" opacity="0.45"/>
+  <path d="M98 76 L106 84 M106 76 L98 84" stroke="#22f7ec" stroke-width="2" stroke-linecap="round" opacity="0.75"/>
+
+  <!-- Mascot flying upward at slight hero tilt -->
+  <g transform="translate(52, 42) scale(2.25) rotate(-5 70 70)">
+    <!-- Thruster Flame -->
+    <path d="M56 108 L70 144 L84 108 Z" fill="url(#flame)"/>
+    <path d="M63 108 L70 130 L77 108 Z" fill="#ffffff" opacity="0.85"/>
+
+    <!-- Legs tucked in flight -->
+    <rect x="52" y="99" width="12" height="12" rx="5" fill="#06316e"/>
+    <rect x="76" y="99" width="12" height="12" rx="5" fill="#052158"/>
+
+    <!-- Stepped Torso -->
+    <rect x="44" y="74" width="52" height="30" rx="11" fill="url(#mNavy)" stroke="#12dce5" stroke-opacity="0.35" stroke-width="1.2"/>
+    <rect x="48" y="78" width="22" height="12" rx="4" fill="#0c9bb8" opacity="0.75"/>
+    <circle cx="81" cy="89" r="4.5" fill="#2afaf0"/>
+
+    <!-- Left Arm -->
+    <rect x="26" y="77" width="16" height="11" rx="5.5" fill="#0a548d"/>
+    <circle cx="26" cy="82.5" r="5" fill="#12dce5"/>
+
+    <!-- Right Arm + Approval Shield -->
+    <g transform="rotate(-22 98 84)">
+      <rect x="98" y="78" width="16" height="11" rx="5.5" fill="#08729e"/>
+      <circle cx="114" cy="83.5" r="5" fill="#12dce5"/>
+      <g transform="translate(107, 54)">
+        <path d="M12 0 L24 5 V13 C24 20 18.5 25.5 12 28 C5.5 25.5 0 20 0 13 V5 Z" fill="#0d1b2e" stroke="#2afaf0" stroke-width="2"/>
+        <path d="M7 14 L10.5 17.5 L17.5 10" stroke="#2afaf0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </g>
+
+    <!-- Modular Head -->
+    <path d="M22 48 L22 57 C22 70.255 32.745 81 46 81 L94 81 C107.255 81 118 70.255 118 57 L118 48 Z" fill="#031238"/>
+    <path d="M46 22 L62 22 L62 74 L46 74 C32.745 74 22 63.255 22 50 L22 46 C22 32.745 32.745 22 46 22 Z" fill="url(#mCyan)"/>
+    <rect x="62" y="22" width="28" height="52" fill="url(#mTeal)"/>
+    <rect x="90" y="22" width="16" height="20" fill="#062666"/>
+    <path d="M80 38 L118 38 L118 50 C118 63.255 107.255 74 94 74 L80 74 Z" fill="url(#mNavy)"/>
+
+    <!-- Dark Visor + Happy/Focused Eyes -->
+    <rect x="36" y="33" width="68" height="34" rx="15" fill="url(#mVisor)" stroke="#12dce5" stroke-opacity="0.55" stroke-width="1.3"/>
+    <rect x="44" y="36" width="52" height="4" rx="2" fill="#ffffff" opacity="0.14"/>
+    <!-- Glowing Cyan Eyes (focused arc/pill) -->
+    <rect x="49" y="43" width="11" height="13" rx="5.5" fill="#2afaf0"/>
+    <rect x="80" y="43" width="11" height="13" rx="5.5" fill="#2afaf0"/>
+    <circle cx="52" cy="47" r="2.2" fill="#ffffff"/>
+    <circle cx="83" cy="47" r="2.2" fill="#ffffff"/>
+  </g>
+
+  <!-- Bold Angled Banner Ribbon -->
+  <g transform="translate(210, 392) rotate(-3)">
+    <rect x="-112" y="-26" width="224" height="50" rx="12" fill="#12dce5" stroke="#070a12" stroke-width="4"/>
+    <text x="0" y="8" text-anchor="middle" font-family="'Space Grotesk', Inter, sans-serif" font-size="29" font-weight="700" letter-spacing="1.5" fill="#070a12">SHIPPED.</text>
+  </g>
+</svg>

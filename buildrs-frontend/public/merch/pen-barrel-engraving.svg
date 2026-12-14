@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 180" width="980" height="180">
+  <title>BuildrsHQ Pen Barrel - Architectural Micro-Ruler &amp; Engraving</title>
+  <rect x="0" y="0" width="980" height="180" rx="22" fill="#070a12"/>
+
+  <!-- Subtle Precision Ruler Ticks Along Top Edge of Barrel -->
+  <g stroke="#334155" stroke-width="1.5">
+    <line x1="60" y1="22" x2="60" y2="36"/><line x1="80" y1="22" x2="80" y2="30"/><line x1="100" y1="22" x2="100" y2="30"/>
+    <line x1="120" y1="22" x2="120" y2="30"/><line x1="140" y1="22" x2="140" y2="30"/><line x1="160" y1="22" x2="160" y2="40" stroke="#12dce5"/>
+    <line x1="180" y1="22" x2="180" y2="30"/><line x1="200" y1="22" x2="200" y2="30"/><line x1="220" y1="22" x2="220" y2="30"/>
+    <line x1="240" y1="22" x2="240" y2="30"/><line x1="260" y1="22" x2="260" y2="36"/>
+    <line x1="720" y1="22" x2="720" y2="36"/><line x1="740" y1="22" x2="740" y2="30"/><line x1="760" y1="22" x2="760" y2="30"/>
+    <line x1="780" y1="22" x2="780" y2="30"/><line x1="800" y1="22" x2="800" y2="30"/><line x1="820" y1="22" x2="820" y2="40" stroke="#12dce5"/>
+    <line x1="840" y1="22" x2="840" y2="30"/><line x1="860" y1="22" x2="860" y2="30"/><line x1="880" y1="22" x2="880" y2="30"/>
+    <line x1="900" y1="22" x2="900" y2="30"/><line x1="920" y1="22" x2="920" y2="36"/>
+  </g>
+
+  <!-- Engraving Zone -->
+  <g transform="translate(64, 58)">
+    <!-- Minimalist Visor Icon -->
+    <rect x="0" y="10" width="70" height="38" rx="14" fill="none" stroke="#12dce5" stroke-width="3"/>
+    <circle cx="22" cy="29" r="5" fill="#2afaf0"/>
+    <circle cx="48" cy="29" r="5" fill="#2afaf0"/>
+
+    <!-- Wordmark -->
+    <text x="94" y="42" font-family="'Space Grotesk', Inter, sans-serif" font-size="38" font-weight="700" letter-spacing="-0.8" fill="#ffffff">Buildrs</text>
+    <text x="234" y="40" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="22" font-weight="600" letter-spacing="4" fill="#12dce5">· HQ</text>
+
+    <!-- Technical Divider & Coordinates -->
+    <line x1="348" y1="14" x2="348" y2="46" stroke="#334155" stroke-width="2"/>
+    <text x="376" y="37" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="20" font-weight="600" letter-spacing="2.5" fill="#94a3b8">SPEC → PROD</text>
+
+    <!-- Domain -->
+    <text x="852" y="37" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="19" font-weight="500" letter-spacing="2" fill="#64748b">buildrshq.dev</text>
+  </g>
+</svg>
