@@ -69,7 +69,7 @@ async function processNextEmailJob() {
       },
       $inc: { attempts: 1 },
     },
-    { new: true, sort: { availableAt: 1, createdAt: 1 } }
+    { returnDocument: 'after', sort: { availableAt: 1, createdAt: 1 } }
   );
   if (!job) return false;
 

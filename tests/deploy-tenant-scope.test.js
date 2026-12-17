@@ -231,7 +231,7 @@ describe('deployment tenant scoping', () => {
             expect.objectContaining({
                 $set: expect.objectContaining({ status: 'building', buildRunId: expect.any(String) }),
             }),
-            { new: true }
+            { returnDocument: 'after' }
         );
     });
 

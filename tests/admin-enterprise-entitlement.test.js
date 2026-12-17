@@ -153,7 +153,7 @@ describe('POST /api/admin/entitlements/:userId/enterprise', () => {
                 endDate: new Date('2027-10-24T00:00:00.000Z'),
                 cancelAtPeriodEnd: false,
             }),
-            expect.objectContaining({ upsert: true, new: true })
+            expect.objectContaining({ upsert: true, returnDocument: 'after' })
         );
     });
 

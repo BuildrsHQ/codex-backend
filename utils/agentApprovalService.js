@@ -86,7 +86,7 @@ async function approveExecution({
         status: { $in: ['awaiting_review', 'awaiting_approval'] },
       },
     { $set: { status: 'approving', approvalStartedAt: new Date() } },
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!claim) {
     return conflict(
@@ -341,7 +341,7 @@ async function rejectExecution({
   const claim = await AgentExecution.findOneAndUpdate(
     { _id: execution._id, status: { $in: ['awaiting_review', 'awaiting_approval'] } },
     { $set: { status: 'rejecting' } },
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!claim) {
     return conflict('This execution is not awaiting review', { execution });

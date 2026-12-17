@@ -721,7 +721,7 @@ async function claimProvisioning(projectId) {
                 provisioningError: ''
             }
         },
-        { new: true }
+        { returnDocument: 'after' }
     );
 }
 
@@ -735,7 +735,7 @@ async function markFailed(projectId, error) {
                 provisioningError: safeProvisioningMessage(error)
             }
         },
-        { new: true }
+        { returnDocument: 'after' }
     );
 }
 
@@ -771,7 +771,7 @@ async function provisionProject(projectId, userId) {
                     provisionedFileCount: fileCount
                 }
             },
-            { new: true }
+            { returnDocument: 'after' }
         );
         realtimeBus.emitProjectUpdate(userId || project.userId, {
             projectId: String(project._id),

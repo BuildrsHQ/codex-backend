@@ -47,7 +47,7 @@ const CLAIMABLE_FROM = sourcesFor(STATES.PROCESSING);
 
 /** Record a duplicate delivery without a read-modify-write. */
 async function countDuplicate(key) {
-  const row = await WebhookEvent.findOneAndUpdate(key, { $inc: { duplicateCount: 1 } }, { new: true });
+  const row = await WebhookEvent.findOneAndUpdate(key, { $inc: { duplicateCount: 1 } }, { returnDocument: 'after' });
   return row ? row.duplicateCount : undefined;
 }
 
@@ -104,7 +104,7 @@ async function processWebhookOnce({ provider, eventType = '', reference, kind, a
         $set: { status: STATES.PROCESSING, claimedAt: at, lastAttemptAt: at, eventId, eventType, kind: classifiedKind },
         $inc: { attempts: 1 },
       },
-      { new: true }
+      { returnDocument: 'after' }
     );
 
     if (!record) {

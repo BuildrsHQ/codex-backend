@@ -52,7 +52,7 @@ router.post('/:id/read', route(async (req) => {
     if (!mongoose.isValidObjectId(req.params.id)) {
         const e = new Error('Invalid notification id'); e.statusCode = 400; e.code = 'INVALID_ID'; throw e;
     }
-    const n = await AdminNotification.findByIdAndUpdate(req.params.id, { $addToSet: { readBy: req.admin.id } }, { new: true }).lean();
+    const n = await AdminNotification.findByIdAndUpdate(req.params.id, { $addToSet: { readBy: req.admin.id } }, { returnDocument: 'after' }).lean();
     if (!n) { const e = new Error('Notification not found'); e.statusCode = 404; e.code = 'NOT_FOUND'; throw e; }
     return view(n, req.admin.id);
 }, 'Could not update the notification'));

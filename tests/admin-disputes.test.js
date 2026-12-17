@@ -92,7 +92,7 @@ describe('disputeService.listCases', () => {
         ]),
       }),
       { $set: { disputeNumber: 'DSP-0001' } },
-      { new: true }
+      { returnDocument: 'after' }
     );
 
     expect(result.cases).toHaveLength(1);

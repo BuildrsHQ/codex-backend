@@ -38,7 +38,7 @@ async function meterExecution(executionId) {
   const claimed = await AgentExecution.findOneAndUpdate(
     { _id: executionId, computeHoursMeteredAt: null },
     { $set: { computeHoursMeteredAt: new Date(), computeHours: hours } },
-    { new: false }
+    { returnDocument: 'before' }
   );
   if (!claimed) return { metered: false, reason: 'already metered' };
 

@@ -1151,7 +1151,7 @@ router.get('/callback', async (req, res) => {
                 accountLogin: githubUser.login,
                 connectedAt: new Date()
             },
-            { upsert: true, new: true }
+            { upsert: true, returnDocument: 'after' }
         );
 
         // Redirect back to your frontend settings page

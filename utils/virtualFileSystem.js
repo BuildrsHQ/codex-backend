@@ -200,7 +200,7 @@ class VirtualFileSystem {
         size: Buffer.byteLength(content, 'utf8'),
         updatedAt: new Date()
       },
-      { new: true }
+      { returnDocument: 'after' }
     ).lean();
 
     if (!file) {

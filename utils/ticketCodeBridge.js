@@ -97,7 +97,7 @@ Return JSON only with this schema:
                 linkedFiles,
                 analyzedAt: new Date()
             },
-            { new: true }
+            { returnDocument: 'after' }
         );
         
         return updatedAnalysis;
@@ -105,7 +105,7 @@ Return JSON only with this schema:
         await TicketAnalysis.findOneAndUpdate(
             { ticketId, userId },
             { analysisStatus: 'failed' },
-            { new: true }
+            { returnDocument: 'after' }
         );
         throw error;
     }

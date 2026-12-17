@@ -170,7 +170,7 @@ async function verifyChallenge(token, code, purpose) {
     const counted = await TwoFactorChallenge.findOneAndUpdate(
         { _id: challenge._id, attempts: { $lt: MAX_ATTEMPTS }, consumedAt: null },
         { $inc: { attempts: 1 } },
-        { new: true }
+        { returnDocument: 'after' }
     );
     if (!counted) throw httpError('Too many incorrect codes. Please sign in again.', 401, 'CHALLENGE_INVALID');
 

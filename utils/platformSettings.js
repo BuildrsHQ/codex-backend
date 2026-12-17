@@ -180,7 +180,7 @@ async function applyUpdate(set, adminId) {
     const doc = await model().findOneAndUpdate(
         { key: 'platform' },
         { $set: { ...set, updatedBy: adminId || null }, $setOnInsert: { key: 'platform' } },
-        { new: true, upsert: true, setDefaultsOnInsert: true, runValidators: true }
+        { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true, runValidators: true }
     ).lean();
     cache = plain(doc);
     cacheExpires = Date.now() + CACHE_TTL_MS;

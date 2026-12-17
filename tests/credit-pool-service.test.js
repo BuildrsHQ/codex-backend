@@ -91,7 +91,7 @@ describe('deductCredits', () => {
     expect(Subscription.findOneAndUpdate).toHaveBeenCalledWith(
       { userId: 'u1', type: 'personal', 'creditPool.usedThisMonth': { $lte: 19 } },
       { $inc: { 'creditPool.usedThisMonth': 1 } },
-      { new: true }
+      { returnDocument: 'after' }
     );
     expect(result).toMatchObject({ success: true, overage: false, remaining: 14, amountDeducted: 1 });
   });
@@ -121,7 +121,7 @@ describe('deductCredits', () => {
     expect(Subscription.findOneAndUpdate).toHaveBeenCalledWith(
       { userId: 'u1', type: 'personal' },
       { $inc: { 'creditPool.usedThisMonth': 1 } },
-      { new: true }
+      { returnDocument: 'after' }
     );
     expect(result).toMatchObject({ success: true, overage: true, remaining: 0 });
   });
@@ -160,7 +160,7 @@ describe('refundCredits', () => {
     expect(Subscription.findOneAndUpdate).toHaveBeenCalledWith(
       { userId: 'u1', 'creditPool.usedThisMonth': { $gte: 1 } },
       { $inc: { 'creditPool.usedThisMonth': -1 } },
-      { new: true }
+      { returnDocument: 'after' }
     );
     expect(result).toMatchObject({ success: true, amountRefunded: 1, remaining: 16 });
   });
@@ -217,7 +217,7 @@ describe('deductComputeHours overage', () => {
           'cloudComputeHours.overageAmountMinor': 0,
         },
       },
-      { new: true }
+      { returnDocument: 'after' }
     );
     expect(result).toMatchObject({ success: true, overage: false, remaining: 3, hoursDeducted: 2 });
   });
@@ -241,7 +241,7 @@ describe('deductComputeHours overage', () => {
           'cloudComputeHours.overageAmountMinor': 0,
         },
       },
-      { new: true }
+      { returnDocument: 'after' }
     );
     expect(result).toMatchObject({ success: true, hoursDeducted: 2 });
   });
@@ -265,7 +265,7 @@ describe('deductComputeHours overage', () => {
           'cloudComputeHours.overageAmountMinor': 0,
         },
       },
-      { new: true }
+      { returnDocument: 'after' }
     );
     expect(result).toMatchObject({
       success: true,

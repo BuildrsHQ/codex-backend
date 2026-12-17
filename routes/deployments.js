@@ -137,7 +137,7 @@ async function startReleaseOperation(req, res, deployment, {
                 steps: OPERATION_STEPS(),
             },
         },
-        { new: true }
+        { returnDocument: 'after' }
     );
     if (!claimed) {
         return res.status(409).json({ error: 'A deployment for this app is already running.' });
@@ -223,7 +223,7 @@ async function startReleaseOperation(req, res, deployment, {
                     } : {}),
                     $unset: { buildRunId: 1 },
                 },
-                { new: true }
+                { returnDocument: 'after' }
             );
             if (!completed) return;
             emitUpdate({
@@ -270,7 +270,7 @@ async function startReleaseOperation(req, res, deployment, {
                     },
                     $unset: { buildRunId: 1 },
                 },
-                { new: true }
+                { returnDocument: 'after' }
             );
             if (!failed) return;
             emitUpdate({
@@ -618,7 +618,7 @@ router.post('/', authenticateToken, enforceDeploymentLimit(), async (req, res) =
                         },
                     },
                 },
-                { new: true }
+                { returnDocument: 'after' }
             );
             if (!deployment) {
                 return res.status(409).json({ error: 'A deployment for this subdomain is already running.' });
@@ -866,7 +866,7 @@ router.post('/', authenticateToken, enforceDeploymentLimit(), async (req, res) =
                             },
                             $unset: { buildRunId: 1 },
                         },
-                        { new: true }
+                        { returnDocument: 'after' }
                     );
                     if (!failedDeployment) {
                         await finishCancelledBuild();
@@ -1071,7 +1071,7 @@ router.post('/', authenticateToken, enforceDeploymentLimit(), async (req, res) =
                         } : {}),
                         $unset: { buildRunId: 1 },
                     },
-                    { new: true }
+                    { returnDocument: 'after' }
                 );
                 if (!completed) {
                     finished = true;
@@ -1417,7 +1417,7 @@ router.delete('/:id', authenticateToken, async (req, res) => {
                     buildRunId: stopRunId,
                 },
             },
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!stopping) {
             return res.status(409).json({ message: 'Deployment state changed. Refresh and try again.' });

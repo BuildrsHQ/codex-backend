@@ -16,7 +16,7 @@ async function nextSequence(name, start = 1) {
     const doc = await Counter.findOneAndUpdate(
         { _id: name },
         { $inc: { seq: 1 } },
-        { new: true, upsert: true, setDefaultsOnInsert: true }
+        { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true }
     ).lean();
     // First allocation starts at `start` (e.g. 10001) rather than 1.
     return (Number(doc?.seq) || 1) + Math.max(0, start - 1);

@@ -440,7 +440,7 @@ describe('agent-v1 workspace authorization', () => {
       expect.objectContaining({
         $set: expect.objectContaining({ agentSessionId: expect.anything() }),
       }),
-      { new: true }
+      { returnDocument: 'after' }
     );
     expect(AgentExecution.deleteOne).toHaveBeenCalledTimes(1);
     expect(gitService.removeAgentWorktree).toHaveBeenCalledTimes(1);

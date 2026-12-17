@@ -327,7 +327,7 @@ router.get('/callback', async (req, res) => {
                 workspaceName: data.workspace_name,
                 connectedAt: new Date()
             },
-            { upsert: true, new: true }
+            { upsert: true, returnDocument: 'after' }
         );
 
         // Redirect back to your frontend settings page

@@ -132,7 +132,7 @@ describe('AuthLockout.recordFailure is atomic', () => {
     expect(spy).toHaveBeenCalledWith(
       { key: 'user@x.io' },
       expect.objectContaining({ $inc: { failures: 1 } }),
-      expect.objectContaining({ upsert: true, new: true })
+      expect.objectContaining({ upsert: true, returnDocument: 'after' })
     );
     expect(res).toEqual({ locked: false });
   });

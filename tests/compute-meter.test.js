@@ -58,7 +58,7 @@ describe('compute-hour metering', () => {
     expect(AgentExecution.findOneAndUpdate).toHaveBeenCalledWith(
       { _id: 'exec-1', computeHoursMeteredAt: null },
       { $set: expect.objectContaining({ computeHours: 2 }) },
-      { new: false }
+      { returnDocument: 'before' }
     );
     expect(CreditPoolService.deductComputeHours).toHaveBeenCalledWith(
       '507f1f77bcf86cd799439011',

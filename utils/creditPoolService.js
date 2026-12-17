@@ -179,7 +179,7 @@ class CreditPoolService {
         const updated = await Subscription.findOneAndUpdate(
             filter,
             { $inc: { 'creditPool.usedThisMonth': amount } },
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!updated) {
             return {
@@ -259,7 +259,7 @@ class CreditPoolService {
         const updated = await Subscription.findOneAndUpdate(
             { userId, 'creditPool.usedThisMonth': { $gte: amount } },
             { $inc: { 'creditPool.usedThisMonth': -amount } },
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!updated) {
             return { success: false, message: 'No charged credits to refund', remaining: 0 };
@@ -332,7 +332,7 @@ class CreditPoolService {
                     'cloudComputeHours.overageAmountMinor': overageAmountMinor
                 }
             },
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!updated) {
             return { success: false, message: 'No subscription found', remaining: 0 };
