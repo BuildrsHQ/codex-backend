@@ -101,7 +101,7 @@ describe('approveExecution', () => {
     expect(AgentExecution.findOneAndUpdate).toHaveBeenCalledWith(
       expect.objectContaining({ status: 'approving', approvalStartedAt: stale.approvalStartedAt }),
       expect.objectContaining({ $set: expect.objectContaining({ status: 'approving', approvalStartedAt: expect.any(Date) }) }),
-      { new: true }
+      { returnDocument: 'after' }
     );
   });
 
@@ -118,7 +118,7 @@ describe('approveExecution', () => {
     expect(AgentExecution.findOneAndUpdate).toHaveBeenCalledWith(
       expect.objectContaining({ status: { $in: ['awaiting_review', 'awaiting_approval'] } }),
       expect.anything(),
-      { new: true }
+      { returnDocument: 'after' }
     );
   });
 

@@ -53,7 +53,7 @@ test('atomically claims and completes a queued welcome email', async () => {
       $set: expect.objectContaining({ status: 'processing', lockToken: expect.any(String) }),
       $inc: { attempts: 1 },
     }),
-    expect.objectContaining({ new: true })
+    expect.objectContaining({ returnDocument: 'after' })
   );
   expect(emailService.sendTrialWelcomeEmail).toHaveBeenCalledTimes(1);
   expect(EmailJob.updateOne).toHaveBeenCalledWith(

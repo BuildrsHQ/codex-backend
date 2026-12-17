@@ -98,7 +98,7 @@ test('simultaneous member invites claim only one slot and do not duplicate membe
     expect.objectContaining({
       $addToSet: { members: expect.objectContaining({ user: INVITEE_ID, role: 'member' }) },
     }),
-    { new: true }
+    { returnDocument: 'after' }
   );
   expect(TeamActivity.create).toHaveBeenCalledTimes(1);
 });

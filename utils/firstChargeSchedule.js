@@ -41,7 +41,7 @@ async function scheduleFirstCharge({
     return await BillingSchedule.findOneAndUpdate(
       { idempotencyKey },
       { $setOnInsert: fields },
-      { new: true, upsert: true, setDefaultsOnInsert: true }
+      { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true }
     );
   } catch (error) {
     if (error.code !== 11000) throw error;

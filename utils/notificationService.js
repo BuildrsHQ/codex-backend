@@ -295,7 +295,7 @@ class NotificationService {
         return Notification.findOneAndUpdate(
             { _id: notificationId, userId: idOf(userId) },
             { read: true, readAt: new Date() },
-            { new: true }
+            { returnDocument: 'after' }
         ).lean();
     }
 
@@ -304,7 +304,7 @@ class NotificationService {
         return Notification.findOneAndUpdate(
             { _id: notificationId, userId: idOf(userId) },
             { read: false, readAt: null },
-            { new: true }
+            { returnDocument: 'after' }
         ).lean();
     }
 

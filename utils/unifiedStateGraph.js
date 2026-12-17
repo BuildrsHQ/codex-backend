@@ -197,7 +197,7 @@ class UnifiedStateGraph extends EventEmitter {
             title: node.data.title
         };
 
-        return TeamTask.findByIdAndUpdate(taskId, update, { new: true });
+        return TeamTask.findByIdAndUpdate(taskId, update, { returnDocument: 'after' });
     }
 
     // ─── Terminal State ─────────────────────────────────────────

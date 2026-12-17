@@ -14,7 +14,7 @@ async function notifyAdmins({ type, severity = 'info', title, message = '', link
             doc = await AdminNotification.findOneAndUpdate(
                 { dedupeKey },
                 { $setOnInsert: { type, severity, title, message, link, dedupeKey } },
-                { upsert: true, new: true, setDefaultsOnInsert: true }
+                { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
             );
         } else {
             doc = await AdminNotification.create({ type, severity, title, message, link });

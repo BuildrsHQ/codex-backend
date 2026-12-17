@@ -159,7 +159,7 @@ async function activateCheckoutSubscription({
                     providerCustomerId: customerId ? String(customerId) : null,
                     providerSubscriptionId: reference || (transactionId ? String(transactionId) : null),
                 },
-                { new: true, upsert: true, setDefaultsOnInsert: true }
+                { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true }
             ).catch((err) => {
                 console.error('Entitlement upsert failed during activation:', err.message);
             });
@@ -249,7 +249,7 @@ async function activateCheckoutSubscription({
                 providerCustomerId: customerId ? String(customerId) : null,
                 providerSubscriptionId: reference || (transactionId ? String(transactionId) : null),
             },
-            { new: true, upsert: true, setDefaultsOnInsert: true }
+            { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true }
         ).catch((err) => {
             console.error('Entitlement upsert failed during trial activation:', err.message);
         });

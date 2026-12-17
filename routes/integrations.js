@@ -184,7 +184,7 @@ router.get('/github/callback', async (req, res) => {
                 lastCheckedAt: new Date(),
                 lastSyncedAt: new Date()
             },
-            { upsert: true, new: true }
+            { upsert: true, returnDocument: 'after' }
         );
 
         res.redirect(`${process.env.FRONTEND_URL}/settings?success=github`);
@@ -290,7 +290,7 @@ router.get('/slack/callback', async (req, res) => {
                     scope: data.scope
                 }
             },
-            { upsert: true, new: true }
+            { upsert: true, returnDocument: 'after' }
         );
 
         res.redirect(`${process.env.FRONTEND_URL}/settings?success=slack`);
@@ -415,7 +415,7 @@ router.get('/discord/callback', async (req, res) => {
                     avatar: user.avatar
                 }
             },
-            { upsert: true, new: true }
+            { upsert: true, returnDocument: 'after' }
         );
 
         res.redirect(`${process.env.FRONTEND_URL}/settings?success=discord`);
@@ -521,7 +521,7 @@ router.get('/notion/callback', async (req, res) => {
                 isActive: true,
                 lastSyncedAt: new Date()
             },
-            { upsert: true, new: true }
+            { upsert: true, returnDocument: 'after' }
         );
 
         res.redirect(`${process.env.FRONTEND_URL}/settings?success=notion`);
@@ -680,7 +680,7 @@ router.get('/figma/callback', async (req, res) => {
                 isActive: true,
                 lastSyncedAt: new Date()
             },
-            { upsert: true, new: true }
+            { upsert: true, returnDocument: 'after' }
         );
 
         res.redirect(`${process.env.FRONTEND_URL}/figma?connected=1`);
@@ -740,7 +740,7 @@ router.post('/vscode/connect', authenticateToken, async (req, res) => {
                 isActive: true,
                 lastSyncedAt: new Date()
             },
-            { upsert: true, new: true }
+            { upsert: true, returnDocument: 'after' }
         );
 
         res.json({

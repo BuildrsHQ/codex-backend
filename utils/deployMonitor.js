@@ -239,7 +239,7 @@ async function runStaleSweep(now = new Date()) {
         },
         $unset: { buildRunId: 1 },
       },
-      { new: true }
+      { returnDocument: 'after' }
     ).catch((error) => {
       console.error('[deploy-monitor] could not sweep stale deployment:', error.message);
       return null;

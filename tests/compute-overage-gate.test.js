@@ -76,7 +76,7 @@ describe('compute overage gate', () => {
     expect(reserve).toHaveBeenCalledWith(
       expect.objectContaining({ _id: 'sub-1' }),
       expect.objectContaining({ $inc: { 'cloudComputeHours.usedThisMonth': req.computeReservationHours } }),
-      { new: true }
+      { returnDocument: 'after' }
     );
 
     reserve.mockRestore();

@@ -67,7 +67,7 @@ router.post('/', authenticateToken, enforceSpecEngineLevel('full_sdd'), async (r
         createdBy: req.userId,
         updatedAt: new Date(),
       },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
+      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
     );
 
     realtimeBus.emitProjectUpdate(req.userId, { projectId: String(projectId), specId: String(spec._id), type: 'spec:updated' });

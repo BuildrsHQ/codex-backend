@@ -271,7 +271,7 @@ async function processScheduledCharges() {
             const claimed = await BillingSchedule.findOneAndUpdate(
                 { _id: charge._id, status: 'pending', provider: 'flutterwave' },
                 { status: 'processing', lastAttempt: new Date() },
-                { new: true }
+                { returnDocument: 'after' }
             );
             if (!claimed) continue;
             claimedCount += 1;

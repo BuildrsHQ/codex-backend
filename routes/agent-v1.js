@@ -578,7 +578,7 @@ router.post('/delegate', agentDelegateLimiter, authenticateToken, enforceConcurr
             },
           },
         },
-        { new: true }
+        { returnDocument: 'after' }
       );
 
       if (!claimedTask) {

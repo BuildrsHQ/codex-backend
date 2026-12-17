@@ -156,7 +156,7 @@ async function saveDesignSnapshot(userId, { fileKey, nodeId, nodeName, fileName,
                 updatedAt: now,
             },
         },
-        { upsert: true, new: true, setDefaultsOnInsert: true }
+        { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
     );
 }
 

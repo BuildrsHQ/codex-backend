@@ -57,12 +57,12 @@ describe('acceptInvitation', () => {
     expect(Invitation.findOneAndUpdate).toHaveBeenCalledWith(
       { _id: 'invite-id', status: 'pending', expiresAt: { $gt: expect.any(Date) } },
       { $set: expect.objectContaining({ status: 'accepted', acceptedBy: 'user-id' }) },
-      { new: true }
+      { returnDocument: 'after' }
     );
     expect(Company.findOneAndUpdate).toHaveBeenCalledWith(
       { _id: 'company-id', 'members.user': { $ne: 'user-id' } },
       { $addToSet: { members: { user: 'user-id', role: 'member' } } },
-      { new: true }
+      { returnDocument: 'after' }
     );
   });
 
@@ -126,7 +126,7 @@ describe('declineInvitation', () => {
     expect(Invitation.findOneAndUpdate).toHaveBeenCalledWith(
       { _id: 'invite-id', status: 'pending', expiresAt: { $gt: expect.any(Date) } },
       { $set: { status: 'declined' } },
-      { new: true }
+      { returnDocument: 'after' }
     );
   });
 

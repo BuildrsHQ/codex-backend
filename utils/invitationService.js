@@ -11,7 +11,7 @@ async function ensureCompanyMembership(invitation, userId) {
   const company = await Company.findOneAndUpdate(
     { _id: invitation.company, 'members.user': { $ne: userId } },
     { $addToSet: { members: member } },
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (company) return { company, alreadyMember: false };
 
@@ -66,7 +66,7 @@ async function acceptInvitation(token, userId) {
   let accepted = await Invitation.findOneAndUpdate(
     { _id: invitation._id, status: 'pending', expiresAt: { $gt: now } },
     { $set: { status: 'accepted', acceptedAt: now, acceptedBy: userId } },
-    { new: true }
+    { returnDocument: 'after' }
   );
   let alreadyAccepted = false;
   if (!accepted) {
@@ -113,7 +113,7 @@ async function declineInvitation(token, userId) {
   const declined = await Invitation.findOneAndUpdate(
     { _id: invitation._id, status: 'pending', expiresAt: { $gt: now } },
     { $set: { status: 'declined' } },
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!declined) {
     return { success: false, status: 400, message: 'Invitation already processed' };

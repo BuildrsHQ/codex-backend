@@ -373,7 +373,7 @@ router.post('/:id/resend', authenticateToken, async (req, res) => {
         const invitation = await Invitation.findOneAndUpdate(
             { _id: current._id, status: 'pending' },
             { $inc: { 'metadata.sentCount': 1 }, $set: { 'metadata.lastSentAt': new Date() } },
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!invitation) {
             return res.status(400).json({ success: false, message: 'Can only resend pending invitations' });

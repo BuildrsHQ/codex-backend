@@ -52,7 +52,7 @@ describeIf('agent execution status is pushed on every transition', () => {
   test('findOneAndUpdate with a status announces it (the approval path)', async () => {
     const run = await AgentExecution.create({ userId, status: 'awaiting_approval', taskTitle: 'x' });
     emit.mockClear();
-    await AgentExecution.findOneAndUpdate({ _id: run._id, userId }, { $set: { status: 'approved' } }, { new: true });
+    await AgentExecution.findOneAndUpdate({ _id: run._id, userId }, { $set: { status: 'approved' } }, { returnDocument: 'after' });
     expect(emit).toHaveBeenCalledWith(String(userId), { executionId: String(run._id), status: 'approved' });
   });
 

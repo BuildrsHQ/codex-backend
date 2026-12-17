@@ -51,7 +51,7 @@ describe('VFS service workspace scoping', () => {
         expect(CodeFile.findOneAndUpdate).toHaveBeenCalledWith(
             { _id: FOREIGN_FILE, company: WORKSPACE },
             expect.objectContaining({ content: 'pwned' }),
-            { new: true }
+            { returnDocument: 'after' }
         );
     });
 

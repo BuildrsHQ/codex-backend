@@ -285,7 +285,7 @@ router.post('/me/email/confirm', requirePlatformAdmin, adminAuthLimiter, async (
                 attempts: { $lt: twoFactor.MAX_ATTEMPTS },
             },
             { $inc: { attempts: 1 } },
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!challenge) return fail(res, 401, 'This code has expired. Request a new one.', 'CHALLENGE_INVALID');
         const expected = Buffer.from(challenge.codeHash);
@@ -295,7 +295,7 @@ router.post('/me/email/confirm', requirePlatformAdmin, adminAuthLimiter, async (
             return fail(res, 409, 'That email address is already in use', 'EMAIL_IN_USE');
         }
         await TwoFactorChallenge.updateOne({ _id: challenge._id }, { $set: { consumedAt: new Date() } });
-        const user = await User.findByIdAndUpdate(req.admin.id, { $set: { email: challenge.newEmail, isVerified: true } }, { new: true });
+        const user = await User.findByIdAndUpdate(req.admin.id, { $set: { email: challenge.newEmail, isVerified: true } }, { returnDocument: 'after' });
         await recordAdminAction({ action: 'admin.email_changed', target: req.admin.id, details: { from: req.admin.email, to: challenge.newEmail }, req });
         return res.json({ success: true, data: { admin: toAdminView(user) } });
     } catch (error) {

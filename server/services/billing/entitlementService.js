@@ -200,7 +200,7 @@ async function mirrorToSubscription(
             update.nextBillingDate = currentPeriodEnd;
         }
         if (authorizationCode) update.paymentId = encryptSecret(String(authorizationCode));
-        return await Subscription.findOneAndUpdate({ userId }, update, { new: true, upsert: true, setDefaultsOnInsert: true });
+        return await Subscription.findOneAndUpdate({ userId }, update, { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true });
     } catch (error) {
         console.error('Entitlement→Subscription bridge failed:', error.message);
         return null;
@@ -224,7 +224,7 @@ async function mirrorManualEnterpriseToSubscription(userId, entitlement) {
                 nextBillingDate: entitlement.currentPeriodEnd,
                 cancelAtPeriodEnd: false,
             },
-            { new: true, upsert: true, setDefaultsOnInsert: true }
+            { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true }
         );
     } catch (error) {
         console.error('Entitlement→Subscription manual mirror failed:', error.message);
@@ -300,7 +300,7 @@ async function applyWebhookEvent(normalized) {
   const entitlement = await Entitlement.findOneAndUpdate(
     { userId, appliedEventIds: { $ne: eventId } },
     update,
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!entitlement) {
     const current = await Entitlement.findOne({ userId });

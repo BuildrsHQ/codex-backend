@@ -48,7 +48,7 @@ async function reserveComputeHours(subscription, monthlyLimit, overageCapMinor) 
             },
         },
         { $inc: { 'cloudComputeHours.usedThisMonth': hours } },
-        { new: true }
+        { returnDocument: 'after' }
     );
     return Boolean(updated);
 }

@@ -180,7 +180,7 @@ describe('deployment context persistence', () => {
                     commit: 'abcdef1234567890',
                 }),
             }),
-            { new: true }
+            { returnDocument: 'after' }
         );
         expect(Deployment.create).not.toHaveBeenCalled();
     });

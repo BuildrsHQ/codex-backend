@@ -1328,7 +1328,7 @@ async function processDeployment(deploymentId) {
       },
       $inc: { 'selfHeal.attempts': 1 },
     },
-    { new: true }
+    { returnDocument: 'after' }
   );
 
   if (!deployment) return { skipped: true, reason: 'Deployment is not eligible for self-heal.' };

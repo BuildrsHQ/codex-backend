@@ -60,14 +60,14 @@ async function recordFailure(key) {
                 $set: { updatedAt: new Date() },
                 $setOnInsert: { lockedUntil: null },
             },
-            { upsert: true, new: true }
+            { upsert: true, returnDocument: 'after' }
         );
     } catch (error) {
         if (error.code !== 11000) throw error;
         record = await AuthLockout.findOneAndUpdate(
             { key: normalized },
             { $inc: { failures: 1 }, $set: { updatedAt: new Date() } },
-            { upsert: true, new: true }
+            { upsert: true, returnDocument: 'after' }
         );
     }
     // A previous lockout has expired: start a fresh count.

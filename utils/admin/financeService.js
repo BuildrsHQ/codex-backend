@@ -276,7 +276,7 @@ async function refundTransaction(id, { amountMinor, reason, disputeId } = {}, ad
     const reserved = await Payment.findOneAndUpdate(
         { _id: payment._id, refundedMinor: payment.refundedMinor || 0 },
         { $inc: { refundedMinor: amount } },
-        { new: true }
+        { returnDocument: 'after' }
     );
     if (!reserved) throw httpError('This transaction was updated by someone else. Refresh and try again.', 409, 'CONFLICT');
 
@@ -319,7 +319,7 @@ async function refundTransaction(id, { amountMinor, reason, disputeId } = {}, ad
                 at: new Date(),
             },
         },
-    }, { new: true });
+    }, { returnDocument: 'after' });
 
     await notifyAdmins({
         type: 'refund',

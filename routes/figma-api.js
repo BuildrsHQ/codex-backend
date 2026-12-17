@@ -844,7 +844,7 @@ router.get('/callback', async (req, res) => {
                 providerUserId: String(meResponse.data.id || ''),
                 providerUsername: meResponse.data.handle || '',
             },
-            { upsert: true, new: true }
+            { upsert: true, returnDocument: 'after' }
         );
 
         // Redirect back to your frontend settings page

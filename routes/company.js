@@ -578,7 +578,7 @@ router.post('/:companyId/invite', authenticateToken, permissionMatrix.requirePer
                     }
                 }
             },
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!updatedCompany) {
             const latestCompany = await Company.findById(company._id);

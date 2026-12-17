@@ -1707,7 +1707,7 @@ router.patch('/session/:sessionId', authenticateToken, async (req, res) => {
         const session = await AIPairSession.findOneAndUpdate(
             { _id: sessionId, userId: req.userId },
             { $set: update },
-            { new: true, runValidators: true }
+            { returnDocument: 'after', runValidators: true }
         );
 
         if (!session) {

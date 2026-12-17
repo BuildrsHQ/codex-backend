@@ -857,7 +857,7 @@ async function rollbackVFS(workspaceId, snapshots) {
       const doc = await CodeFile.findOneAndUpdate(
         { company: workspaceId, name, path: dir },
         snapshot.existing,
-        { upsert: true, new: true, setDefaultsOnInsert: true }
+        { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
       );
       try { await codeSearchService.updateFile(doc); } catch (error) { /* best effort */ }
     } else {

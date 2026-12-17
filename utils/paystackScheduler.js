@@ -273,7 +273,7 @@ class PaystackScheduler {
                 const claimed = await BillingSchedule.findOneAndUpdate(
                     { _id: charge._id, status: 'pending', provider: 'paystack' },
                     { status: 'processing', lastAttempt: new Date() },
-                    { new: true }
+                    { returnDocument: 'after' }
                 );
                 if (!claimed) continue;
                 claimedCount += 1;

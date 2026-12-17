@@ -67,7 +67,7 @@ async function ensureDisputeNumber(ticket) {
             ],
         },
         { $set: { disputeNumber: number } },
-        { new: true }
+        { returnDocument: 'after' }
     ).select('disputeNumber').lean();
     if (updated) return updated.disputeNumber;
     const current = await SupportTicket.findById(ticket._id).select('disputeNumber').lean();
@@ -264,7 +264,7 @@ async function startReview(id, admin) {
             $set: { status: 'in-progress', reviewStartedAt: new Date(), reviewedBy: admin?.id || null, updatedAt: new Date() },
             $push: { activity: activityEntry('review_started', `${admin?.fullName || 'Admin'} started reviewing the case`, admin) },
         },
-        { new: true }
+        { returnDocument: 'after' }
     ).lean();
     if (!updated && !(await SupportTicket.exists({ _id: id }))) throw httpError('Case not found', 404, 'NOT_FOUND');
     return getCase(id);
