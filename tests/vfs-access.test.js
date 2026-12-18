@@ -19,6 +19,9 @@ jest.mock('../models/CodeFile', () => ({ findById: jest.fn(), findOne: jest.fn()
 jest.mock('../models/Company', () => ({ findOne: jest.fn(), findById: jest.fn() }));
 jest.mock('../models/LocalProject', () => ({ findById: jest.fn() }));
 jest.mock('../models/User', () => ({ exists: jest.fn(), findById: jest.fn() }));
+jest.mock('../middleware/trial', () => ({
+  checkTrialStatus: (req, res, next) => next(),
+}));
 jest.mock('../middleware/permissionMatrix', () => ({
   requirePermission: () => (req, res, next) => next(),
 }));

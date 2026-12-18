@@ -108,11 +108,13 @@ describe('GET /api/subscription/current usage block', () => {
       cloudComputeHours: { usedThisMonth: 2 },
       getMonthlyCreditLimit: () => 20,
       getCloudComputeHours: () => 10,
+      getRemainingCredits: () => ({ remaining: 13 }),
     });
     const res = await request(app).get('/api/subscription/current');
     expect(res.status).toBe(200);
     expect(res.body.subscription.usage).toEqual({
-      credits: { used: 7, limit: 20 },
+      credits: { used: 7, limit: 20, remaining: 13, resetAt: null },
+      storage: { usedMB: 0, limitMB: require('../utils/tierLimits').limitFor('pro', 'maxStorageMB') },
       computeHours: {
         used: 2,
         limit: 10,

@@ -25,6 +25,9 @@ jest.mock('../models/CodeFile', () => ({
 jest.mock('../models/Company', () => ({ findOne: jest.fn(), findById: jest.fn(), find: jest.fn() }));
 jest.mock('../models/LocalProject', () => ({ findById: jest.fn(), updateOne: jest.fn() }));
 jest.mock('../models/User', () => ({ exists: jest.fn(), findById: jest.fn() }));
+jest.mock('../middleware/trial', () => ({
+  checkTrialStatus: (req, res, next) => next(),
+}));
 jest.mock('../utils/auditLogService', () => ({ addAuditLog: jest.fn(async () => null) }));
 jest.mock('../utils/personalWorkspace', () => ({
   findPersonalWorkspace: jest.fn(async () => null),

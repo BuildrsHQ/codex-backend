@@ -35,6 +35,9 @@ jest.doMock('../middleware/auth', () => ({
   },
   isUserSessionValid: jest.fn(async () => true),
 }));
+jest.doMock('../middleware/trial', () => ({
+  checkTrialStatus: (req, res, next) => next(),
+}));
 jest.doMock('../utils/auditLogService', () => ({ addAuditLog: jest.fn() }));
 jest.doMock('../models/Company', () => ({ findOne: jest.fn(), findById: jest.fn() }));
 jest.doMock('../utils/unifiedStateGraph', () => ({ registerTerminalOutput: jest.fn() }));
