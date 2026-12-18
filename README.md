@@ -158,7 +158,6 @@ A full list is in `.env.example`.
 │   ├── lib/                   # API client, security helpers, utils
 │   ├── store/                 # Zustand auth store
 │   └── styles/                # workspace design system + globals
-└── frontend/                  # legacy static frontend assets
 ```
 
 ---
