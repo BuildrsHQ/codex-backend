@@ -119,7 +119,7 @@ async function extractCandidatePayloads(rawBytes, depth = 0) {
   if (!rawBytes || !rawBytes.length || depth > 2) return [];
   const results = [];
 
-  const maxContainerScan = Math.min(16, Math.max(0, rawBytes.length - 12));
+  const maxContainerScan = Math.min(32, Math.max(0, rawBytes.length - 12));
   for (let offset = 0; offset <= maxContainerScan; offset += 1) {
     const container = readMagicHeader(rawBytes, offset);
     if (container) {
@@ -145,7 +145,7 @@ async function extractCandidatePayloads(rawBytes, depth = 0) {
     return results;
   }
 
-  const scanLimit = Math.min(24, Math.max(0, rawBytes.length - 4));
+  const scanLimit = Math.min(32, Math.max(0, rawBytes.length - 4));
   for (let offset = 1; offset <= scanLimit; offset += 1) {
     if (isZstdMagic(rawBytes, offset) || isZlibHeader(rawBytes, offset) || isGzipMagic(rawBytes, offset)) {
       const sliced = rawBytes.subarray(offset);
@@ -198,11 +198,12 @@ function tryDecodeMessage(compiledSchema, bytes) {
       : null;
   if (!decodeKey) return null;
 
-  for (let offset = 0; offset <= Math.min(8, bytes.length - 1); offset += 1) {
+  for (let offset = 0; offset <= Math.min(12, bytes.length - 1); offset += 1) {
     try {
       const decoded = compiledSchema[decodeKey](bytes.subarray(offset));
-      if (decoded && Array.isArray(decoded.nodeChanges) && decoded.nodeChanges.length > 0) {
-        return decoded;
+      const nodes = decoded?.nodeChanges || decoded?.message?.nodeChanges;
+      if (decoded && Array.isArray(nodes) && nodes.length > 0) {
+        return { ...decoded, nodeChanges: nodes };
       }
     } catch {
       // Try next byte offset.

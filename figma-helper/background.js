@@ -702,8 +702,8 @@ async function readCapturedSceneFromTab(tabId, fileKey, { waitMs = 50000, minFra
     if (snap && snap.frameCount > minFrames) {
       lastSnapshot = snap;
       const idleMs = snap.lastBinaryAt ? Date.now() - snap.lastBinaryAt : 0;
-      const settled = snap.frameCount >= 3 && snap.totalBytes >= 2048 && idleMs >= 1500;
-      const substantial = snap.frameCount >= 3 && snap.totalBytes >= 32 * 1024 && idleMs >= 350;
+      const settled = snap.frameCount >= 3 && snap.totalBytes >= 16 * 1024 && idleMs >= 1400;
+      const substantial = snap.frameCount >= 3 && snap.totalBytes >= 64 * 1024 && idleMs >= 350;
       if (settled || substantial) {
         return snap;
       }
@@ -741,10 +741,13 @@ async function captureAndDecodeInTab(tabId, fileKey, _settings, { waitMs = 50000
   let lastError = null;
   let metaName = null;
 
+  let schemaRetries = 0;
   while (Date.now() < deadline) {
     const remaining = Math.max(1500, deadline - Date.now());
-    const capture = await readCapturedSceneFromTab(tabId, fileKey, { waitMs: remaining, minFrames });
+    const stepWait = minFrames > 0 ? Math.min(remaining, 3500) : remaining;
+    const capture = await readCapturedSceneFromTab(tabId, fileKey, { waitMs: stepWait, minFrames });
     if (!capture || !capture.frames?.length) {
+      if (lastError) throw lastError;
       const err = new Error(
         capture && !capture.installed
           ? 'Figma helper hook was not active in that Figma tab yet.'
@@ -773,7 +776,8 @@ async function captureAndDecodeInTab(tabId, fileKey, _settings, { waitMs = 50000
     } catch (err) {
       lastError = err;
       const retryable = err?.code === 'NO_SCENE_NODES' || err?.code === 'NO_SCHEMA_PACKET';
-      if (!retryable || Date.now() + 900 >= deadline) {
+      schemaRetries += 1;
+      if (!retryable || schemaRetries > 5 || Date.now() + 900 >= deadline) {
         throw err;
       }
       minFrames = capture.frameCount || capture.frames.length;
