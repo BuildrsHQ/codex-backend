@@ -2,6 +2,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useState } from 'react';
 import SiteShell from '../components/SiteShell';
+import { BLOG_POSTS } from '../lib/blogPosts';
 import {
   ScrollReveal,
   StaggerChildren,
@@ -9,45 +10,6 @@ import {
   ParticleField,
   MouseGlow,
 } from '../components/AnimationKit';
-
-const POSTS = [
-  {
-    date: '2026-02-08',
-    tag: 'feature',
-    title: 'Introducing AI pair programming',
-    desc: 'An assistant that has read your repo — refactors, explains, and writes tests against real project context, not a paste-in tab.',
-  },
-  {
-    date: '2026-02-05',
-    tag: 'practice',
-    title: '10 tips for better code reviews',
-    desc: 'Practical reviewing habits for teams that ship on a cadence — and why live review beats async-at-a-distance.',
-  },
-  {
-    date: '2026-02-01',
-    tag: 'architecture',
-    title: 'Building with microservices, sanely',
-    desc: 'A field guide to designing and deploying microservices without trading your team’s sanity for scale.',
-  },
-  {
-    date: '2026-01-24',
-    tag: 'product',
-    title: 'Why we chose Yjs CRDT over OT',
-    desc: 'The conflict-free editing decisions behind live co-editing, and what it means when your team is in the same file.',
-  },
-  {
-    date: '2026-01-18',
-    tag: 'ops',
-    title: 'The sandbox terminal, explained',
-    desc: 'How gated in-browser execution keeps experiments safe without sending your team off-platform.',
-  },
-  {
-    date: '2026-01-09',
-    tag: 'company',
-    title: 'Shipping to 54 countries from day one',
-    desc: 'Paystack and Flutterwave — how localized payment rails shaped how Buildrs bills.',
-  },
-];
 
 export default function Blog() {
   const [subscribed, setSubscribed] = useState(false);
@@ -59,7 +21,7 @@ export default function Blog() {
     setSubscribed(true);
   };
 
-  const [featured, ...rest] = POSTS;
+  const [featured, ...rest] = BLOG_POSTS;
 
   return (
     <>
@@ -102,7 +64,7 @@ export default function Blog() {
         {/* Featured */}
         <section className="mx-auto max-w-[1200px] px-5 sm:px-8">
           <ScrollReveal>
-          <Link href="#" className="mkt-card group block">
+          <Link href={`/blog/${featured.slug}`} className="mkt-card group block no-underline">
             <div className="grid gap-0 lg:grid-cols-[1.15fr_0.85fr]">
               <div className="p-8 sm:p-10">
                 <div className="flex items-center gap-3">
@@ -135,8 +97,8 @@ export default function Blog() {
         <section className="mx-auto max-w-[1200px] px-5 py-16 sm:px-8">
           <StaggerChildren className="grid gap-px overflow-hidden rounded-xl border border-[#ffffff10] bg-[#ffffff10] md:grid-cols-2 lg:grid-cols-3" stagger={0.08}>
             {rest.map((post) => (
-              <StaggerItem key={post.title}>
-              <Link href="#" className="group block h-full bg-[#121821] p-7 transition-colors hover:bg-[#161d29]">
+              <StaggerItem key={post.slug}>
+              <Link href={`/blog/${post.slug}`} className="group block h-full bg-[#121821] p-7 no-underline transition-colors hover:bg-[#161d29]">
                 <div className="flex items-center gap-3">
                   <span className="mkt-pill">{post.tag}</span>
                   <span className="mkt-mono text-[10.5px] uppercase tracking-widest text-figma-text-faint">

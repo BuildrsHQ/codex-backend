@@ -13,6 +13,7 @@ const PHONE_ALLOWED = new Set([
   '/features',
   '/integrations',
   '/blog',
+  '/blog/[slug]',
   '/privacy',
   '/terms',
   '/sign_in',
