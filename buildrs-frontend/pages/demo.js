@@ -12,9 +12,24 @@ import {
 } from '../components/AnimationKit';
 
 const SELLING_POINTS = [
-  ['ai', 'a 30-minute run-through of the workspace, your stack in mind'],
-  ['live', 'see real co-editing, the AI pair, and a standup in one session'],
-  ['billing', 'pricing fit for your team size and region answered honestly'],
+  {
+    key: 'ai',
+    image: '/images/demo-ai.png',
+    alt: 'AI workspace walkthrough',
+    text: 'a 30-minute run-through of the workspace, your stack in mind',
+  },
+  {
+    key: 'live',
+    image: '/images/demo-live.png',
+    alt: 'Live co-editing and AI pair',
+    text: 'see real co-editing, the AI pair, and a standup in one session',
+  },
+  {
+    key: 'billing',
+    image: '/images/demo-billing.png',
+    alt: 'Global team pricing and billing',
+    text: 'pricing fit for your team size and region answered honestly',
+  },
 ];
 
 export default function Demo() {
@@ -74,11 +89,17 @@ export default function Demo() {
               <span className="dot">●</span> what you’ll see
             </p>
             <StaggerChildren className="space-y-px overflow-hidden rounded-xl border border-[#ffffff10] bg-[#ffffff10]" stagger={0.08}>
-              {SELLING_POINTS.map(([tag, text]) => (
-                <StaggerItem key={tag}>
-                <div className="flex gap-5 bg-[#121821] p-6">
-                  <span className="mkt-pill flex-shrink-0">{tag}</span>
-                  <p className="text-[13.5px] leading-relaxed text-[#a9b7c4]">{text}</p>
+              {SELLING_POINTS.map((item) => (
+                <StaggerItem key={item.key}>
+                <div className="flex items-center gap-5 bg-[#121821] p-5 sm:p-6">
+                  <div className="h-14 w-14 flex-shrink-0 overflow-hidden rounded-xl border border-[#12dce5]/30 bg-[#070a12] shadow-[0_0_20px_rgba(18,220,229,0.12)]">
+                    <img
+                      src={item.image}
+                      alt={item.alt}
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                  <p className="text-[13.5px] leading-relaxed text-[#a9b7c4]">{item.text}</p>
                 </div>
                 </StaggerItem>
               ))}
