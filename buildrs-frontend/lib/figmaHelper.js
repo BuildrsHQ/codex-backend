@@ -11,9 +11,9 @@
  */
 
 const PING_TIMEOUT_MS = 1200;
-const FILE_TIMEOUT_MS = 60000;
-const NODE_TIMEOUT_MS = 60000;
-const SYNC_TIMEOUT_MS = 120000;
+const FILE_TIMEOUT_MS = 120000;
+const NODE_TIMEOUT_MS = 120000;
+const SYNC_TIMEOUT_MS = 150000;
 const AVAILABLE_CACHE_MS = 30000;
 
 const pending = new Map();

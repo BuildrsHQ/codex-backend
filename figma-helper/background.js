@@ -690,7 +690,7 @@ async function inspectTabWsCapture(tabId, fileKey) {
   }
 }
 
-async function readCapturedSceneFromTab(tabId, fileKey, { waitMs = 22000 } = {}) {
+async function readCapturedSceneFromTab(tabId, fileKey, { waitMs = 50000, minFrames = 0 } = {}) {
   const startedAt = Date.now();
   let lastSnapshot = null;
 
@@ -699,16 +699,16 @@ async function readCapturedSceneFromTab(tabId, fileKey, { waitMs = 22000 } = {})
     if (snap?.loginRequired) {
       throw new Error('Figma session is not signed in. Open figma.com, sign in, then try again.');
     }
-    if (snap && snap.frameCount > 0) {
+    if (snap && snap.frameCount > minFrames) {
       lastSnapshot = snap;
       const idleMs = snap.lastBinaryAt ? Date.now() - snap.lastBinaryAt : 0;
-      const settled = snap.frameCount >= 2 && snap.totalBytes >= 512 && idleMs >= 1100;
-      const substantial = snap.frameCount >= 4 && snap.totalBytes >= 64 * 1024 && idleMs >= 500;
+      const settled = snap.frameCount >= 3 && snap.totalBytes >= 2048 && idleMs >= 1500;
+      const substantial = snap.frameCount >= 3 && snap.totalBytes >= 32 * 1024 && idleMs >= 350;
       if (settled || substantial) {
         return snap;
       }
     }
-    await new Promise((resolve) => setTimeout(resolve, 350));
+    await new Promise((resolve) => setTimeout(resolve, 200));
   }
 
   return lastSnapshot;
@@ -734,32 +734,54 @@ function cacheDecodedScene(fileKey, decoded, metaName = null, frames = null) {
   return fileData;
 }
 
-async function captureAndDecodeInTab(tabId, fileKey, _settings, { waitMs = 22000, nodeId = null } = {}) {
-  await waitForTabComplete(tabId, 45000);
-  const capture = await readCapturedSceneFromTab(tabId, fileKey, { waitMs });
-  if (!capture || !capture.frames?.length) {
-    const err = new Error(
-      capture && !capture.installed
-        ? 'Figma helper hook was not active in that Figma tab yet.'
-        : 'Figma did not finish streaming the design yet. Open the design in figma.com, wait 2 seconds, then click Reload.'
-    );
-    err.code = 'NO_CAPTURED_FRAMES';
-    throw err;
+async function captureAndDecodeInTab(tabId, fileKey, _settings, { waitMs = 50000, nodeId = null } = {}) {
+  await waitForTabComplete(tabId, 60000);
+  const deadline = Date.now() + waitMs;
+  let minFrames = 0;
+  let lastError = null;
+  let metaName = null;
+
+  while (Date.now() < deadline) {
+    const remaining = Math.max(1500, deadline - Date.now());
+    const capture = await readCapturedSceneFromTab(tabId, fileKey, { waitMs: remaining, minFrames });
+    if (!capture || !capture.frames?.length) {
+      const err = new Error(
+        capture && !capture.installed
+          ? 'Figma helper hook was not active in that Figma tab yet.'
+          : 'Figma did not finish streaming the design yet. Open the design in figma.com, wait 2 seconds, then click Reload.'
+      );
+      err.code = 'NO_CAPTURED_FRAMES';
+      throw err;
+    }
+
+    if (!metaName) {
+      metaName = capture.title || null;
+      try {
+        const [metaInj] = await chrome.scripting.executeScript({
+          target: { tabId },
+          func: fetchFileMetaInPage,
+          args: [fileKey],
+        });
+        if (metaInj?.result?.name) metaName = metaInj.result.name;
+      } catch (_) { /* optional meta title */ }
+    }
+
+    try {
+      const decoded = await decodeSceneFrames(capture.frames, { fileKey, fileName: metaName, nodeId });
+      const fileData = cacheDecodedScene(fileKey, decoded, metaName, capture.frames);
+      return { fileData, decoded };
+    } catch (err) {
+      lastError = err;
+      const retryable = err?.code === 'NO_SCENE_NODES' || err?.code === 'NO_SCHEMA_PACKET';
+      if (!retryable || Date.now() + 900 >= deadline) {
+        throw err;
+      }
+      minFrames = capture.frameCount || capture.frames.length;
+      await new Promise((resolve) => setTimeout(resolve, 900));
+    }
   }
 
-  let metaName = capture.title || null;
-  try {
-    const [metaInj] = await chrome.scripting.executeScript({
-      target: { tabId },
-      func: fetchFileMetaInPage,
-      args: [fileKey],
-    });
-    if (metaInj?.result?.name) metaName = metaInj.result.name;
-  } catch (_) { /* optional meta title */ }
-
-  const decoded = await decodeSceneFrames(capture.frames, { fileKey, fileName: metaName, nodeId });
-  const fileData = cacheDecodedScene(fileKey, decoded, metaName, capture.frames);
-  return { fileData, decoded };
+  throw lastError || new Error('Figma did not finish streaming scene nodes in time. Click Reload to try again.');
 }
 
 async function getFile(fileKey, { bypassCache = false, nodeId = null } = {}) {
@@ -800,7 +822,7 @@ async function getFile(fileKey, { bypassCache = false, nodeId = null } = {}) {
   if (!tab?.id) throw new Error('Could not open Figma in this browser.');
 
   try {
-    const result = await captureAndDecodeInTab(tab.id, fileKey, settings, { waitMs: 24000, nodeId });
+    const result = await captureAndDecodeInTab(tab.id, fileKey, settings, { waitMs: 55000, nodeId });
     return nodeId ? result : result.fileData;
   } finally {
     chrome.tabs.remove(tab.id, () => void chrome.runtime.lastError);
