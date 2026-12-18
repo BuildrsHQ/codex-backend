@@ -238,6 +238,15 @@ function normalizeColor(color) {
   };
 }
 
+function toHexHash(hash) {
+  if (!hash) return undefined;
+  if (typeof hash === 'string') return hash;
+  if (hash instanceof Uint8Array || Array.isArray(hash)) {
+    return Array.from(hash).map((b) => Number(b).toString(16).padStart(2, '0')).join('');
+  }
+  return undefined;
+}
+
 function normalizePaints(paints) {
   if (!Array.isArray(paints) || !paints.length) return undefined;
   return paints.map((paint) => {
@@ -246,7 +255,12 @@ function normalizePaints(paints) {
       visible: paint.visible !== false,
     };
     if (paint.opacity !== undefined) out.opacity = Number(paint.opacity);
+    if (paint.blendMode) out.blendMode = paint.blendMode;
     if (paint.color) out.color = normalizeColor(paint.color);
+    const imageRef = toHexHash(paint.image?.hash || paint.imageHash || paint.imageRef);
+    if (imageRef) out.imageRef = imageRef;
+    const scaleMode = paint.imageScaleMode || paint.scaleMode;
+    if (scaleMode) out.scaleMode = scaleMode;
     if (Array.isArray(paint.stops)) {
       out.gradientStops = paint.stops.map((stop) => ({
         position: Number(stop.position) || 0,
@@ -279,12 +293,47 @@ function normalizeNodeType(rawType) {
   return NODE_TYPE_ALIASES[upper] || upper;
 }
 
-function normalizeKiwiNode(id, raw, normalizedChildren = []) {
+function inferFontWeight(raw) {
+  if (raw.fontWeight !== undefined) return Number(raw.fontWeight);
+  const style = String(raw.fontName?.style || '').toLowerCase();
+  if (!style) return undefined;
+  if (style.includes('thin') || style.includes('hairline')) return 100;
+  if (style.includes('extralight') || style.includes('ultralight')) return 200;
+  if (style.includes('light')) return 300;
+  if (style.includes('medium')) return 500;
+  if (style.includes('semibold') || style.includes('demibold')) return 600;
+  if (style.includes('extrabold') || style.includes('ultrabold')) return 800;
+  if (style.includes('black') || style.includes('heavy')) return 900;
+  if (style.includes('bold')) return 700;
+  return 400;
+}
+
+function resolveLineHeightPx(raw, fontSize) {
+  const lh = raw.lineHeight;
+  if (!lh || lh.value === undefined) return undefined;
+  const val = Number(lh.value);
+  if (!Number.isFinite(val) || val <= 0) return undefined;
+  if (lh.units === 'PERCENT' && fontSize) return Number(((fontSize * val) / 100).toFixed(2));
+  return val;
+}
+
+function resolveLetterSpacingPx(raw, fontSize) {
+  const ls = raw.letterSpacing;
+  if (!ls || ls.value === undefined) return undefined;
+  const val = Number(ls.value);
+  if (!Number.isFinite(val)) return undefined;
+  if (ls.units === 'PERCENT' && fontSize) return Number(((fontSize * val) / 100).toFixed(2));
+  return val;
+}
+
+function normalizeKiwiNode(id, raw, normalizedChildren = [], parentAbs = { x: 0, y: 0 }) {
   const type = normalizeNodeType(raw.type);
   const sizeX = Number(raw.size?.x ?? raw.absoluteBoundingBox?.width ?? 0) || 0;
   const sizeY = Number(raw.size?.y ?? raw.absoluteBoundingBox?.height ?? 0) || 0;
-  const x = Number(raw.transform?.m02 ?? raw.absoluteBoundingBox?.x ?? 0) || 0;
-  const y = Number(raw.transform?.m12 ?? raw.absoluteBoundingBox?.y ?? 0) || 0;
+  const localX = Number(raw.transform?.m02 ?? raw.absoluteBoundingBox?.x ?? 0) || 0;
+  const localY = Number(raw.transform?.m12 ?? raw.absoluteBoundingBox?.y ?? 0) || 0;
+  const absX = parentAbs.x + localX;
+  const absY = parentAbs.y + localY;
 
   const node = {
     id,
@@ -294,8 +343,9 @@ function normalizeKiwiNode(id, raw, normalizedChildren = []) {
 
   if (raw.visible === false) node.visible = false;
   if (raw.opacity !== undefined && raw.opacity !== 1) node.opacity = Number(raw.opacity);
+  if (raw.blendMode && raw.blendMode !== 'PASS_THROUGH') node.blendMode = raw.blendMode;
   if (sizeX || sizeY || raw.transform) {
-    node.absoluteBoundingBox = { x, y, width: sizeX, height: sizeY };
+    node.absoluteBoundingBox = { x: absX, y: absY, width: sizeX, height: sizeY };
     node.size = { x: sizeX, y: sizeY };
   }
 
@@ -305,6 +355,9 @@ function normalizeKiwiNode(id, raw, normalizedChildren = []) {
   if (strokes) node.strokes = strokes;
   if (raw.strokeWeight !== undefined) node.strokeWeight = Number(raw.strokeWeight);
   if (raw.strokeAlign) node.strokeAlign = raw.strokeAlign;
+  if (raw.strokeCap) node.strokeCap = raw.strokeCap;
+  if (raw.strokeJoin) node.strokeJoin = raw.strokeJoin;
+  if (Array.isArray(raw.dashPattern) && raw.dashPattern.length) node.dashPattern = raw.dashPattern;
 
   const effects = normalizeEffects(raw.effects);
   if (effects) node.effects = effects;
@@ -322,10 +375,15 @@ function normalizeKiwiNode(id, raw, normalizedChildren = []) {
   }
 
   if (raw.clipsContent !== undefined) node.clipsContent = Boolean(raw.clipsContent);
+  if (raw.stackPositioning === 'ABSOLUTE') node.layoutPositioning = 'ABSOLUTE';
+  if (raw.stackChildPrimaryGrow !== undefined) node.layoutGrow = Number(raw.stackChildPrimaryGrow);
+  if (raw.stackChildAlignSelf) node.layoutAlign = raw.stackChildAlignSelf;
 
   if (raw.stackMode && LAYOUT_MODE_MAP[raw.stackMode] && raw.stackMode !== 'NONE') {
     node.layoutMode = LAYOUT_MODE_MAP[raw.stackMode];
     if (raw.stackSpacing !== undefined) node.itemSpacing = Number(raw.stackSpacing);
+    if (raw.stackCounterSpacing !== undefined) node.counterAxisSpacing = Number(raw.stackCounterSpacing);
+    if (raw.stackWrap === 'WRAP' || raw.layoutWrap === 'WRAP') node.layoutWrap = 'WRAP';
     if (raw.stackHorizontalPadding !== undefined) node.paddingLeft = Number(raw.stackHorizontalPadding);
     if (raw.stackPaddingRight !== undefined || raw.stackHorizontalPadding !== undefined) {
       node.paddingRight = Number(raw.stackPaddingRight ?? raw.stackHorizontalPadding);
@@ -336,6 +394,8 @@ function normalizeKiwiNode(id, raw, normalizedChildren = []) {
     }
     if (raw.stackPrimaryAlignItems) node.primaryAxisAlignItems = raw.stackPrimaryAlignItems;
     if (raw.stackCounterAlignItems) node.counterAxisAlignItems = raw.stackCounterAlignItems;
+    if (raw.stackPrimarySizing) node.primaryAxisSizingMode = raw.stackPrimarySizing;
+    if (raw.stackCounterSizing) node.counterAxisSizingMode = raw.stackCounterSizing;
   } else if (raw.layoutMode && raw.layoutMode !== 'NONE') {
     node.layoutMode = raw.layoutMode;
   }
@@ -344,14 +404,23 @@ function normalizeKiwiNode(id, raw, normalizedChildren = []) {
   if (typeof chars === 'string' && chars.length) {
     node.characters = chars;
   }
-  if (raw.fontSize !== undefined || raw.fontName || raw.textAlignHorizontal) {
+  const fontSize = raw.fontSize !== undefined ? Number(raw.fontSize) : undefined;
+  const fontWeight = inferFontWeight(raw);
+  const lineHeightPx = resolveLineHeightPx(raw, fontSize);
+  const letterSpacing = resolveLetterSpacingPx(raw, fontSize);
+  if (fontSize !== undefined || raw.fontName || raw.textAlignHorizontal || raw.textCase || raw.textDecoration || fontWeight) {
     node.style = {
       ...(raw.fontName?.family ? { fontFamily: raw.fontName.family } : {}),
       ...(raw.fontName?.style ? { fontStyle: raw.fontName.style } : {}),
-      ...(raw.fontSize !== undefined ? { fontSize: Number(raw.fontSize) } : {}),
+      ...(fontWeight !== undefined ? { fontWeight } : {}),
+      ...(fontSize !== undefined ? { fontSize } : {}),
       ...(raw.textAlignHorizontal ? { textAlignHorizontal: raw.textAlignHorizontal } : {}),
-      ...(raw.lineHeight?.value !== undefined ? { lineHeightPx: Number(raw.lineHeight.value) } : {}),
-      ...(raw.letterSpacing?.value !== undefined ? { letterSpacing: Number(raw.letterSpacing.value) } : {}),
+      ...(raw.textAlignVertical ? { textAlignVertical: raw.textAlignVertical } : {}),
+      ...(raw.textCase ? { textCase: raw.textCase } : {}),
+      ...(raw.textDecoration ? { textDecoration: raw.textDecoration } : {}),
+      ...(raw.textAutoResize ? { textAutoResize: raw.textAutoResize } : {}),
+      ...(lineHeightPx !== undefined ? { lineHeightPx } : {}),
+      ...(letterSpacing !== undefined ? { letterSpacing } : {}),
     };
   }
 
@@ -360,6 +429,44 @@ function normalizeKiwiNode(id, raw, normalizedChildren = []) {
   }
 
   return node;
+}
+
+function collectInstanceOverrides(instanceRaw) {
+  const overrides = new Map();
+  const sources = [
+    ...(Array.isArray(instanceRaw?.symbolData?.symbolOverrides) ? instanceRaw.symbolData.symbolOverrides : []),
+    ...(Array.isArray(instanceRaw?.derivedSymbolData) ? instanceRaw.derivedSymbolData : []),
+  ];
+  for (const patch of sources) {
+    if (!patch || typeof patch !== 'object') continue;
+    const guids = patch.guidPath?.guids;
+    const targetId = Array.isArray(guids) && guids.length
+      ? formatGuid(guids[guids.length - 1])
+      : formatGuid(patch.guid);
+    if (!targetId) continue;
+    const prev = overrides.get(targetId);
+    overrides.set(targetId, prev ? { ...prev, ...patch } : patch);
+  }
+  return overrides;
+}
+
+function resolveChildEntries(id, raw, childrenMap, mergedById, activeOverrides) {
+  const direct = childrenMap.get(id) || [];
+  if (direct.length) return { entries: direct, overrides: activeOverrides };
+
+  const type = normalizeNodeType(raw?.type);
+  const symbolId = type === 'INSTANCE' ? formatGuid(raw?.symbolData?.symbolID) : null;
+  if (!symbolId || !mergedById.has(symbolId)) {
+    return { entries: direct, overrides: activeOverrides };
+  }
+
+  const ownOverrides = collectInstanceOverrides(raw);
+  const mergedOverrides = new Map(activeOverrides);
+  for (const [k, v] of ownOverrides) {
+    const prev = mergedOverrides.get(k);
+    mergedOverrides.set(k, prev ? { ...prev, ...v } : v);
+  }
+  return { entries: childrenMap.get(symbolId) || [], overrides: mergedOverrides };
 }
 
 function mergeNodeChangesInto(mergedById, nodeChanges) {
@@ -396,28 +503,58 @@ function indexMergedNodes(mergedById) {
   return { childrenMap, docNode };
 }
 
-function materializeSubtree(id, mergedById, childrenMap, state = { count: 0 }, depth = 0, visited = new Set()) {
+function materializeSubtree(
+  id,
+  mergedById,
+  childrenMap,
+  state = { count: 0 },
+  depth = 0,
+  visited = new Set(),
+  parentAbs = { x: 0, y: 0 },
+  activeOverrides = new Map(),
+) {
   if (depth > MAX_SUBTREE_DEPTH || depth > MAX_TREE_DEPTH || state.count >= MAX_NODES_PER_SUBTREE || visited.has(id)) {
     return null;
   }
-  const raw = mergedById.get(id);
-  if (!raw) return null;
+  const baseRaw = mergedById.get(id);
+  if (!baseRaw) return null;
+  const override = activeOverrides.get(id);
+  const raw = override ? { ...baseRaw, ...override } : baseRaw;
 
   state.count += 1;
   visited.add(id);
 
+  const localX = Number(raw.transform?.m02 ?? raw.absoluteBoundingBox?.x ?? 0) || 0;
+  const localY = Number(raw.transform?.m12 ?? raw.absoluteBoundingBox?.y ?? 0) || 0;
+  const selfAbs = depth === 0 ? { x: 0, y: 0 } : { x: parentAbs.x + localX, y: parentAbs.y + localY };
+
   const childNodes = [];
   if (depth < MAX_SUBTREE_DEPTH && state.count < MAX_NODES_PER_SUBTREE) {
-    const childEntries = childrenMap.get(id) || [];
+    const { entries: childEntries, overrides: nextOverrides } = resolveChildEntries(
+      id,
+      raw,
+      childrenMap,
+      mergedById,
+      activeOverrides,
+    );
     for (const entry of childEntries.slice(0, 300)) {
-      const child = materializeSubtree(entry.id, mergedById, childrenMap, state, depth + 1, visited);
+      const child = materializeSubtree(
+        entry.id,
+        mergedById,
+        childrenMap,
+        state,
+        depth + 1,
+        visited,
+        selfAbs,
+        nextOverrides,
+      );
       if (child) childNodes.push(child);
       if (state.count >= MAX_NODES_PER_SUBTREE) break;
     }
   }
 
   visited.delete(id);
-  return normalizeKiwiNode(id, raw, childNodes);
+  return normalizeKiwiNode(id, raw, childNodes, depth === 0 ? { x: -localX, y: -localY } : parentAbs);
 }
 
 /**

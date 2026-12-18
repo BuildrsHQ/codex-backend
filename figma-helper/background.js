@@ -676,6 +676,34 @@ async function fetchFileMetaInPage(fileKey) {
   }
 }
 
+async function fetchFrameImagesInPage(fileKey, nodeIds) {
+  try {
+    if (!Array.isArray(nodeIds) || !nodeIds.length) return {};
+    const apiOrigin = window.location.hostname.endsWith('figma.com') ? window.location.origin : 'https://www.figma.com';
+    const headers = { accept: 'application/json', 'x-csrf-bypass': 'yes' };
+    const tsid = document.cookie.match(/(?:^|;\s*)tsid=([^;]+)/);
+    if (tsid) headers.tsid = decodeURIComponent(tsid[1]);
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 6000) : null;
+    try {
+      const qs = `ids=${encodeURIComponent(nodeIds.join(','))}&format=png&scale=1`;
+      const response = await fetch(`${apiOrigin}/api/files/${encodeURIComponent(fileKey)}/images?${qs}`, {
+        credentials: 'include',
+        headers,
+        signal: controller ? controller.signal : undefined,
+      });
+      if (!response.ok) return {};
+      const json = await response.json().catch(() => null);
+      const images = json?.meta?.images || json?.images || {};
+      return images && typeof images === 'object' ? images : {};
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  } catch {
+    return {};
+  }
+}
+
 async function inspectTabWsCapture(tabId, fileKey) {
   try {
     const [injection] = await chrome.scripting.executeScript({
@@ -771,6 +799,31 @@ async function captureAndDecodeInTab(tabId, fileKey, _settings, { waitMs = 50000
 
     try {
       const decoded = await decodeSceneFrames(capture.frames, { fileKey, fileName: metaName, nodeId });
+      if (!nodeId && Array.isArray(decoded.pages)) {
+        const frameIds = [];
+        for (const p of decoded.pages) {
+          for (const f of p.frames || []) {
+            if (f.id && frameIds.length < 30) frameIds.push(f.id);
+          }
+        }
+        if (frameIds.length) {
+          try {
+            const [imgInj] = await chrome.scripting.executeScript({
+              target: { tabId },
+              func: fetchFrameImagesInPage,
+              args: [fileKey, frameIds],
+            });
+            const images = imgInj?.result;
+            if (images && typeof images === 'object') {
+              for (const p of decoded.pages) {
+                for (const f of p.frames || []) {
+                  if (images[f.id]) f.thumbnailUrl = images[f.id];
+                }
+              }
+            }
+          } catch (_) { /* keep local SVG fallback */ }
+        }
+      }
       const fileData = cacheDecodedScene(fileKey, decoded, metaName, capture.frames);
       return { fileData, decoded };
     } catch (err) {
