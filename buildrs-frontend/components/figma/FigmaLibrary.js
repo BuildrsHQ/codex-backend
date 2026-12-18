@@ -1,42 +1,91 @@
 import { useMemo, useState } from 'react';
-import { ExternalLink, Figma as FigmaIcon, Loader2, RefreshCw, Search } from 'lucide-react';
+import {
+  ArrowRight,
+  Chrome,
+  Download,
+  ExternalLink,
+  Figma as FigmaIcon,
+  Layers,
+  Loader2,
+  RefreshCw,
+  Search,
+} from 'lucide-react';
 
 const FIGMA_FILE_URL_RE = /^https?:\/\/(?:www\.)?figma\.com\/(?:file|design|board|proto|slides)\/([A-Za-z0-9]+)/i;
 const FIGMA_FILE_KEY_RE = /^[A-Za-z0-9]{10,}$/;
+const CHROME_STORE_SEARCH_URL = 'https://chromewebstore.google.com/search/Buildrs%20Figma%20Helper';
 
 function parseFileKey(input) {
-    const raw = String(input || '').trim();
-    if (!raw) return null;
-    const match = raw.match(FIGMA_FILE_URL_RE);
-    if (match) return match[1];
-    if (/figma\.com/i.test(raw)) return null;
-    return FIGMA_FILE_KEY_RE.test(raw) ? raw : null;
+  const raw = String(input || '').trim();
+  if (!raw) return null;
+  const match = raw.match(FIGMA_FILE_URL_RE);
+  if (match) return match[1];
+  if (/figma\.com/i.test(raw)) return null;
+  return FIGMA_FILE_KEY_RE.test(raw) ? raw : null;
+}
+
+function formatEditedDate(value) {
+  if (!value) return 'Recently edited';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Recently edited';
+  return `Edited ${date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`;
 }
 
 function FileCard({ file, onOpen }) {
+  const shortKey = String(file.key || '').slice(0, 6).toUpperCase();
+
   return (
-    <div className="flib-card">
+    <article className="flib-card">
       <button
         type="button"
         className="flib-card-main"
         onClick={() => onOpen(file.key)}
         title={`Browse frames for ${file.name || file.key}`}
       >
-        <div className="flib-card-thumb">
-          {file.thumbnail_url
-            ? <img src={file.thumbnail_url} alt="" loading="lazy" />
-            : <FigmaIcon className="flib-card-placeholder" />}
+        <div className="flib-card-canvas">
+          <div className="flib-card-badges">
+            <span className="flib-key-chip">{shortKey || 'FIGMA'}</span>
+            <span className="flib-hover-pill">
+              Open canvas <ArrowRight className="w-3 h-3" />
+            </span>
+          </div>
+
+          <div className="flib-card-frame">
+            {file.thumbnail_url ? (
+              <img src={file.thumbnail_url} alt={file.name || 'Figma design preview'} loading="lazy" />
+            ) : (
+              <div className="flib-artboard-fallback" aria-hidden="true">
+                <span className="flib-handle tl" />
+                <span className="flib-handle tr" />
+                <span className="flib-handle bl" />
+                <span className="flib-handle br" />
+                <div className="flib-artboard-bar" />
+                <div className="flib-artboard-blocks">
+                  <span />
+                  <span />
+                </div>
+                <FigmaIcon className="flib-artboard-icon" />
+              </div>
+            )}
+          </div>
         </div>
+
         <div className="flib-card-body">
           <span className="flib-card-name">{file.name || 'Untitled file'}</span>
-          {file.last_modified
-            ? <span className="flib-card-meta">Edited {new Date(file.last_modified).toLocaleDateString()}</span>
-            : null}
+          <div className="flib-card-meta-row">
+            <span className="flib-card-meta">{formatEditedDate(file.last_modified)}</span>
+            <span className="flib-card-source">
+              <Layers className="w-3 h-3" />
+              Frames
+            </span>
+          </div>
         </div>
       </button>
+
       <div className="flib-card-footer">
         <button type="button" className="flib-card-action" onClick={() => onOpen(file.key)}>
-          Browse frames
+          <span>Browse frames</span>
+          <ArrowRight className="w-3.5 h-3.5" />
         </button>
         <a
           href={`https://www.figma.com/design/${encodeURIComponent(file.key)}`}
@@ -49,11 +98,19 @@ function FileCard({ file, onOpen }) {
           <ExternalLink className="w-3.5 h-3.5" />
         </a>
       </div>
-    </div>
+    </article>
   );
 }
 
-export default function FigmaLibrary({ files = [], loading = false, account = '', hasPat = false, helperReady = false, onRefresh, onOpenFile }) {
+export default function FigmaLibrary({
+  files = [],
+  loading = false,
+  account = '',
+  hasPat = false,
+  helperReady = false,
+  onRefresh,
+  onOpenFile,
+}) {
   const [query, setQuery] = useState('');
   const [fileKeyInput, setFileKeyInput] = useState('');
   const q = query.trim().toLowerCase();
@@ -63,12 +120,110 @@ export default function FigmaLibrary({ files = [], loading = false, account = ''
     [files, q],
   );
 
+  // Enforce Buildrs Figma Helper extension before exposing design cards or frame browsing
+  if (!helperReady) {
+    return (
+      <section className="flib">
+        <div className="flib-topbar">
+          <div className="flib-topbar-left">
+            <span className="flib-status-dot is-waiting" />
+            <span className="flib-account">{account || 'Figma connected'}</span>
+            <span className="flib-helper-chip is-missing">Helper extension required</span>
+          </div>
+          <div className="flib-topbar-right">
+            <button
+              type="button"
+              className="flib-refresh"
+              onClick={onRefresh}
+              disabled={loading}
+            >
+              {loading ? <Loader2 className="figma-spin" /> : <RefreshCw />}
+              Check extension
+            </button>
+          </div>
+        </div>
+
+        <div className="flib-gate">
+          <div className="flib-gate-head">
+            <div className="flib-gate-icon">
+              <Chrome className="w-6 h-6" />
+            </div>
+            <div>
+              <span className="flib-gate-eyebrow">Extension Required</span>
+              <h2>Install Buildrs Figma Helper to view your designs</h2>
+              <p>
+                Buildrs reads your recent Figma files, frame thumbnails, and live design tokens securely
+                through your signed-in <code>figma.com</code> session using the{' '}
+                <strong>Buildrs Figma Helper</strong> Chrome extension.
+              </p>
+            </div>
+          </div>
+
+          <div className="flib-gate-steps">
+            <div className="flib-gate-step">
+              <span className="flib-gate-num">01</span>
+              <div>
+                <strong>Install the extension</strong>
+                <p>Get <strong>Buildrs Figma Helper</strong> from Chrome extensions or download the package.</p>
+              </div>
+            </div>
+            <div className="flib-gate-step">
+              <span className="flib-gate-num">02</span>
+              <div>
+                <strong>Open Figma in Chrome</strong>
+                <p>Keep a signed-in <code>figma.com</code> tab open in this browser window.</p>
+              </div>
+            </div>
+            <div className="flib-gate-step">
+              <span className="flib-gate-num">03</span>
+              <div>
+                <strong>Sync your design library</strong>
+                <p>Click <strong>Check &amp; Sync Designs</strong> below to unlock your files.</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="flib-gate-actions">
+            <a
+              href={CHROME_STORE_SEARCH_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="flib-gate-primary"
+            >
+              <Chrome className="w-4 h-4" />
+              Find &ldquo;Buildrs Figma Helper&rdquo; on Chrome
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+            <a
+              href="/downloads/buildrs-figma-helper.zip"
+              download
+              className="flib-gate-secondary"
+            >
+              <Download className="w-4 h-4" />
+              Download .zip (v1.5.1)
+            </a>
+            <button
+              type="button"
+              className="flib-gate-recheck"
+              onClick={onRefresh}
+              disabled={loading}
+            >
+              {loading ? <Loader2 className="w-4 h-4 figma-spin" /> : <RefreshCw className="w-4 h-4" />}
+              {loading ? 'Checking…' : 'Check & Sync Designs'}
+            </button>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section className="flib">
       <div className="flib-topbar">
         <div className="flib-topbar-left">
           <span className="flib-status-dot" />
           <span className="flib-account">{account || 'Figma connected'}</span>
+          <span className="flib-helper-chip is-ready">Helper active</span>
         </div>
 
         <div className="flib-topbar-right">
@@ -88,36 +243,48 @@ export default function FigmaLibrary({ files = [], loading = false, account = ''
             className="flib-refresh"
             onClick={onRefresh}
             disabled={loading}
-            aria-label={helperReady ? 'Sync from Figma' : 'Refresh'}
+            aria-label="Sync from Figma"
           >
             {loading ? <Loader2 className="figma-spin" /> : <RefreshCw />}
-            {helperReady ? 'Sync from Figma' : 'Refresh'}
+            Sync from Figma
           </button>
         </div>
       </div>
 
-      {!helperReady && (
-        <div className="flib-helper-banner">
-          <div>
-            <strong>Turn on one-click design access</strong>
-            <p>
-              Install the Buildrs Figma Helper. It reads your recent files and frames through your own
-              signed-in <code>figma.com</code> tab, so nothing depends on OAuth scopes.
-            </p>
-          </div>
-          <a href="/downloads/buildrs-figma-helper.zip" download>Download the helper</a>
-        </div>
-      )}
-
       <div className="flib-heading">
-        <h2>Your Figma designs</h2>
-        <p>Click any design to browse its frames, convert to code, or assign to an agent.</p>
+        <div>
+          <h2>Your Figma designs</h2>
+          <p>Select a file to inspect its frames, extract tokens, or hand directly to an AI task.</p>
+        </div>
+        {files.length > 0 && (
+          <span className="flib-count-pill">
+            {visible.length} {visible.length === 1 ? 'file' : 'files'}
+          </span>
+        )}
       </div>
 
       {loading && files.length === 0 ? (
-        <div className="figma-panel-loading">
-          <Loader2 className="figma-spin" />
-          <span>Loading your designs…</span>
+        <div className="flib-loading-wrap" aria-busy="true" aria-label="Loading Figma designs">
+          <div className="flib-loading-bar">
+            <Loader2 className="figma-spin" />
+            <span>Syncing your recent designs from Buildrs Figma Helper…</span>
+          </div>
+          <div className="flib-grid">
+            {Array.from({ length: 6 }).map((_, idx) => (
+              <div className="flib-card flib-skeleton-card" key={idx}>
+                <div className="flib-card-canvas">
+                  <div className="flib-card-badges">
+                    <span className="flib-skel-line w-14 h-4" />
+                  </div>
+                  <div className="flib-card-frame flib-skel-shimmer" />
+                </div>
+                <div className="flib-card-body">
+                  <span className="flib-skel-line w-3/4 h-4" />
+                  <span className="flib-skel-line w-1/2 h-3 mt-1" />
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       ) : files.length > 0 ? (
         visible.length > 0 ? (
@@ -135,30 +302,15 @@ export default function FigmaLibrary({ files = [], loading = false, account = ''
             <FigmaIcon />
           </div>
           <div className="flib-empty-body">
-            <strong>No designs yet</strong>
-            {helperReady ? (
-              <>
-                <p>
-                  Open <code>figma.com</code> in this browser and sign in, then click <b>Sync from Figma</b>.
-                  Your recent designs will appear here as cards.
-                </p>
-                <button type="button" onClick={onRefresh} className="flib-refresh-link">
-                  <RefreshCw className="w-4 h-4" /> Sync now
-                </button>
-              </>
-            ) : (
-              <>
-                <p>
-                  Install the <b>Buildrs Figma Helper</b>. It reads your Figma recent files through your
-                  signed-in <code>figma.com</code> tab — no links to paste, no OAuth scopes.
-                </p>
-                <ol className="flib-install-steps">
-                  <li><a href="/downloads/buildrs-figma-helper.zip" download>Download the helper</a> and load it unpacked at <code>chrome://extensions</code>.</li>
-                  <li>Open Buildrs, sign in, then visit this Figma page once to link your account.</li>
-                  <li>Keep a signed-in <code>figma.com</code> tab open, then click <b>Refresh</b>.</li>
-                </ol>
-              </>
-            )}
+            <strong>No designs synced yet</strong>
+            <p>
+              Open <code>figma.com</code> in this browser and sign in, then click <b>Sync from Figma</b>.
+              Your recent designs will appear here as cards.
+            </p>
+            <button type="button" onClick={onRefresh} className="flib-refresh-link">
+              <RefreshCw className="w-4 h-4" /> Sync now
+            </button>
+
             <div className="flib-paste-row">
               <input
                 type="text"

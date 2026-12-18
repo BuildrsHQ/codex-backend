@@ -549,6 +549,33 @@
   flex-shrink: 0;
 }
 
+.flib-status-dot.is-waiting {
+  background: #f0b44c;
+  box-shadow: 0 0 6px rgba(240, 180, 76, 0.55);
+}
+
+.flib-helper-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.16rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.63rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.flib-helper-chip.is-ready {
+  background: rgba(18, 212, 220, 0.1);
+  border: 1px solid rgba(18, 212, 220, 0.25);
+  color: #6fe7ec;
+}
+
+.flib-helper-chip.is-missing {
+  background: rgba(240, 180, 76, 0.1);
+  border: 1px solid rgba(240, 180, 76, 0.3);
+  color: #f3c873;
+}
+
 .flib-account {
   color: #c6ceda;
   font-size: 0.75rem;
@@ -642,6 +669,11 @@
 
 /* Section heading */
 .flib-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
   margin-bottom: 1.25rem;
 }
 
@@ -658,74 +690,255 @@
   font-size: 0.72rem;
 }
 
-/* Helper install banner */
-.flib-helper-banner {
+.flib-count-pill {
+  padding: 0.24rem 0.65rem;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  background: #0d121b;
+  color: #8b9bb0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.66rem;
+}
+
+/* Helper extension required gate */
+.flib-gate {
+  margin-top: 0.4rem;
+  padding: 1.75rem;
+  border: 1px solid rgba(18, 212, 220, 0.22);
+  border-radius: 14px;
+  background:
+    radial-gradient(circle at 0% 0%, rgba(18, 212, 220, 0.08), transparent 45%),
+    #0e141f;
+}
+
+.flib-gate-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.flib-gate-icon {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  place-items: center;
+  border: 1px solid rgba(18, 212, 220, 0.35);
+  border-radius: 12px;
+  background: rgba(18, 212, 220, 0.1);
+  color: #19d2db;
+}
+
+.flib-gate-eyebrow {
+  display: inline-block;
+  margin-bottom: 0.3rem;
+  color: #19d2db;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.63rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.flib-gate-head h2 {
+  margin: 0 0 0.4rem;
+  color: #edf2f7;
+  font-size: 1.08rem;
+  font-weight: 650;
+}
+
+.flib-gate-head p {
+  margin: 0;
+  max-width: 660px;
+  color: #8b9bb0;
+  font-size: 0.74rem;
+  line-height: 1.6;
+}
+
+.flib-gate-head code,
+.flib-gate-step code {
+  padding: 0.08rem 0.35rem;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #c8d6e5;
+  font-size: 0.68rem;
+}
+
+.flib-gate-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 0.75rem;
+  margin: 1.35rem 0;
+}
+
+.flib-gate-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+  padding: 0.85rem 0.95rem;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 10px;
+  background: rgba(7, 10, 18, 0.65);
+}
+
+.flib-gate-num {
+  color: #19d2db;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.flib-gate-step strong {
+  display: block;
+  margin-bottom: 0.18rem;
+  color: #e2e8f0;
+  font-size: 0.74rem;
+}
+
+.flib-gate-step p {
+  margin: 0;
+  color: #7c8b9e;
+  font-size: 0.68rem;
+  line-height: 1.45;
+}
+
+.flib-gate-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  margin-bottom: 1.1rem;
-  padding: 0.8rem 0.95rem;
-  border: 1px solid rgba(18, 212, 220, 0.25);
-  border-radius: 9px;
-  background: rgba(18, 212, 220, 0.06);
+  gap: 0.65rem;
 }
 
-.flib-helper-banner strong {
-  display: block;
-  margin-bottom: 0.2rem;
-  color: #dff6f7;
-  font-size: 0.76rem;
-}
-
-.flib-helper-banner p {
-  margin: 0;
-  color: #8b9bb0;
-  font-size: 0.68rem;
-  line-height: 1.5;
-}
-
-.flib-helper-banner a {
-  flex-shrink: 0;
-  padding: 0.45rem 0.8rem;
-  border: 1px solid rgba(18, 212, 220, 0.45);
-  border-radius: 7px;
-  background: rgba(18, 212, 220, 0.14);
-  color: #9beef1;
-  font-size: 0.68rem;
+.flib-gate-primary,
+.flib-gate-secondary,
+.flib-gate-recheck {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.56rem 0.95rem;
+  border-radius: 8px;
+  font-size: 0.72rem;
   font-weight: 600;
   text-decoration: none;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
 }
 
-.flib-helper-banner a:hover {
-  background: rgba(18, 212, 220, 0.22);
+.flib-gate-primary {
+  border: 1px solid rgba(18, 220, 229, 0.6);
+  background: #12dce5;
+  color: #070a12;
 }
 
-/* File card grid */
+.flib-gate-primary:hover {
+  background: #2afaf0;
+}
+
+.flib-gate-secondary {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #121926;
+  color: #d3dae4;
+}
+
+.flib-gate-secondary:hover {
+  border-color: rgba(18, 220, 229, 0.4);
+  color: #ffffff;
+}
+
+.flib-gate-recheck {
+  border: 1px solid rgba(18, 212, 220, 0.35);
+  background: rgba(18, 212, 220, 0.1);
+  color: #8eecef;
+}
+
+.flib-gate-recheck:hover:not(:disabled) {
+  background: rgba(18, 212, 220, 0.18);
+}
+
+.flib-gate-recheck:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+/* Skeleton loading states */
+.flib-loading-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.flib-loading-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  width: fit-content;
+  padding: 0.45rem 0.85rem;
+  border: 1px solid rgba(18, 220, 229, 0.22);
+  border-radius: 999px;
+  background: rgba(18, 220, 229, 0.06);
+  color: #9beef1;
+  font-size: 0.72rem;
+}
+
+.flib-loading-bar svg {
+  width: 0.9rem;
+  height: 0.9rem;
+  color: #12dce5;
+}
+
+.flib-skeleton-card {
+  pointer-events: none;
+}
+
+.flib-skel-line {
+  display: block;
+  border-radius: 5px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.04) 25%, rgba(255, 255, 255, 0.09) 50%, rgba(255, 255, 255, 0.04) 75%);
+  background-size: 200% 100%;
+  animation: flibShimmer 1.4s ease-in-out infinite;
+}
+
+.flib-skel-shimmer {
+  background: linear-gradient(110deg, #0b111b 25%, #121c2c 50%, #0b111b 75%) !important;
+  background-size: 200% 100% !important;
+  animation: flibShimmer 1.4s ease-in-out infinite;
+}
+
+.figma-skel-tabs {
+  display: flex;
+  gap: 0.45rem;
+}
+
+@keyframes flibShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* Revamped architectural Figma canvas card grid */
 .flib-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 0.85rem;
+  grid-template-columns: repeat(auto-fill, minmax(275px, 1fr));
+  gap: 1.05rem;
 }
 
 .flib-card {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  border-radius: 10px;
-  background: #10151e;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 13px;
+  background: #0f1520;
   color: #d3dae4;
   text-align: left;
   overflow: hidden;
-  transition: border-color 0.15s ease, background 0.15s ease, transform 0.1s ease;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
 }
 
 .flib-card:hover {
-  border-color: rgba(18, 212, 220, 0.4);
-  background: #111c28;
-  transform: translateY(-1px);
+  border-color: rgba(18, 220, 229, 0.42);
+  box-shadow: 0 14px 32px -12px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(18, 220, 229, 0.12);
+  transform: translateY(-2px);
 }
 
 .flib-card-main {
@@ -741,31 +954,205 @@
 }
 
 .flib-card-main:focus-visible {
-  outline: 2px solid rgba(18, 212, 220, 0.6);
+  outline: 2px solid rgba(18, 220, 229, 0.6);
   outline-offset: -2px;
+}
+
+.flib-card-canvas {
+  position: relative;
+  padding: 0.85rem;
+  background-color: #080c14;
+  background-image: radial-gradient(rgba(148, 163, 184, 0.18) 1px, transparent 1px);
+  background-size: 14px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.flib-card-badges {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.6rem;
+}
+
+.flib-key-chip {
+  padding: 0.14rem 0.45rem;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 5px;
+  background: rgba(15, 21, 32, 0.9);
+  color: #7d8da1;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.58rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.flib-hover-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  padding: 0.16rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(18, 220, 229, 0.14);
+  border: 1px solid rgba(18, 220, 229, 0.35);
+  color: #6feff4;
+  font-size: 0.6rem;
+  font-weight: 600;
+  opacity: 0;
+  transform: translateY(2px);
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+.flib-card:hover .flib-hover-pill {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.flib-card-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: #0d131d;
+  display: grid;
+  place-items: center;
+}
+
+.flib-card-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.25s ease;
+}
+
+.flib-card:hover .flib-card-frame img {
+  transform: scale(1.03);
+}
+
+/* Artboard wireframe fallback when thumbnail isn't available yet */
+.flib-artboard-fallback {
+  position: relative;
+  width: 66%;
+  height: 68%;
+  padding: 0.55rem;
+  border: 1px dashed rgba(18, 220, 229, 0.32);
+  border-radius: 4px;
+  background: rgba(18, 220, 229, 0.03);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.flib-handle {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border: 1px solid #12dce5;
+  background: #080c14;
+}
+
+.flib-handle.tl { top: -3px; left: -3px; }
+.flib-handle.tr { top: -3px; right: -3px; }
+.flib-handle.bl { bottom: -3px; left: -3px; }
+.flib-handle.br { bottom: -3px; right: -3px; }
+
+.flib-artboard-bar {
+  height: 6px;
+  width: 48%;
+  border-radius: 3px;
+  background: rgba(148, 163, 184, 0.22);
+}
+
+.flib-artboard-blocks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.35rem;
+  height: 44%;
+}
+
+.flib-artboard-blocks span {
+  border-radius: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.flib-artboard-icon {
+  position: absolute;
+  right: 0.45rem;
+  bottom: 0.4rem;
+  width: 0.9rem;
+  height: 0.9rem;
+  color: rgba(18, 220, 229, 0.55);
+}
+
+.flib-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.85rem 0.95rem 0.75rem;
+}
+
+.flib-card-name {
+  overflow: hidden;
+  font-size: 0.84rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #edf2f7;
+}
+
+.flib-card-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.flib-card-meta {
+  color: #6b7a8f;
+  font-size: 0.65rem;
+}
+
+.flib-card-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: #7c8ca1;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.6rem;
 }
 
 .flib-card-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.4rem;
-  padding: 0.45rem 0.8rem 0.6rem;
+  gap: 0.5rem;
+  padding: 0.6rem 0.95rem 0.75rem;
   border-top: 1px solid rgba(255, 255, 255, 0.05);
+  background: rgba(7, 10, 18, 0.35);
 }
 
 .flib-card-action {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: #19d2db;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.32rem 0.65rem;
+  border: 1px solid rgba(18, 220, 229, 0.28);
+  border-radius: 6px;
+  background: rgba(18, 220, 229, 0.08);
+  color: #7aeef2;
   font-size: 0.68rem;
   font-weight: 600;
   cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .flib-card-action:hover {
-  text-decoration: underline;
+  border-color: rgba(18, 220, 229, 0.55);
+  background: rgba(18, 220, 229, 0.16);
+  color: #ffffff;
 }
 
 .flib-card-ext {
@@ -774,60 +1161,16 @@
   justify-content: center;
   color: #7c899c;
   text-decoration: none;
-  padding: 0.15rem;
-  border-radius: 4px;
+  padding: 0.32rem;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 6px;
+  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
 }
 
 .flib-card-ext:hover {
-  color: #19d2db;
-  background: rgba(25, 210, 219, 0.1);
-}
-
-.flib-card-thumb {
-  display: grid;
-  height: 130px;
-  place-items: center;
-  overflow: hidden;
-  background: #0b1017;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-}
-
-.flib-card-thumb img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  transition: transform 0.2s ease;
-}
-
-.flib-card:hover .flib-card-thumb img {
-  transform: scale(1.03);
-}
-
-.flib-card-placeholder {
-  width: 1.6rem;
-  height: 1.6rem;
-  color: #3b4757;
-}
-
-.flib-card-body {
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-  padding: 0.7rem 0.8rem;
-}
-
-.flib-card-name {
-  overflow: hidden;
-  font-size: 0.75rem;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: #d3dae4;
-}
-
-.flib-card-meta {
-  color: #5f6b7d;
-  font-size: 0.62rem;
+  color: #12dce5;
+  border-color: rgba(18, 220, 229, 0.35);
+  background: rgba(18, 220, 229, 0.1);
 }
 
 .flib-no-results {
@@ -1018,12 +1361,24 @@ a.figma-refresh {
   margin-left: 0;
 }
 
+.figma-browser-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-top: 1.25rem;
+}
+
 .figma-page-tabs {
   display: flex;
   gap: 0.35rem;
   overflow-x: auto;
-  margin-top: 1.25rem;
   padding-bottom: 0.25rem;
+}
+
+.figma-frame-search input {
+  width: 150px;
 }
 
 .figma-page-tabs button,
@@ -1055,8 +1410,8 @@ a.figma-refresh {
 
 .figma-frame-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 0.85rem;
+  grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
+  gap: 1rem;
   padding-top: 1rem;
 }
 
@@ -1065,50 +1420,99 @@ a.figma-refresh {
   min-width: 0;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.075);
-  border-radius: 10px;
-  background: #10151e;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  background: #0f1520;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+}
+
+.figma-frame-card:hover {
+  border-color: rgba(18, 220, 229, 0.38);
+  box-shadow: 0 12px 28px -12px rgba(0, 0, 0, 0.7);
+  transform: translateY(-2px);
 }
 
 .figma-frame-card.is-highlighted {
-  border-color: rgba(18, 212, 220, 0.45);
-  box-shadow: 0 0 0 1px rgba(18, 212, 220, 0.15);
+  border-color: rgba(18, 220, 229, 0.55);
+  box-shadow: 0 0 0 1px rgba(18, 220, 229, 0.2);
 }
 
 .figma-frame-thumb {
   position: relative;
   display: grid;
-  height: 150px;
+  width: 100%;
+  height: 170px;
+  padding: 0.75rem;
+  border: 0;
   place-items: center;
   overflow: hidden;
-  background: #0b1017;
+  background-color: #080c14;
+  background-image: radial-gradient(rgba(148, 163, 184, 0.18) 1px, transparent 1px);
+  background-size: 14px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
   color: #5f6b7d;
   font-size: 0.7rem;
+  cursor: pointer;
+}
+
+.figma-frame-chip-row {
+  position: absolute;
+  top: 0.55rem;
+  left: 0.6rem;
+  right: 0.6rem;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.figma-zoom-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid rgba(18, 220, 229, 0.35);
+  background: rgba(8, 12, 20, 0.85);
+  color: #6feff4;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.figma-frame-thumb:hover .figma-zoom-badge {
+  opacity: 1;
 }
 
 .figma-frame-thumb img {
   width: 100%;
   height: 100%;
   object-fit: contain;
+  transition: transform 0.22s ease;
+}
+
+.figma-frame-thumb:hover img {
+  transform: scale(1.03);
 }
 
 .figma-frame-body {
   display: grid;
-  gap: 0.2rem;
-  padding: 0.75rem 0.8rem 0;
+  gap: 0.25rem;
+  padding: 0.8rem 0.9rem 0;
 }
 
 .figma-frame-body strong {
   overflow: hidden;
-  color: #d3dae4;
-  font-size: 0.75rem;
+  color: #edf2f7;
+  font-size: 0.8rem;
+  font-weight: 650;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .figma-frame-body small {
   color: #718096;
-  font-size: 0.62rem;
+  font-size: 0.63rem;
 }
 
 .figma-frame-body code {
@@ -1118,26 +1522,149 @@ a.figma-refresh {
 .figma-frame-actions {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
-  padding: 0.75rem 0.8rem 0.8rem;
+  gap: 0.45rem;
+  padding: 0.8rem 0.9rem 0.85rem;
 }
 
 .figma-frame-actions button {
-  padding: 0.4rem 0.6rem;
-  font-size: 0.64rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.38rem 0.65rem;
+  border-radius: 6px;
+  font-size: 0.65rem;
+  font-weight: 600;
+  cursor: pointer;
 }
 
-.figma-frame-actions button + button {
-  border-color: rgba(255, 255, 255, 0.1);
-  background: transparent;
+.figma-frame-actions svg {
+  width: 0.78rem;
+  height: 0.78rem;
+}
+
+.figma-btn-primary {
+  border: 1px solid rgba(18, 220, 229, 0.38);
+  background: rgba(18, 220, 229, 0.12);
+  color: #82f0f5;
+}
+
+.figma-btn-primary:hover {
+  border-color: rgba(18, 220, 229, 0.65);
+  background: rgba(18, 220, 229, 0.2);
+  color: #ffffff;
+}
+
+.figma-btn-secondary {
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.03);
   color: #b7c1ce;
+}
+
+.figma-btn-secondary:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
 }
 
 .figma-frame-actions a {
   display: inline-grid;
   margin-left: auto;
   place-items: center;
-  color: #718096;
+  padding: 0.32rem;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  color: #7c899c;
+}
+
+.figma-frame-actions a:hover {
+  color: #12dce5;
+  border-color: rgba(18, 220, 229, 0.35);
+}
+
+/* Frame Inspect Lightbox */
+.figma-inspect-modal {
+  display: flex;
+  flex-direction: column;
+  width: min(920px, 100%);
+  max-height: 90vh;
+  border: 1px solid rgba(18, 220, 229, 0.25);
+  border-radius: 14px;
+  background: #0c111a;
+  overflow: hidden;
+  box-shadow: 0 28px 64px rgba(0, 0, 0, 0.8);
+}
+
+.figma-inspect-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.9rem 1.15rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.figma-inspect-head h3 {
+  margin: 0;
+  color: #f1f5f9;
+  font-size: 0.95rem;
+  font-weight: 650;
+}
+
+.figma-inspect-canvas {
+  flex: 1;
+  min-height: 300px;
+  max-height: 62vh;
+  padding: 1.5rem;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  background-color: #070a12;
+  background-image: radial-gradient(rgba(148, 163, 184, 0.16) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+.figma-inspect-canvas img {
+  max-width: 100%;
+  max-height: 56vh;
+  border-radius: 6px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.65);
+}
+
+.figma-inspect-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding: 0.85rem 1.15rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  background: #0f1520;
+}
+
+.figma-inspect-foot code {
+  color: #7c8ca1;
+  font-size: 0.68rem;
+}
+
+.figma-inspect-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.figma-inspect-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.45rem 0.8rem;
+  border-radius: 7px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.figma-inspect-actions svg {
+  width: 0.85rem;
+  height: 0.85rem;
 }
 
 /* Convert-to-code panel */

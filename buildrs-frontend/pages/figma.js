@@ -15,7 +15,7 @@ import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 
 const STEPS = [
   { number: '01', title: 'Connect Figma', description: 'Authorize Buildrs to read your designs.' },
-  { number: '02', title: 'Install the Buildrs Figma Helper', description: 'Add the Chrome extension. It reads your Figma recent files via your own signed-in figma.com tab — no links to paste.' },
+  { number: '02', title: 'Install Buildrs Figma Helper', description: 'Add "Buildrs Figma Helper" from Chrome extensions. It reads your recent files via your signed-in figma.com tab.' },
   { number: '03', title: 'Pick a frame', description: 'Open a design, select frames, and hand them to an AI task.' },
 ];
 
@@ -315,7 +315,7 @@ export default function FigmaPage() {
                 <span />
               </div>
             </div>
-          ) : connected && openFileKey ? (
+          ) : connected && helperReady && openFileKey ? (
             <FigmaFrameBrowser
               fileKey={openFileKey}
               highlightNodeId={highlightNodeId}
