@@ -1,9 +1,11 @@
-import { useMemo, useState, useEffect, useRef } from 'react';
+import { useMemo, useState } from 'react';
 import {
-  ArrowLeft,
+  Bot,
   CalendarDays,
   Check,
   ChevronDown,
+  FileCode2,
+  FolderGit2,
   GitBranch,
   Loader2,
   UserRound,
@@ -12,26 +14,21 @@ import {
 import { agentApi, projectApi } from '../lib/api';
 import FigmaFramePicker, { EMPTY_FIGMA_LINK } from './figma/FigmaFramePicker';
 import BrandIcon from './BrandIcon';
-import {
-  AgentCoreGlyph,
-  BlueprintRepoGlyph,
-  ReadinessGaugeSvg,
-  SpecContractGlyph,
-} from './DashboardIcons';
+import CustomSelect, { CustomMultiSelect } from './CustomSelect';
 
 const STATUS_OPTIONS = [
-  { value: 'backlog', label: 'To do', dot: '#9aaeba' },
+  { value: 'backlog', label: 'To do', dot: '#94a3b8' },
   { value: 'in_progress', label: 'In progress', dot: '#12dce5' },
   { value: 'in_review', label: 'Review', dot: '#e5b84a' },
-  { value: 'blocked', label: 'Blocked', dot: '#f87171' },
-  { value: 'done', label: 'Done', dot: '#34d399' },
+  { value: 'blocked', label: 'Blocked', dot: '#ff8189' },
+  { value: 'done', label: 'Done', dot: '#56e5a9' },
 ];
 
 const PRIORITY_OPTIONS = [
-  { value: 'low', label: 'Low', dot: '#34d399' },
+  { value: 'low', label: 'Low', dot: '#56e5a9' },
   { value: 'medium', label: 'Medium', dot: '#e5b84a' },
   { value: 'high', label: 'High', dot: '#fb923c' },
-  { value: 'critical', label: 'Critical', dot: '#f87171' },
+  { value: 'critical', label: 'Critical', dot: '#ff8189' },
   { value: 'urgent', label: 'Urgent', dot: '#ef4444' },
 ];
 
@@ -41,117 +38,26 @@ const TASK_TYPE_OPTIONS = [
   { value: 'gitlab', label: 'GitLab issue' },
 ];
 
-function TaskDropdown({
-  value,
-  onChange,
-  options = [],
-  placeholder = 'Select...',
-  icon: Icon = null,
-  disabled = false,
-}) {
-  const [open, setOpen] = useState(false);
-  const containerRef = useRef(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const handleClickOutside = (e) => {
-      if (containerRef.current && !containerRef.current.contains(e.target)) {
-        setOpen(false);
-      }
-    };
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [open]);
-
-  const selectedOption = options.find((opt) => String(opt.value) === String(value));
-
-  return (
-    <div className="tsk-custom-dropdown" ref={containerRef}>
-      <button
-        type="button"
-        className={`tsk-custom-dropdown-btn ${open ? 'is-open' : ''} ${disabled ? 'is-disabled' : ''}`}
-        onClick={() => !disabled && setOpen((prev) => !prev)}
-        disabled={disabled}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-      >
-        <span className="tsk-custom-dropdown-value">
-          {Icon && <Icon className="w-3.5 h-3.5 shrink-0 text-[#9aaeba]" />}
-          {selectedOption?.dot && (
-            <span
-              className="w-2 h-2 rounded-full shrink-0"
-              style={{ backgroundColor: selectedOption.dot }}
-            />
-          )}
-          {selectedOption?.icon && (
-            <selectedOption.icon className="w-3.5 h-3.5 shrink-0 text-[#9aaeba]" />
-          )}
-          <span className="truncate">
-            {selectedOption ? selectedOption.label : placeholder}
-          </span>
-        </span>
-        <ChevronDown
-          className={`w-3.5 h-3.5 shrink-0 text-[#9aaeba] transition-transform duration-200 ${
-            open ? 'rotate-180 text-[#12dce5]' : ''
-          }`}
-        />
-      </button>
-
-      {open && (
-        <div className="tsk-custom-dropdown-menu" role="listbox">
-          {options.map((opt) => {
-            const isSelected = String(opt.value) === String(value);
-            const OptIcon = opt.icon;
-            return (
-              <div
-                key={String(opt.value)}
-                role="option"
-                aria-selected={isSelected}
-                className={`tsk-custom-dropdown-item ${isSelected ? 'is-selected' : ''}`}
-                onClick={() => {
-                  onChange(opt.value);
-                  setOpen(false);
-                }}
-              >
-                <span className="tsk-custom-dropdown-item-label">
-                  {opt.dot && (
-                    <span
-                      className="w-2 h-2 rounded-full shrink-0"
-                      style={{ backgroundColor: opt.dot }}
-                    />
-                  )}
-                  {OptIcon && <OptIcon className="w-3.5 h-3.5 shrink-0 text-[#9aaeba]" />}
-                  <span className="truncate">{opt.label}</span>
-                </span>
-                {isSelected && <Check className="w-3.5 h-3.5 shrink-0 text-[#12dce5]" />}
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-}
+const LABEL_TONES = [
+  'border-[#12dce5]/30 bg-[#12dce5]/10 text-[#9aeef2]',
+  'border-[#56e5a9]/30 bg-[#56e5a9]/10 text-[#56e5a9]',
+  'border-[#e5b84a]/30 bg-[#e5b84a]/10 text-[#e5b84a]',
+];
 
 function getId(value) {
   return String(value?._id || value?.id || value || '');
 }
+
+const EMPTY_ARRAY = [];
 
 export default function CreateTaskWizard({
   onClose,
   onCreated,
   companyId,
   user,
-  projects = [],
+  projects = EMPTY_ARRAY,
   projectsLoading = false,
-  specs = [],
+  specs = EMPTY_ARRAY,
   projectsError = '',
   defaultProjectId = '',
   defaultFigma = null,
@@ -173,12 +79,14 @@ export default function CreateTaskWizard({
     assignToMe: true,
     delegateToAgent: false,
   });
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
   const updateTask = (field, value) => {
     setTask((current) => ({ ...current, [field]: value }));
   };
+
   const selectedProject = projects.find((project) => getId(project) === task.projectId);
   const projectSpecs = useMemo(
     () => (task.projectId
@@ -200,7 +108,7 @@ export default function CreateTaskWizard({
   const userName = user?.fullName || user?.name || 'You';
 
   const addLabel = (event) => {
-    event.preventDefault();
+    event?.preventDefault?.();
     const label = task.labelInput.trim();
     if (!label || task.labels.some((item) => item.toLowerCase() === label.toLowerCase())) {
       updateTask('labelInput', '');
@@ -263,18 +171,18 @@ export default function CreateTaskWizard({
             agentBranch: 'agent/demo-task',
           };
         } else {
-        try {
-          delegationResult = await agentApi.delegate({
-            taskId: getId(result.task),
-            workspaceId: taskWorkspaceId,
-            specIds: task.specIds,
-          });
-          if (delegationResult.success === false) {
-            throw new Error(delegationResult.message || 'The task was created, but agent delegation failed.');
+          try {
+            delegationResult = await agentApi.delegate({
+              taskId: getId(result.task),
+              workspaceId: taskWorkspaceId,
+              specIds: task.specIds,
+            });
+            if (delegationResult.success === false) {
+              throw new Error(delegationResult.message || 'The task was created, but agent delegation failed.');
+            }
+          } catch (delegateError) {
+            delegationError = delegateError.message || 'The task was created, but agent delegation failed.';
           }
-        } catch (delegateError) {
-          delegationError = delegateError.message || 'The task was created, but agent delegation failed.';
-        }
         }
       }
 
@@ -306,228 +214,437 @@ export default function CreateTaskWizard({
     }
   };
 
+  const projectOptions = [
+    { value: '', label: projectsLoading ? 'Loading projects…' : 'Select project…' },
+    ...projects.map((project) => ({
+      value: getId(project),
+      label: project.name || 'Untitled project',
+      icon: FolderGit2,
+    })),
+  ];
+
+  const specOptions = projectSpecs.map((spec) => ({
+    value: getId(spec),
+    label: spec.title || 'Untitled specification',
+  }));
+
+  const specPlaceholder = !task.projectId
+    ? 'Select a project first'
+    : projectSpecs.length === 0
+      ? 'No specifications for project'
+      : 'Select specifications…';
+
   return (
-    <div className="tsk-create-screen">
-      <header className="tsk-create-heading">
-        <div className="tsk-create-breadcrumb"><span>WORK</span><b>/</b><span>TASKS</span><b>/</b><span>NEW</span></div>
-        <div className="tsk-create-title-row">
-          <button type="button" className="tsk-create-back" onClick={onClose} disabled={submitting} aria-label="Back to tasks">
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-          <div>
-            <h1>Add new task</h1>
-            <p>Capture the work, connect the right context, and route it to your team.</p>
+    <div className="min-h-screen bg-[#0b0f17] text-[#e2e8f0] flex flex-col">
+      {/* Uniform Sticky Header */}
+      <header className="workspace-header">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h1 className="workspace-title">Add new task</h1>
+            {selectedProject && (
+              <div className="flex items-center gap-1.5">
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.08] bg-[#0f1521] px-2 py-0.5 font-mono text-[11px] text-[#cbd5e1]">
+                  <FolderGit2 className="h-3 w-3 text-[#12dce5]" />
+                  {selectedProject.name}
+                </span>
+                {selectedProject.defaultBranch && (
+                  <span className="inline-flex items-center gap-1 rounded-md border border-white/[0.08] bg-[#0f1521] px-2 py-0.5 font-mono text-[11px] text-[#7c8ca1]">
+                    <GitBranch className="h-3 w-3 text-[#12dce5]" />
+                    {selectedProject.defaultBranch}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
-          {selectedProject && <div className="tsk-create-project-chips">
-            <span><BlueprintRepoGlyph className="w-3.5 h-3.5" />{selectedProject.name}</span>
-            {selectedProject.defaultBranch && <span><GitBranch className="w-3 h-3" />{selectedProject.defaultBranch}</span>}
-          </div>}
+          <p className="workspace-subtitle mt-0.5">
+            Capture the work, connect specs or Figma frames, and route it to your team or AI agent.
+          </p>
         </div>
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={submitting}
+            className="btn-workspace btn-secondary shrink-0"
+          >
+            Cancel
+          </button>
+        )}
       </header>
 
-      <form className="tsk-create-layout" onSubmit={handleSubmit}>
-        <div className="tsk-create-main">
-          <section className="tsk-create-panel">
-            <header className="tsk-create-panel-heading">
-              <div><h2>Task brief</h2><p>Give the team enough context to get moving.</p></div>
-            </header>
-
-            <label className="tsk-create-field">
-              <span>Task title <b>*</b></span>
-              <input
-                type="text"
-                maxLength={120}
-                value={task.title}
-                onChange={(event) => updateTask('title', event.target.value)}
-                placeholder="e.g. Harden OAuth refresh token rotation"
-                required
-              />
-              <small><span>Keep it actionable and specific.</span><span>{task.title.length} / 120</span></small>
-            </label>
-
-            <label className="tsk-create-field tsk-create-description">
-              <span>Description</span>
-              <textarea
-                rows={4}
-                value={task.description}
-                onChange={(event) => updateTask('description', event.target.value)}
-                placeholder="Add implementation notes, acceptance criteria, or useful context..."
-              />
-              <small><span>Include implementation notes or acceptance criteria.</span><span>{task.description.length} characters</span></small>
-            </label>
-
-            <div className="tsk-create-section-title">
-              <h3>Planning details</h3>
-              <p>Set ownership, timing, and delivery signals.</p>
+      <div className="mx-auto w-full max-w-[1160px] flex-1 px-5 sm:px-6 py-5">
+        <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px] gap-5 items-start">
+          {/* Primary Form Column */}
+          <section className="rounded-lg border border-white/[0.08] bg-[#0f1521] p-5 sm:p-6 min-w-0">
+            <div className="pb-4 mb-5 border-b border-white/[0.07]">
+              <h2 className="text-[15px] font-semibold tracking-tight text-[#f8fafc]">Task brief</h2>
+              <p className="mt-0.5 text-[12px] text-[#7c8ca1]">Define the outcome clearly so assignees or agents have complete context.</p>
             </div>
 
-            <div className="tsk-create-fields-grid">
-              <div className="tsk-create-field">
-                <span>Status <b>*</b></span>
-                <TaskDropdown
-                  value={task.status}
-                  onChange={(val) => updateTask('status', val)}
-                  options={STATUS_OPTIONS}
+            <div className="space-y-4">
+              <div>
+                <label htmlFor="create-task-title" className="mb-1.5 block text-[12px] font-medium text-[#e2e8f0]">
+                  Task title <span className="text-[#12dce5]">*</span>
+                </label>
+                <input
+                  id="create-task-title"
+                  type="text"
+                  maxLength={120}
+                  value={task.title}
+                  onChange={(event) => updateTask('title', event.target.value)}
+                  placeholder="e.g. Harden OAuth refresh token rotation"
+                  required
+                  className="w-full rounded-md border border-white/[0.1] bg-[#080c13] px-3 py-2 text-[13px] text-[#f8fafc] placeholder-[#64748b] focus:border-[#12dce5]/60 focus:outline-none"
                 />
+                <div className="mt-1.5 flex items-center justify-between text-[11px] text-[#64748b]">
+                  <span>Keep it actionable and scoped.</span>
+                  <span className="font-mono tabular-nums">{task.title.length} / 120</span>
+                </div>
               </div>
 
-              <div className="tsk-create-field">
-                <span>Priority <b>*</b></span>
-                <TaskDropdown
-                  value={task.priority}
-                  onChange={(val) => updateTask('priority', val)}
-                  options={PRIORITY_OPTIONS}
+              <div>
+                <label htmlFor="create-task-description" className="mb-1.5 block text-[12px] font-medium text-[#e2e8f0]">
+                  Description
+                </label>
+                <textarea
+                  id="create-task-description"
+                  rows={4}
+                  value={task.description}
+                  onChange={(event) => updateTask('description', event.target.value)}
+                  placeholder="Add implementation notes, edge cases, or acceptance criteria..."
+                  className="w-full rounded-md border border-white/[0.1] bg-[#080c13] px-3 py-2.5 text-[13px] leading-relaxed text-[#f8fafc] placeholder-[#64748b] focus:border-[#12dce5]/60 focus:outline-none resize-y"
                 />
+                <div className="mt-1.5 flex items-center justify-between text-[11px] text-[#64748b]">
+                  <span>Include technical constraints or verification criteria.</span>
+                  <span className="font-mono tabular-nums">{task.description.length} chars</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Planning Details */}
+            <div className="mt-6 pt-5 border-t border-white/[0.07]">
+              <div className="mb-4">
+                <h3 className="text-[14px] font-semibold text-[#f8fafc]">Planning details</h3>
+                <p className="mt-0.5 text-[12px] text-[#7c8ca1]">Set ownership, priority, target project, and delivery metadata.</p>
               </div>
 
-              <div className="tsk-create-field">
-                <span>Assignee <b>*</b></span>
-                <TaskDropdown
-                  value={task.assignToMe ? 'me' : ''}
-                  onChange={(val) => updateTask('assignToMe', val === 'me')}
-                  options={[
-                    { value: 'me', label: userName, icon: UserRound },
-                  ]}
-                  icon={UserRound}
-                />
-              </div>
-
-              <label className="tsk-create-field">
-                <span>Due date</span>
-                <div className="tsk-custom-date-wrap">
-                  <CalendarDays className="w-3.5 h-3.5 shrink-0 text-[#9aaeba]" />
-                  <input
-                    type="date"
-                    value={task.dueDate}
-                    onChange={(event) => updateTask('dueDate', event.target.value)}
-                    className="tsk-custom-date-input"
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                <div>
+                  <label className="mb-1.5 block text-[12px] font-medium text-[#cbd5e1]">
+                    Status <span className="text-[#12dce5]">*</span>
+                  </label>
+                  <CustomSelect
+                    ariaLabel="Status"
+                    value={task.status}
+                    onChange={(val) => updateTask('status', val)}
+                    options={STATUS_OPTIONS}
                   />
                 </div>
-              </label>
 
-              <div className="tsk-create-field">
-                <span>Project <b>*</b></span>
-                <TaskDropdown
-                  value={task.projectId}
-                  onChange={(val) => setTask((current) => ({ ...current, projectId: val, specIds: [] }))}
-                  options={[
-                    { value: '', label: projectsLoading ? 'Loading projects...' : 'No project' },
-                    ...projects.map((project) => ({
-                      value: getId(project),
-                      label: project.name || 'Untitled project',
-                      icon: BlueprintRepoGlyph,
-                    })),
-                  ]}
-                  icon={BlueprintRepoGlyph}
-                  disabled={projectsLoading}
-                  placeholder={projectsLoading ? 'Loading projects...' : 'Select project'}
-                />
-                {projectsError && <small className="tsk-create-error-note">{projectsError}</small>}
-              </div>
-
-              <div className="tsk-create-field">
-                <span>Labels</span>
-                <div className="tsk-label-input">
-                  {task.labels.map((label, index) => <span className={`tsk-label-chip label-${index % 3}`} key={`${label}-${index}`}>{label}<button type="button" onClick={() => updateTask('labels', task.labels.filter((item) => item !== label))} aria-label={`Remove ${label} label`}><X className="w-3 h-3" /></button></span>)}
-                  <input value={task.labelInput} onChange={(event) => updateTask('labelInput', event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ',') addLabel(event); }} onBlur={addLabel} placeholder="Add label..." aria-label="Add label" />
+                <div>
+                  <label className="mb-1.5 block text-[12px] font-medium text-[#cbd5e1]">
+                    Priority <span className="text-[#12dce5]">*</span>
+                  </label>
+                  <CustomSelect
+                    ariaLabel="Priority"
+                    value={task.priority}
+                    onChange={(val) => updateTask('priority', val)}
+                    options={PRIORITY_OPTIONS}
+                  />
                 </div>
-              </div>
-            </div>
 
-            <div className="tsk-create-section-title tsk-create-context-heading">
-              <h3>Connect context</h3>
-              <p>Attach the source so an assignee or agent has useful context.</p>
-            </div>
-            <div className="tsk-create-context-grid">
-              <div className="tsk-create-context-card">
-                <div className="tsk-create-context-title">
-                  <span className="is-purple"><SpecContractGlyph className="w-4 h-4" /></span>
-                  <div><strong>Specification</strong><small>Architecture and acceptance rules</small></div>
+                <div>
+                  <label className="mb-1.5 block text-[12px] font-medium text-[#cbd5e1]">
+                    Assignee <span className="text-[#12dce5]">*</span>
+                  </label>
+                  <CustomSelect
+                    ariaLabel="Assignee"
+                    value={task.assignToMe ? 'me' : ''}
+                    onChange={(val) => updateTask('assignToMe', val === 'me')}
+                    options={[{ value: 'me', label: userName, icon: UserRound }]}
+                    icon={UserRound}
+                  />
                 </div>
-                <details className="tsk-spec-picker">
-                  <summary>
-                    <span>{task.specIds.length ? `${task.specIds.length} specification${task.specIds.length === 1 ? '' : 's'} selected` : 'None'}</span>
-                    <ChevronDown className="w-3.5 h-3.5" />
-                  </summary>
-                  <div className="tsk-spec-options">
-                    {!task.projectId ? <p>Select a project to see its specifications.</p> : projectSpecs.length === 0 ? <p>No specifications are available for this project.</p> : projectSpecs.map((spec) => {
-                      const id = getId(spec);
-                      return <label key={id}>
-                        <input type="checkbox" checked={task.specIds.includes(id)} onChange={(event) => updateTask('specIds', event.target.checked ? [...task.specIds, id] : task.specIds.filter((specId) => specId !== id))} />
-                        <span>{spec.title || 'Untitled specification'}</span>
-                      </label>;
-                    })}
+
+                <div>
+                  <label htmlFor="create-task-due" className="mb-1.5 block text-[12px] font-medium text-[#cbd5e1]">
+                    Due date
+                  </label>
+                  <div className="flex h-[34px] items-center gap-2 rounded-md border border-white/[0.1] bg-[#080c13] px-2.5 focus-within:border-[#12dce5]/60">
+                    <CalendarDays className="h-3.5 w-3.5 shrink-0 text-[#64748b]" />
+                    <input
+                      id="create-task-due"
+                      type="date"
+                      value={task.dueDate}
+                      onChange={(event) => updateTask('dueDate', event.target.value)}
+                      className="w-full min-w-0 border-0 bg-transparent text-[12.5px] text-[#f1f5f9] focus:outline-none [color-scheme:dark]"
+                    />
                   </div>
-                </details>
-              </div>
+                </div>
 
-              <div className="tsk-create-context-card">
-                <span className="tsk-create-context-title">
-                  <span><BrandIcon platform="figma" className="w-4 h-4 text-[#a4edf0]" /></span>
-                  <span><strong>Figma design</strong><small>The AI agent codes this frame exactly</small></span>
-                </span>
-                <FigmaFramePicker value={task.figma} onChange={(figma) => updateTask('figma', figma)} disabled={submitting} />
+                <div>
+                  <label className="mb-1.5 block text-[12px] font-medium text-[#cbd5e1]">
+                    Project <span className="text-[#12dce5]">*</span>
+                  </label>
+                  <CustomSelect
+                    ariaLabel="Project"
+                    value={task.projectId}
+                    onChange={(val) => setTask((current) => ({ ...current, projectId: val, specIds: [] }))}
+                    options={projectOptions}
+                    icon={FolderGit2}
+                    disabled={projectsLoading}
+                    placeholder={projectsLoading ? 'Loading projects…' : 'Select project'}
+                  />
+                  {projectsError && (
+                    <p className="mt-1 text-[11px] text-[#ff9fa6]">{projectsError}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label htmlFor="create-task-label-input" className="mb-1.5 block text-[12px] font-medium text-[#cbd5e1]">
+                    Labels
+                  </label>
+                  <div className="flex min-h-[34px] flex-wrap items-center gap-1.5 rounded-md border border-white/[0.1] bg-[#080c13] px-2 py-1 focus-within:border-[#12dce5]/60">
+                    {task.labels.map((label, index) => (
+                      <span
+                        key={`${label}-${index}`}
+                        className={`inline-flex max-w-full items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-medium ${LABEL_TONES[index % LABEL_TONES.length]}`}
+                      >
+                        <span className="truncate">{label}</span>
+                        <button
+                          type="button"
+                          onClick={() => updateTask('labels', task.labels.filter((item) => item !== label))}
+                          aria-label={`Remove ${label} label`}
+                          className="opacity-75 hover:opacity-100"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </span>
+                    ))}
+                    <input
+                      id="create-task-label-input"
+                      type="text"
+                      value={task.labelInput}
+                      onChange={(event) => updateTask('labelInput', event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ',') addLabel(event);
+                      }}
+                      onBlur={addLabel}
+                      placeholder={task.labels.length ? '' : 'Add label…'}
+                      aria-label="Add label"
+                      className="min-w-[5rem] flex-1 border-0 bg-transparent px-1 py-0.5 text-[12px] text-[#f1f5f9] placeholder-[#64748b] focus:outline-none"
+                    />
+                  </div>
+                </div>
               </div>
             </div>
 
-            <details className="tsk-create-advanced">
-              <summary>Advanced options <ChevronDown className="w-3.5 h-3.5" /></summary>
-              <div className="tsk-create-field mt-3">
-                <span>Task type</span>
-                <TaskDropdown
-                  value={task.taskType}
-                  onChange={(val) => updateTask('taskType', val)}
-                  options={TASK_TYPE_OPTIONS}
-                />
+            {/* Connect Context */}
+            <div className="mt-6 pt-5 border-t border-white/[0.07]">
+              <div className="mb-4">
+                <h3 className="text-[14px] font-semibold text-[#f8fafc]">Connect context</h3>
+                <p className="mt-0.5 text-[12px] text-[#7c8ca1]">Attach specs or design frames so assignees or AI agents stay grounded in truth.</p>
               </div>
-            </details>
 
-            {error && <p role="alert" className="tsk-create-error">{error}</p>}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="flex flex-col gap-3 rounded-lg border border-white/[0.08] bg-[#080c13] p-4 min-w-0">
+                  <div className="flex items-center gap-2.5">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-white/[0.08] bg-[#0f1521] text-[#12dce5]">
+                      <FileCode2 className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <strong className="block text-[13px] font-semibold text-[#f8fafc]">Specification</strong>
+                      <small className="block text-[11px] text-[#7c8ca1]">Architecture and acceptance rules</small>
+                    </div>
+                  </div>
+                  <CustomMultiSelect
+                    ariaLabel="Specifications"
+                    values={task.specIds}
+                    onChange={(next) => updateTask('specIds', next)}
+                    options={specOptions}
+                    placeholder={specPlaceholder}
+                    disabled={submitting || !task.projectId || projectSpecs.length === 0}
+                  />
+                  {!task.projectId ? (
+                    <p className="text-[11px] text-[#64748b]">Choose a project above to load its specifications.</p>
+                  ) : projectSpecs.length === 0 ? (
+                    <p className="text-[11px] text-[#64748b]">No specifications linked to this project yet.</p>
+                  ) : null}
+                </div>
 
-            <footer className="tsk-create-actions">
-              <button type="button" className="tsk-create-cancel" onClick={onClose} disabled={submitting}>Cancel</button>
-              <button ref={focusTargetRef} type="submit" className="tsk-create-submit" disabled={submitting || !task.title.trim() || !task.projectId || !task.assignToMe}>
-                {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
-                {submitting ? 'Creating task...' : 'Create task'}
+                <div className="flex flex-col gap-3 rounded-lg border border-white/[0.08] bg-[#080c13] p-4 min-w-0">
+                  <div className="flex items-center gap-2.5">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-white/[0.08] bg-[#0f1521] text-[#12dce5]">
+                      <BrandIcon platform="figma" className="h-4 w-4 text-[#12dce5]" />
+                    </span>
+                    <div className="min-w-0">
+                      <strong className="block text-[13px] font-semibold text-[#f8fafc]">Figma design</strong>
+                      <small className="block text-[11px] text-[#7c8ca1]">Target UI frame for exact code output</small>
+                    </div>
+                  </div>
+                  <FigmaFramePicker
+                    value={task.figma}
+                    onChange={(figma) => updateTask('figma', figma)}
+                    disabled={submitting}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Advanced Options */}
+            <div className="mt-5 pt-4 border-t border-white/[0.06]">
+              <button
+                type="button"
+                onClick={() => setShowAdvanced((v) => !v)}
+                className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#94a3b8] transition hover:text-[#f8fafc]"
+                aria-expanded={showAdvanced}
+              >
+                <span>Advanced options</span>
+                <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-150 ${showAdvanced ? 'rotate-180 text-[#12dce5]' : ''}`} />
+              </button>
+
+              {showAdvanced && (
+                <div className="mt-3 max-w-[240px]">
+                  <label className="mb-1.5 block text-[12px] font-medium text-[#cbd5e1]">Task type</label>
+                  <CustomSelect
+                    ariaLabel="Task type"
+                    value={task.taskType}
+                    onChange={(val) => updateTask('taskType', val)}
+                    options={TASK_TYPE_OPTIONS}
+                  />
+                </div>
+              )}
+            </div>
+
+            {error && (
+              <div role="alert" className="mt-4 rounded-md border border-[#ff8189]/30 bg-[#ff8189]/[0.07] px-3.5 py-2.5 text-[12.5px] text-[#ff9fa6]">
+                {error}
+              </div>
+            )}
+
+            <footer className="mt-6 pt-4 border-t border-white/[0.07] flex items-center justify-end gap-2.5">
+              {onClose && (
+                <button
+                  type="button"
+                  onClick={onClose}
+                  disabled={submitting}
+                  className="btn-workspace btn-secondary"
+                >
+                  Cancel
+                </button>
+              )}
+              <button
+                ref={focusTargetRef}
+                type="submit"
+                disabled={submitting || !task.title.trim() || !task.projectId || !task.assignToMe}
+                className="btn-workspace btn-primary"
+              >
+                {submitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+                {submitting ? 'Creating task…' : 'Create task'}
               </button>
             </footer>
           </section>
-        </div>
 
-        <aside className="tsk-create-aside">
-          <section className="tsk-create-panel tsk-agent-toggle-panel">
-            <header className="tsk-create-panel-heading"><div><h2><AgentCoreGlyph className="w-4 h-4" /> AI Agent execution</h2><p>Start work immediately after creation.</p></div></header>
-            <label className="tsk-agent-toggle">
-              <span><strong>Delegate to an agent</strong><small>This agent receives this task along with all context.</small></span>
-              <input type="checkbox" checked={task.delegateToAgent} onChange={(event) => updateTask('delegateToAgent', event.target.checked)} />
-              <i aria-hidden="true" />
-            </label>
-            {task.delegateToAgent && (
-              <p className="tsk-agent-note">Agent will run on your personal workspace.</p>
-            )}
-          </section>
+          {/* Right Context & Readiness Rail */}
+          <aside className="space-y-4 min-w-0">
+            <section className="rounded-lg border border-white/[0.08] bg-[#0f1521] p-4">
+              <div className="flex items-start gap-2.5 mb-3">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-white/[0.08] bg-[#080c13] text-[#12dce5]">
+                  <Bot className="h-3.5 w-3.5" />
+                </span>
+                <div>
+                  <h2 className="text-[13px] font-semibold text-[#f8fafc]">AI Agent execution</h2>
+                  <p className="text-[11.5px] text-[#7c8ca1]">Start autonomous work immediately after saving.</p>
+                </div>
+              </div>
 
-          <section className="tsk-create-panel tsk-readiness-panel">
-            <header className="tsk-create-panel-heading tsk-readiness-heading">
-              <div><h2>Ready to create</h2><p>{readinessCount} of {readinessItems.length} fields set</p></div>
-              <ReadinessGaugeSvg percent={readinessPercent} size={42} />
-            </header>
-            <div className="tsk-readiness-bar"><span style={{ width: `${readinessPercent}%` }} /></div>
-            <ul>{readinessItems.map((item) => <li className={item.done ? 'is-done' : ''} key={item.label}>
-              <span>{item.done && <Check className="w-3 h-3" />}</span><span>{item.label}{item.optional && <small> (optional)</small>}</span>
-            </li>)}</ul>
-          </section>
+              <div className="flex items-center justify-between gap-3 rounded-md border border-white/[0.08] bg-[#080c13] p-3">
+                <div className="min-w-0">
+                  <div className="text-[12px] font-medium text-[#f1f5f9]">Delegate to an agent</div>
+                  <div className="text-[11px] text-[#64748b]">Receives brief, specs, and Figma link</div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={task.delegateToAgent}
+                  aria-label="Delegate to an agent"
+                  onClick={() => updateTask('delegateToAgent', !task.delegateToAgent)}
+                  className={`flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition ${
+                    task.delegateToAgent ? 'justify-end bg-[#12dce5]' : 'justify-start bg-[#334155]'
+                  }`}
+                >
+                  <span className={`h-4 w-4 rounded-full ${task.delegateToAgent ? 'bg-[#070a12]' : 'bg-[#cbd5e1]'}`} />
+                </button>
+              </div>
+              {task.delegateToAgent && (
+                <p className="mt-2.5 text-[11px] text-[#12dce5]">Agent session starts automatically on an isolated branch.</p>
+              )}
+            </section>
 
-          <section className="tsk-create-panel tsk-linked-context-panel">
-            <header className="tsk-create-panel-heading"><div><h2><GitBranch className="w-3.5 h-3.5" /> Linked development context</h2></div></header>
-            <div className="tsk-branch-chip">
-              <span className="tsk-branch-indicator" />
-              <span>{selectedProject?.defaultBranch || 'Select a project to link its branch'}</span>
-            </div>
-            <p>Specs, Figma links, and agent runs will be attached after creation.</p>
-          </section>
-        </aside>
-      </form>
+            <section className="rounded-lg border border-white/[0.08] bg-[#0f1521] p-4">
+              <div className="flex items-center justify-between gap-2 mb-2.5">
+                <div>
+                  <h2 className="text-[13px] font-semibold text-[#f8fafc]">Ready to create</h2>
+                  <p className="text-[11.5px] text-[#7c8ca1]">{readinessCount} of {readinessItems.length} fields set</p>
+                </div>
+                <span className={`font-mono text-[12px] font-semibold tabular-nums ${
+                  readinessPercent === 100 ? 'text-[#56e5a9]' : 'text-[#12dce5]'
+                }`}>
+                  {readinessPercent}%
+                </span>
+              </div>
+
+              <div className="mb-3.5 h-[2px] w-full overflow-hidden rounded-full bg-white/[0.08]">
+                <div
+                  className={`h-full transition-all duration-200 ${readinessPercent === 100 ? 'bg-[#56e5a9]' : 'bg-[#12dce5]'}`}
+                  style={{ width: `${readinessPercent}%` }}
+                />
+              </div>
+
+              <ul className="space-y-2">
+                {readinessItems.map((item) => (
+                  <li
+                    key={item.label}
+                    className={`flex items-center gap-2 text-[12px] ${item.done ? 'text-[#e2e8f0]' : 'text-[#64748b]'}`}
+                  >
+                    <span
+                      className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                        item.done
+                          ? 'border-[#56e5a9] bg-[#56e5a9] text-[#070a12]'
+                          : 'border-white/[0.15] bg-[#080c13]'
+                      }`}
+                    >
+                      {item.done && <Check className="h-2.5 w-2.5 stroke-[3]" />}
+                    </span>
+                    <span className="truncate">
+                      {item.label}
+                      {item.optional && <span className="text-[#64748b]"> (optional)</span>}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+
+            <section className="rounded-lg border border-white/[0.08] bg-[#0f1521] p-4">
+              <div className="flex items-center gap-2 mb-3">
+                <GitBranch className="h-3.5 w-3.5 text-[#12dce5]" />
+                <h2 className="text-[13px] font-semibold text-[#f8fafc]">Development context</h2>
+              </div>
+              <div className="flex items-center gap-2 rounded-md border border-white/[0.08] bg-[#080c13] px-2.5 py-2 font-mono text-[11px] text-[#cbd5e1]">
+                <span className={`h-2 w-2 rounded-full ${selectedProject ? 'bg-[#56e5a9]' : 'bg-[#475569]'}`} />
+                <span className="truncate">
+                  {selectedProject ? (selectedProject.defaultBranch || 'main') : 'Select a project to link branch'}
+                </span>
+              </div>
+              <p className="mt-2.5 text-[11px] leading-relaxed text-[#7c8ca1]">
+                {task.specIds.length} spec{task.specIds.length === 1 ? '' : 's'}
+                {task.figma?.fileKey ? ' · Figma attached' : ''}
+                {task.specIds.length === 0 && !task.figma?.fileKey ? ' · Attach specs or Figma above for richer execution.' : ''}
+              </p>
+            </section>
+          </aside>
+        </form>
+      </div>
     </div>
   );
 }

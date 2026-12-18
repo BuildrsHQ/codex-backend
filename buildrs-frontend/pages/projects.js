@@ -6,8 +6,7 @@ import AuthGuard from '../components/AuthGuard';
 import useAuthStore from '../store/authStore';
 import CreateProjectWizard from '../components/CreateProjectWizard';
 import ProjectDetails from '../components/ProjectDetails';
-import BuildrsMascot from '../components/BuildrsMascot';
-import { EmptySchematic, ProjectMarkGlyph } from '../components/DashboardIcons';
+import { ProjectMarkGlyph } from '../components/DashboardIcons';
 import { agentApi, apiFetch, peekApiCache, projectApi } from '../lib/api';
 import { deploymentMatchesProject, enrichProjectsWithLiveData, normalizeId } from '../lib/projectMetrics';
 import useProjectRealtime from '../lib/useProjectRealtime';
@@ -46,42 +45,37 @@ function getDeploymentBadge(deploymentStats) {
 function ProjectsGridSkeleton() {
   return (
     <section
-      className="grid flex-1 grid-cols-1 content-start gap-5 md:grid-cols-2"
+      className="grid flex-1 grid-cols-1 gap-px overflow-hidden rounded-lg border border-white/[0.08] bg-white/[0.07] md:grid-cols-2"
       role="status"
       aria-label="Loading projects"
     >
-      {[0, 1, 2, 3, 4, 5].map((index) => (
+      {[0, 1, 2, 3].map((index) => (
         <article
           key={index}
-          className="rounded-xl border border-white/[0.08] bg-[#101d2c]/85 p-5 shadow-[0_14px_34px_rgba(0,0,0,0.16)]"
+          className="bg-[#0f1521] p-5"
         >
           <div className="flex items-start justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0 flex-1">
-              <div className="h-9 w-9 shrink-0 animate-pulse rounded-lg border border-white/[0.08] bg-white/[0.06]" />
-              <div className="min-w-0 flex-1 space-y-2">
-                <div className="h-4 w-36 animate-pulse rounded bg-white/[0.08]" />
-                <div className="h-3 w-48 max-w-full animate-pulse rounded bg-white/[0.05]" />
-              </div>
+            <div className="min-w-0 flex-1 space-y-2">
+              <div className="h-4 w-40 animate-pulse rounded bg-white/[0.08]" />
+              <div className="h-3 w-56 max-w-full animate-pulse rounded bg-white/[0.05]" />
             </div>
-            <div className="h-5 w-14 shrink-0 animate-pulse rounded-full bg-white/[0.06]" />
+            <div className="h-5 w-14 shrink-0 animate-pulse rounded bg-white/[0.06]" />
           </div>
 
           <div className="mt-4 flex gap-1.5">
-            <div className="h-5 w-14 animate-pulse rounded-md bg-[#0a0d15]" />
-            <div className="h-5 w-16 animate-pulse rounded-md bg-[#0a0d15]" />
-            <div className="h-5 w-12 animate-pulse rounded-md bg-[#0a0d15]" />
+            <div className="h-5 w-14 animate-pulse rounded bg-[#080c13]" />
+            <div className="h-5 w-16 animate-pulse rounded bg-[#080c13]" />
+            <div className="h-5 w-12 animate-pulse rounded bg-[#080c13]" />
           </div>
 
-          <div className="mt-4 grid grid-cols-3 divide-x divide-white/[0.06] rounded-lg border border-white/[0.06] bg-[#0a0d15]">
+          <div className="mt-4 grid grid-cols-3 divide-x divide-white/[0.06] rounded-md border border-white/[0.06] bg-[#080c13]">
             {[0, 1, 2].map((cell) => (
-              <div key={cell} className="px-3 py-2.5 space-y-1.5">
+              <div key={cell} className="px-3 py-2 space-y-1.5">
                 <div className="h-2.5 w-10 animate-pulse rounded bg-white/[0.05]" />
                 <div className="h-3.5 w-12 animate-pulse rounded bg-white/[0.08]" />
               </div>
             ))}
           </div>
-
-          <div className="mt-3.5 h-1.5 w-full animate-pulse rounded-full bg-white/[0.06]" />
 
           <div className="mt-3.5 flex items-center justify-between border-t border-white/[0.06] pt-3">
             <div className="h-3 w-24 animate-pulse rounded bg-white/[0.05]" />
@@ -309,10 +303,10 @@ export default function Projects() {
 
   if (!hasHydrated) {
     return (
-      <div className="min-h-screen bg-[#0f131c] p-6 lg:p-7 text-white">
-        <div className="mx-auto max-w-[1600px] space-y-5">
-          <div className="h-14 w-64 animate-pulse rounded-lg bg-white/[0.04]" />
-          <div className="h-20 animate-pulse rounded-xl border border-white/[0.07] bg-[#101d2c]/70" />
+      <div className="min-h-screen bg-[#0b0f17] p-6 lg:p-7 text-white">
+        <div className="mx-auto max-w-[1260px] space-y-5">
+          <div className="h-14 w-64 animate-pulse rounded-md bg-white/[0.04]" />
+          <div className="h-16 animate-pulse rounded-lg border border-white/[0.08] bg-[#0f1521]" />
           <ProjectsGridSkeleton />
         </div>
       </div>
@@ -326,10 +320,10 @@ export default function Projects() {
         <link rel="icon" href="/buildrs.png" />
       </Head>
 
-      <div className="workspace-container min-h-screen bg-[#0f131c] text-white">
+      <div className="workspace-container min-h-screen bg-[#0b0f17] text-white">
         <Sidebar user={user} subscription={subscription} headerBranch="main" />
 
-        <main className="workspace-main min-w-0 bg-[#0f131c]">
+        <main className="workspace-main min-w-0 bg-[#0b0f17]">
           {selectedProjectId ? (
             <ProjectDetails
               projectId={selectedProjectId}
@@ -351,27 +345,22 @@ export default function Projects() {
               }}
             />
           ) : (
-            <div className="projects-content flex min-h-[calc(100vh-4rem)] flex-col gap-5 p-6 lg:p-7">
-              {/* Header */}
-              <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-                <div>
-                  <p className="mb-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#12dce5]">
-                    Work / Projects
-                  </p>
-                  <h1 className="text-[28px] sm:text-[32px] font-bold tracking-[-0.025em] leading-[1.15] text-white">
-                    Projects
-                  </h1>
-                  <p className="mt-1.5 text-[13px] text-[#9aaeba]">
-                    Create and manage product repositories, specifications, and deliveries in one workspace.
+            <>
+              {/* Uniform Sticky Workspace Header */}
+              <header className="workspace-header">
+                <div className="min-w-0">
+                  <h1 className="workspace-title">Projects</h1>
+                  <p className="workspace-subtitle mt-0.5">
+                    Create and manage product repositories, specifications, and deliveries.
                   </p>
                 </div>
-                <div className="flex flex-wrap items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <button
                     type="button"
                     onClick={() => loadProjects({ silent: true })}
                     disabled={loadingProjects || refreshingProjects}
                     title="Refresh live project data"
-                    className="ov-btn-outline inline-flex items-center gap-2"
+                    className="btn-workspace btn-secondary"
                   >
                     <RefreshCw className={`h-3.5 w-3.5 ${refreshingProjects ? 'animate-spin text-[#12dce5]' : ''}`} />
                     {refreshingProjects ? 'Syncing' : 'Sync'}
@@ -382,7 +371,7 @@ export default function Projects() {
                       setCreateSourceType('github');
                       setIsCreatingProject(true);
                     }}
-                    className="ov-btn-outline"
+                    className="btn-workspace btn-secondary"
                   >
                     Import from GitHub
                   </button>
@@ -392,84 +381,63 @@ export default function Projects() {
                       setCreateSourceType('scratch');
                       setIsCreatingProject(true);
                     }}
-                    className="ov-btn-primary"
+                    className="btn-workspace btn-primary"
                   >
                     New Project
                   </button>
                 </div>
               </header>
 
-              {/* Overview KPI Strip */}
+              <div className="projects-content flex flex-col gap-4 px-5 sm:px-6 py-5">
+              {/* Unified 4-Column Telemetry Strip */}
               <section
-                className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4"
+                className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-white/[0.06] rounded-lg border border-white/[0.08] bg-[#0f1521]"
                 aria-label="Project overview"
               >
                 {[
                   {
-                    label: 'Total Projects',
-                    status: projects.length ? 'Live sync' : 'Empty',
-                    dot: 'bg-[#12dce5]',
-                    statusClass: 'border-[#12dce5]/25 bg-[#12dce5]/10 text-[#a4edf0]',
-                    detail: 'Across your workspace',
+                    label: 'Total projects',
+                    detail: 'Across workspace',
                     value: projects.length,
                   },
                   {
-                    label: 'Active Projects',
-                    status: 'In progress',
-                    dot: 'bg-[#e5b84a]',
-                    statusClass: 'border-[#e5b84a]/25 bg-[#e5b84a]/10 text-[#e5b84a]',
+                    label: 'Active',
                     detail: `${completedProjectCount} completed`,
                     value: activeProjectCount,
                   },
                   {
-                    label: 'Live Deployments',
-                    status: activeDeploymentCount > 0 ? `${activeDeploymentCount} building` : 'Production',
-                    dot: activeDeploymentCount > 0 ? 'bg-[#12dce5]' : 'bg-[#56e5a9]',
-                    statusClass: activeDeploymentCount > 0
-                      ? 'border-[#12dce5]/25 bg-[#12dce5]/10 text-[#a4edf0]'
-                      : 'border-[#56e5a9]/25 bg-[#56e5a9]/10 text-[#56e5a9]',
-                    detail: 'Active across projects',
+                    label: 'Live deployments',
+                    detail: activeDeploymentCount > 0 ? `${activeDeploymentCount} building` : 'Production',
                     value: liveDeploymentCount,
+                    accent: liveDeploymentCount > 0,
                   },
                   {
-                    label: 'Average Progress',
-                    status: 'Task completion',
-                    dot: 'bg-[#56e5a9]',
-                    statusClass: 'border-[#56e5a9]/25 bg-[#56e5a9]/10 text-[#56e5a9]',
-                    detail: 'Calculated from live tasks',
+                    label: 'Avg progress',
+                    detail: 'From live tasks',
                     value: `${averageProgress}%`,
                   },
                 ].map((stat) => (
-                  <article
-                    key={stat.label}
-                    className="rounded-xl border border-white/[0.08] bg-[#101d2c]/90 px-4 py-3.5 shadow-[0_14px_34px_rgba(0,0,0,0.16)]"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <h2 className="text-[12px] font-medium text-[#9aaeba]">{stat.label}</h2>
-                      <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium ${stat.statusClass}`}>
-                        <span className={`h-1.5 w-1.5 rounded-full ${stat.dot}`} aria-hidden="true" />
-                        {stat.status}
-                      </span>
-                    </div>
+                  <div key={stat.label} className="px-4 py-3">
+                    <div className="text-[11px] font-medium text-[#64748b]">{stat.label}</div>
                     {loadingProjects ? (
-                      <div className="mt-2.5 h-6 w-14 animate-pulse rounded bg-white/[0.08]" />
+                      <div className="mt-1.5 h-5 w-12 animate-pulse rounded bg-white/[0.08]" />
                     ) : (
-                      <p className="mt-2 font-mono text-[22px] font-bold leading-none tabular-nums text-white">
+                      <div className={`mt-1 font-mono text-[18px] font-semibold leading-none tabular-nums ${stat.accent ? 'text-[#12dce5]' : 'text-[#f8fafc]'}`}>
                         {projectsError ? '—' : stat.value}
-                      </p>
+                      </div>
                     )}
-                    <p className="mt-2 text-[11px] text-[#909cad]">{stat.detail}</p>
-                  </article>
+                    <div className="mt-1 text-[11px] text-[#64748b]">{stat.detail}</div>
+                  </div>
                 ))}
               </section>
 
               {projectsError ? (
-                <section className="flex min-h-[320px] flex-col items-center justify-center rounded-xl border border-[#ec1414]/25 bg-[#101d2c]/90 px-6 py-12 text-center">
-                  <p role="alert" className="text-[13px] font-medium text-[#ec8f8f]">{projectsError}</p>
+                <section className="flex min-h-[260px] flex-col items-center justify-center rounded-lg border border-[#ff6b72]/25 bg-[#0f1521] px-6 py-10 text-center">
+                  <p role="alert" className="text-[13px] font-medium text-[#ff9aa0]">{projectsError}</p>
                   <button
                     type="button"
                     onClick={() => loadProjects({ silent: false })}
-                    className="mt-4 inline-flex items-center gap-2 rounded-lg border border-white/[0.12] bg-[#1d263b] px-4 py-2 text-[12px] font-semibold text-white transition hover:border-[#12dce5]/40 hover:bg-[#1a3345]"
+                    className="btn-workspace btn-secondary mt-4"
                   >
                     <RefreshCw className="h-3.5 w-3.5" /> Try again
                   </button>
@@ -477,26 +445,19 @@ export default function Projects() {
               ) : loadingProjects ? (
                 <ProjectsGridSkeleton />
               ) : projects.length === 0 ? (
-                <section className="flex min-h-[400px] flex-1 flex-col items-center justify-center rounded-xl border border-white/[0.08] bg-[#101d2c]/90 px-6 py-12 text-center shadow-[0_14px_34px_rgba(0,0,0,0.18)]">
-                  <BuildrsMascot
-                    variant="welcome"
-                    size={88}
-                    showSpeech
-                    speechText="Let’s spin up your first project!"
-                    className="mb-4"
-                  />
-                  <h2 className="text-[18px] font-semibold tracking-tight text-white">No projects yet</h2>
-                  <p className="mt-2 max-w-md text-[13px] leading-relaxed text-[#9aaeba]">
+                <section className="flex min-h-[360px] flex-1 flex-col items-center justify-center rounded-lg border border-white/[0.08] bg-[#0f1521] px-6 py-12 text-center">
+                  <h2 className="text-[16px] font-semibold tracking-tight text-[#f8fafc]">No projects yet</h2>
+                  <p className="mt-1.5 max-w-md text-[13px] leading-relaxed text-[#7c8ca1]">
                     You haven’t added any projects yet. Create a new project from scratch or import a repository from GitHub.
                   </p>
-                  <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                  <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
                     <button
                       type="button"
                       onClick={() => {
                         setCreateSourceType('github');
                         setIsCreatingProject(true);
                       }}
-                      className="ov-btn-outline"
+                      className="btn-workspace btn-secondary"
                     >
                       Import from GitHub
                     </button>
@@ -506,14 +467,14 @@ export default function Projects() {
                         setCreateSourceType('scratch');
                         setIsCreatingProject(true);
                       }}
-                      className="ov-btn-primary"
+                      className="btn-workspace btn-primary"
                     >
                       Create New Project
                     </button>
                   </div>
                 </section>
               ) : (
-                <section className="grid flex-1 grid-cols-1 content-start gap-5 md:grid-cols-2" aria-label="Projects">
+                <section className="grid flex-1 grid-cols-1 content-start gap-px overflow-hidden rounded-lg border border-white/[0.08] bg-white/[0.07] md:grid-cols-2" aria-label="Projects">
                   {projects.map((project) => {
                     const progress = Math.min(100, Math.max(0, Number(project.progress) || 0));
                     const technologies = Array.isArray(project.technologies) && project.technologies.length
@@ -543,7 +504,7 @@ export default function Projects() {
                           }
                         }}
                         aria-label={`Open ${project.name} project details`}
-                        className="group flex min-w-0 flex-col rounded-xl border border-white/[0.08] bg-[#101d2c]/90 p-5 text-left shadow-[0_14px_34px_rgba(0,0,0,0.16)] transition hover:border-[#12dce5]/35 hover:bg-[#101d2c]"
+                        className="group flex min-w-0 flex-col bg-[#0f1521] p-5 text-left transition hover:bg-[#131b2b]"
                       >
                         <div className="flex items-start justify-between gap-3">
                           <div className="flex min-w-0 items-center gap-3">
@@ -553,76 +514,69 @@ export default function Projects() {
                             />
                             <div className="min-w-0">
                               <div className="flex items-center gap-2">
-                                <h2 className="truncate text-[15px] font-semibold tracking-tight text-white group-hover:text-[#a4edf0] transition-colors">
+                                <h2 className="truncate text-[14.5px] font-semibold tracking-tight text-[#f8fafc] group-hover:text-white transition-colors">
                                   {project.name}
                                 </h2>
                                 <span
-                                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${isActive ? 'bg-[#56e5a9]' : 'bg-[#909cad]'}`}
+                                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${isActive ? 'bg-[#56e5a9]' : 'bg-[#64748b]'}`}
                                   aria-hidden="true"
                                 />
                               </div>
-                              <p className="mt-1 truncate text-[12px] text-[#9aaeba]">
+                              <p className="mt-0.5 truncate text-[12px] text-[#7c8ca1]">
                                 {project.description || 'No description provided.'}
                               </p>
                             </div>
                           </div>
-                          <ArrowUpRight className="h-4 w-4 shrink-0 text-[#748194] transition group-hover:text-[#12dce5]" aria-hidden="true" />
+                          <ArrowUpRight className="h-4 w-4 shrink-0 text-[#64748b] transition group-hover:text-[#e2e8f0]" aria-hidden="true" />
                         </div>
 
-                        <div className="mt-4 flex min-h-6 flex-wrap items-center gap-1.5">
+                        <div className="mt-3.5 flex min-h-5 flex-wrap items-center gap-1.5">
                           {technologies.length ? technologies.slice(0, 4).map((technology) => (
                             <span
                               key={technology}
-                              className="rounded-md border border-white/[0.08] bg-[#0a0d15] px-2 py-0.5 font-mono text-[11px] text-[#a4edf0]"
+                              className="rounded border border-white/[0.08] bg-[#080c13] px-2 py-0.5 font-mono text-[10.5px] text-[#94a3b8]"
                             >
                               {technology}
                             </span>
                           )) : (
-                            <span className="text-[11px] text-[#909cad]">
-                              {fileCount ? `${fileCount} workspace files` : 'No technology stack added'}
+                            <span className="text-[11px] text-[#64748b]">
+                              {fileCount ? `${fileCount} workspace files` : 'No stack tags'}
                             </span>
                           )}
                           {technologies.length > 4 && (
-                            <span className="rounded-md border border-white/[0.07] bg-[#0a0d15] px-2 py-0.5 font-mono text-[11px] text-[#9aaeba]">
+                            <span className="rounded border border-white/[0.07] bg-[#080c13] px-1.5 py-0.5 font-mono text-[10.5px] text-[#7c8ca1]">
                               +{technologies.length - 4}
                             </span>
                           )}
                           {(runningAgents > 0 || reviewAgents > 0) && (
-                            <span className="ml-auto inline-flex items-center gap-1 rounded-md border border-[#12dce5]/30 bg-[#12dce5]/10 px-2 py-0.5 font-mono text-[10px] font-medium text-[#a4edf0]">
+                            <span className="ml-auto inline-flex items-center gap-1 rounded border border-[#12dce5]/30 bg-[#12dce5]/10 px-2 py-0.5 font-mono text-[10px] font-medium text-[#8cf0f5]">
                               <LiveStatusOrb tone={runningAgents > 0 ? 'cyan' : 'amber'} size={7} />
-                              {runningAgents > 0 ? `${runningAgents} agent active` : `${reviewAgents} review`}
+                              {runningAgents > 0 ? `${runningAgents} running` : `${reviewAgents} review`}
                             </span>
                           )}
                         </div>
 
-                        <div className="mt-4 grid grid-cols-3 divide-x divide-white/[0.06] overflow-hidden rounded-lg border border-white/[0.07] bg-[#0a0d15]">
-                          <div className="px-3 py-2">
-                            <p className="text-[10px] font-medium text-[#909cad]">Tasks</p>
-                            <p className="mt-0.5 truncate font-mono text-[12px] font-medium text-white">
-                              {taskTotal > 0 ? `${taskCompleted}/${taskTotal}` : '0 tasks'}
+                        <div className="mt-3.5 grid grid-cols-3 divide-x divide-white/[0.06] border-t border-b border-white/[0.06] py-2.5">
+                          <div className="pr-3">
+                            <p className="text-[10.5px] text-[#64748b]">Tasks</p>
+                            <p className="mt-0.5 truncate font-mono text-[12px] font-medium tabular-nums text-[#e2e8f0]">
+                              {taskTotal > 0 ? `${taskCompleted}/${taskTotal}` : '0'}
                             </p>
                           </div>
-                          <div className="px-3 py-2">
-                            <p className="text-[10px] font-medium text-[#909cad]">Deployment</p>
+                          <div className="px-3">
+                            <p className="text-[10.5px] text-[#64748b]">Deployment</p>
                             <p className={`mt-0.5 flex items-center gap-1.5 truncate text-[12px] font-medium ${deployBadge.tone}`}>
                               <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${deployBadge.dot}`} aria-hidden="true" />
                               <span className="truncate">{deployBadge.label}</span>
                             </p>
                           </div>
-                          <div className="px-3 py-2">
-                            <p className="text-[10px] font-medium text-[#909cad]">Progress</p>
+                          <div className="pl-3">
+                            <p className="text-[10.5px] text-[#64748b]">Progress</p>
                             <p className="mt-0.5 font-mono text-[12px] font-semibold tabular-nums text-[#56e5a9]">{progress}%</p>
                           </div>
                         </div>
 
-                        <div className="mt-3 h-1 overflow-hidden rounded-full bg-white/[0.06]">
-                          <div
-                            className="h-full rounded-full bg-[#12dce5] transition-all duration-300"
-                            style={{ width: `${progress}%` }}
-                          />
-                        </div>
-
-                        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-white/[0.06] pt-3 text-[11px] text-[#909cad]">
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 text-[11px] text-[#64748b]">
                           <span className="inline-flex min-w-0 items-center gap-1.5 truncate font-mono">
                             <GitBranch className="h-3 w-3 shrink-0 text-[#12dce5]" />
                             <span>{project.defaultBranch || 'main'}</span>
@@ -662,6 +616,7 @@ export default function Projects() {
                 </section>
               )}
             </div>
+            </>
           )}
         </main>
       </div>

@@ -15,7 +15,7 @@ export default function TeamPulse({ companies = [] }) {
         <button
           type="button"
           disabled
-          className="mt-4 px-4 py-2 bg-blue-500/40 text-white/60 rounded-lg text-sm no-underline font-medium inline-flex items-center gap-1.5 cursor-not-allowed"
+          className="btn-workspace btn-secondary mt-4 opacity-50 cursor-not-allowed"
         >
           Coming soon
         </button>

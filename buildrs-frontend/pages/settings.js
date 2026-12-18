@@ -10,6 +10,7 @@ import { rateLimit, validate, createSubmitGuard } from '../lib/security';
 import { getAvatarUrl, handleAvatarError } from '../lib/utils';
 import { normalizeTier } from '../lib/tier';
 import PageHeader from '../components/PageHeader';
+import CustomSelect from '../components/CustomSelect';
 import { FREE_PLAN, planById } from '../lib/plans';
 import {
   Shield,
@@ -558,17 +559,19 @@ export default function Settings() {
                     </div>
 
                     <div className="set-form-grid">
-                      <label className="set-field">
+                      <div className="set-field">
                         <span className="set-label">Account Type</span>
-                        <select
-                          className="set-input set-select"
+                        <CustomSelect
+                          ariaLabel="Account Type"
                           value={isBusiness ? 'business' : 'personal'}
                           disabled
-                        >
-                          <option value="personal">Personal</option>
-                          <option value="business">Business</option>
-                        </select>
-                      </label>
+                          onChange={() => {}}
+                          options={[
+                            { value: 'personal', label: 'Personal' },
+                            { value: 'business', label: 'Business' },
+                          ]}
+                        />
+                      </div>
                       <label className="set-field">
                         <span className="set-label">Role</span>
                         <input className="set-input" value={activeRole} disabled />

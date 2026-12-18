@@ -4,11 +4,12 @@ import { useRouter } from 'next/router';
 import Sidebar from './Sidebar';
 import AuthGuard from './AuthGuard';
 import useAuthStore from '../store/authStore';
-import { apiFetch, peekApiCache, projectApi } from '../lib/api';
+import { apiFetch, peekApiCache } from '../lib/api';
 import useDeploymentRealtime, { applyDeploymentPatch } from '../lib/useDeploymentRealtime';
 import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 import PageHeader from './PageHeader';
-import BuildrsMascot from './BuildrsMascot';
+import CustomSelect from './CustomSelect';
+import CreateDeploymentWizard, { parseDeploymentDomains } from './CreateDeploymentWizard';
 import { LivePipelineStrip, LiveStatusOrb } from './LiveTelemetry';
 import {
   ArrowLeft,
@@ -53,15 +54,6 @@ import {
 /* ------------------------------------------------------------------ */
 
 const TERMINAL = ['success', 'failed', 'stopped'];
-
-function slugify(value) {
-  return String(value || '')
-    .toLowerCase()
-    .replace(/\.[^.]+$/, '')
-    .replace(/[^a-z0-9-]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .replace(/-{2,}/g, '-');
-}
 
 function timeAgo(date) {
   if (!date) return '—';
@@ -156,27 +148,8 @@ function uptimeMeta(d) {
   return { label: 'Not checked yet', cls: 'deploy-status-unknown' };
 }
 
-function parseDomains(text) {
-  return [...new Set(String(text || '').split(/[\s,]+/).map((d) => d.trim().toLowerCase().replace(/\.$/, '')).filter(Boolean))];
-}
-
-const STRATEGIES = [
-  ['bluegreen', 'Blue-green', 'Swap traffic once every replica is healthy'],
-  ['canary', 'Canary', 'Observe one replica before the rest roll out'],
-];
-const MEMORY_OPTIONS = [256, 512, 1024, 2048];
-const CPU_OPTIONS = [0.5, 1, 2];
-
 function urlFor(d) {
   return d?.deployedUrl || (d?.subdomain ? `https://${d.subdomain}.buildrshq.dev` : '');
-}
-
-function frameworkLabelForProject(p) {
-  const techs = Array.isArray(p?.technologies) ? p.technologies : [];
-  const found = techs.find((t) => /vite|next|react|node|vue|angular|svelte/i.test(String(t)));
-  if (found) return /vite/i.test(found) ? 'Vite' : /node/i.test(found) ? 'Node.js' : found;
-  if (p?.template) return p.template;
-  return 'Node.js';
 }
 
 function runtimeLabel(runtime) {
@@ -261,30 +234,9 @@ export default function DeploymentPage() {
   const [copied, setCopied] = useState(false);
   const logRef = useRef(null);
 
-  /* ---- create-wizard state ---- */
+  /* ---- create-screen state ---- */
   const [wizardOpen, setWizardOpen] = useState(false);
-  const [wizardStep, setWizardStep] = useState(1);
-  const [projects, setProjects] = useState([]);
-  const [projectsLoading, setProjectsLoading] = useState(false);
   const [selectedProjectId, setSelectedProjectId] = useState('');
-  const [branch, setBranch] = useState('main');
-  const [environment, setEnvironment] = useState('Production');
-  const [subdomain, setSubdomain] = useState('');
-  const [framework, setFramework] = useState('Vite');
-  const [rootDir, setRootDir] = useState('./');
-  const [buildCommand, setBuildCommand] = useState('pnpm build');
-  const [outputDir, setOutputDir] = useState('dist');
-  const [envVars, setEnvVars] = useState([]);
-  const [deploying, setDeploying] = useState(false);
-  const [wizardError, setWizardError] = useState(null);
-  const [strategy, setStrategy] = useState('bluegreen');
-  const [replicaMin, setReplicaMin] = useState(1);
-  const [replicaMax, setReplicaMax] = useState(1);
-  const [memoryMb, setMemoryMb] = useState(512);
-  const [cpus, setCpus] = useState(1);
-  const [preDeploy, setPreDeploy] = useState('');
-  const [postDeploy, setPostDeploy] = useState('');
-  const [domainsText, setDomainsText] = useState('');
 
   const [actionBusy, setActionBusy] = useState(null);
   const [domainInput, setDomainInput] = useState('');
@@ -420,49 +372,44 @@ export default function DeploymentPage() {
     }
   }, [detail?._id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const selectedProject = projects.find((p) => String(p._id || p.id) === String(selectedProjectId)) || null;
-
-  const selectProject = useCallback((p) => {
-    setSelectedProjectId(String(p._id || p.id));
-    setSubdomain(slugify(p.name));
-    setBranch(p.defaultBranch || 'main');
-    setFramework(frameworkLabelForProject(p));
-    setWizardError(null);
+  const openCreate = useCallback((targetProjectId) => {
+    if (typeof targetProjectId === 'string' && targetProjectId) {
+      setSelectedProjectId(targetProjectId);
+    }
+    setWizardOpen(true);
+    setError(null);
   }, []);
 
-  const openCreate = useCallback(async (targetProjectId) => {
-    setWizardOpen(true);
-    setWizardStep(1);
-    setWizardError(null);
-    const effectiveTargetId = targetProjectId || selectedProjectId;
-    if (projects.length) {
-      if (effectiveTargetId) {
-        const found = projects.find((p) => String(p._id || p.id) === String(effectiveTargetId));
-        if (found) selectProject(found);
-      }
-      return;
+  const closeCreate = useCallback(() => {
+    setWizardOpen(false);
+    if (router.query.new || router.query.action) {
+      const rest = { ...router.query };
+      delete rest.new;
+      delete rest.action;
+      router.replace({ pathname: router.pathname, query: rest }, undefined, { shallow: true }).catch(() => { });
     }
-    setProjectsLoading(true);
-    try {
-      const data = await projectApi.list();
-      const list = data.projects || [];
-      setProjects(list);
-      if (list.length) {
-        const match = effectiveTargetId
-          ? list.find((p) => String(p._id || p.id) === String(effectiveTargetId))
-          : null;
-        const target = match || list[0];
-        setSelectedProjectId(String(target._id || target.id));
-        setSubdomain(slugify(target.name));
-        setBranch(target.defaultBranch || 'main');
-        setFramework(frameworkLabelForProject(target));
-      }
-    } catch (err) {
-      setWizardError(err?.data?.message || err?.message || 'Failed to load projects');
-    } finally {
-      setProjectsLoading(false);
+  }, [router]);
+
+  const handleDeployed = useCallback(async (deployment) => {
+    setWizardOpen(false);
+    if (router.query.new || router.query.action) {
+      const rest = { ...router.query };
+      delete rest.new;
+      delete rest.action;
+      router.replace({ pathname: router.pathname, query: rest }, undefined, { shallow: true }).catch(() => { });
     }
-  }, [projects, selectedProjectId, selectProject]);
+    await loadDeployments({ forceRefresh: true });
+    if (deployment?._id) {
+      setSelectedId(deployment._id);
+      setDetailTab('overview');
+      setDetail(deployment);
+      router.replace(
+        { pathname: router.pathname, query: { ...router.query, deployment: deployment._id } },
+        undefined,
+        { shallow: true }
+      ).catch(() => { });
+    }
+  }, [loadDeployments, router]);
 
   // Deep-link support: /deploy?deployment=<id>, /deploy?project=<id>, /deploy?new=true
   useEffect(() => {
@@ -577,7 +524,7 @@ export default function DeploymentPage() {
   };
 
   const addDomain = () => {
-    const incoming = parseDomains(domainInput);
+    const incoming = parseDeploymentDomains(domainInput);
     if (!incoming.length) return;
     saveDomains([...new Set([...(detail.customDomains || []), ...incoming])]);
   };
@@ -763,57 +710,6 @@ export default function DeploymentPage() {
     }
   };
 
-  const submitDeploy = async () => {
-    if (!selectedProject) { setWizardError('Select a repository to deploy.'); return; }
-    const sub = slugify(subdomain);
-    if (sub.length < 2) { setWizardError('Subdomain must be at least 2 characters.'); return; }
-    setDeploying(true);
-    setWizardError(null);
-    try {
-      // Fetch project files from the backend
-      const projectFiles = await projectApi.listProjectFiles(selectedProject._id || selectedProject.id);
-      const projectFileArray = Array.isArray(projectFiles.files) ? projectFiles.files : (Array.isArray(projectFiles) ? projectFiles : []);
-      if (!projectFileArray.length) {
-        setWizardError('Project has no files to deploy. Please add files to your project first.');
-        return;
-      }
-      const cleanEnv = envVars
-        .map((e) => ({ key: String(e.key || '').trim(), value: e.value || '', secret: Boolean(e.secret) }))
-        .filter((e) => e.key);
-      const data = await apiFetch('/api/deployments', {
-        method: 'POST',
-        body: JSON.stringify({
-          projectId: selectedProject._id || selectedProject.id,
-          companyId: selectedProject.workspaceId || undefined,
-          subdomain: sub,
-          source: 'project',
-          branch,
-          environment,
-          framework,
-          buildCommand,
-          rootDirectory: rootDir,
-          outputDirectory: outputDir,
-          env: cleanEnv.length ? cleanEnv : undefined,
-          files: projectFileArray,
-          strategy,
-          resources: { memoryMb, cpus },
-          scaling: { min: replicaMin, max: replicaMax, desired: replicaMin },
-          hooks: { preDeploy: preDeploy.trim() || null, postDeploy: postDeploy.trim() || null },
-          customDomains: parseDomains(domainsText),
-        }),
-      });
-      if (data?.deployment) {
-        setWizardOpen(false);
-        await loadDeployments();
-        setTimeout(() => openDetail(data.deployment), 300);
-      }
-    } catch (err) {
-      setWizardError(err?.data?.error || err?.data?.message || err?.message || 'Deploy failed');
-    } finally {
-      setDeploying(false);
-    }
-  };
-
   const detailDuration = detail ? getDuration(detail) : 0;
   const releases = detail?.releases || [];
   const customDomains = detail?.customDomains || [];
@@ -844,25 +740,32 @@ export default function DeploymentPage() {
       <div className="workspace-container">
         <Sidebar user={user} subscription={subscription} />
 
-        <main className="workspace-main">
-          <div className="workspace-content">
-            <div className="deploy-page">
-              {error && <p className="deploy-banner-error">{error}</p>}
+        <main className="workspace-main min-w-0 bg-[#0b0f17]">
+          {wizardOpen ? (
+            <CreateDeploymentWizard
+              defaultProjectId={selectedProjectId}
+              onClose={closeCreate}
+              onDeployed={handleDeployed}
+            />
+          ) : (
+            <div className="workspace-content">
+              <div className="deploy-page">
+                {error && <p className="deploy-banner-error">{error}</p>}
 
-              {!selectedId ? (
-                <>
-                  {/* ---------- LIST (Figma 718:69712) ---------- */}
-                  <PageHeader
-                    className="deploy-head"
-                    breadcrumbs={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Deployment' }]}
-                    title="Deployment"
-                    description="Move validated code through preview, staging, and production with branch and build context intact."
-                    actions={(
-                      <button type="button" className="deploy-btn-primary" onClick={openCreate}>
-                        <Plus className="w-4 h-4" /> New Deployment
-                      </button>
-                    )}
-                  />
+                {!selectedId ? (
+                  <>
+                    {/* ---------- LIST (Figma 718:69712) ---------- */}
+                    <PageHeader
+                      className="deploy-head"
+                      breadcrumbs={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Deployment' }]}
+                      title="Deployment"
+                      description="Move validated code through preview, staging, and production with branch and build context intact."
+                      actions={(
+                        <button type="button" className="deploy-btn-primary" onClick={() => openCreate()}>
+                          <Plus className="w-4 h-4" /> New Deployment
+                        </button>
+                      )}
+                    />
 
                   <section className="deploy-kpis">
                     {kpis.map((k) => (
@@ -908,7 +811,7 @@ export default function DeploymentPage() {
                       <div className="deploy-card deploy-empty">
                         <Rocket className="w-8 h-8" />
                         <p>{deployments.length ? 'No deployments match your search.' : 'No deployments yet. Create your first deployment to ship your project.'}</p>
-                        <button type="button" className="deploy-btn-primary" onClick={openCreate}>
+                        <button type="button" className="deploy-btn-primary" onClick={() => openCreate()}>
                           <Plus className="w-4 h-4" /> New Deployment
                         </button>
                       </div>
@@ -980,9 +883,6 @@ export default function DeploymentPage() {
                         <div className="deploy-detail-title">
                           <div className="deploy-detail-name-row">
                             <h1 className="deploy-title deploy-title-sm">{projectNameFor(detail)}</h1>
-                            {!TERMINAL.includes(detail.status) && (
-                              <BuildrsMascot variant="deploy" size={32} interactive={false} />
-                            )}
                             <span className={`deploy-pill ${statusMeta(detail.status).cls}`}>
                               <span className="deploy-pill-dot" />{statusMeta(detail.status).label}
                             </span>
@@ -1052,7 +952,7 @@ export default function DeploymentPage() {
                             </div>
 
                             {!TERMINAL.includes(detail.status) && (
-                              <div className="mb-4 rounded-xl border border-[#12dce5]/20 bg-[#0a0f1a]/80 px-4 py-3">
+                              <div className="mb-4 rounded-md border border-[#12dce5]/25 bg-[#080c13] px-4 py-3">
                                 <LivePipelineStrip
                                   stages={['Prepare', 'Build', 'Container', 'Verify', 'Live']}
                                   activeIndex={Math.min(4, Math.max(0, detailSteps.filter((s) => s.status === 'done').length))}
@@ -1149,11 +1049,6 @@ export default function DeploymentPage() {
                                 <div className={cardClass}>
                                   <div className="deploy-heal-head">
                                     <div className="deploy-heal-title">
-                                      <BuildrsMascot
-                                        variant={isHealed ? 'approval' : isHealerActive ? 'selfheal' : 'companion'}
-                                        size={34}
-                                        interactive={false}
-                                      />
                                       {isHealerActive ? (
                                         <Loader2 className="w-4 h-4 animate-spin shrink-0" />
                                       ) : isHealed ? (
@@ -1632,7 +1527,7 @@ export default function DeploymentPage() {
                               return (
                                 <>
                                   {(liveRelease || prevRelease) && (
-                                    <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#0b101b] px-4 py-2.5 text-xs">
+                                    <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-md border border-white/[0.08] bg-[#080c13] px-4 py-2.5 text-xs">
                                       <div className="flex flex-wrap items-center gap-3">
                                         {liveRelease && (
                                           <span className="inline-flex items-center gap-1.5 text-[#dcebf1]">
@@ -1710,14 +1605,24 @@ export default function DeploymentPage() {
                             {detail.currentImage && promoteOptions.length > 0 && (
                               <div className="deploy-promote">
                                 <span className="deploy-muted">Promote the live release to</span>
-                                <select className="deploy-input" value={promoteTarget} disabled={opBusy} onChange={(e) => setPromoteTarget(e.target.value)}>
-                                  <option value="">Choose a deployment</option>
-                                  {promoteOptions.map((d) => (
-                                    <option key={d._id} value={d._id}>
-                                      {d.subdomain}{d.status === 'success' ? '' : ` (${statusMeta(d.status).label})`}
-                                    </option>
-                                  ))}
-                                </select>
+                                <div className="min-w-[200px]">
+                                  <CustomSelect
+                                    size="sm"
+                                    ariaLabel="Promote deployment target"
+                                    value={promoteTarget}
+                                    disabled={opBusy}
+                                    placeholder="Choose a deployment"
+                                    onChange={(val) => setPromoteTarget(val)}
+                                    options={[
+                                      { value: '', label: 'Choose a deployment' },
+                                      ...promoteOptions.map((d) => ({
+                                        value: String(d._id),
+                                        label: d.subdomain,
+                                        hint: d.status === 'success' ? 'Live' : statusMeta(d.status).label,
+                                      })),
+                                    ]}
+                                  />
+                                </div>
                                 <button type="button" className="deploy-btn-outline" disabled={!promoteTarget || opBusy} onClick={promote}>
                                   <ArrowUpRight className="w-4 h-4" /> Promote
                                 </button>
@@ -1799,281 +1704,9 @@ export default function DeploymentPage() {
                   )}
                 </>
               )}
-
-              {/* ---------- CREATE (Figma 718:70479 / 718:70841 / 718:71193) ---------- */}
-              {wizardOpen && (
-                <div className="deploy-modal-backdrop" onClick={() => setWizardOpen(false)}>
-                  <div className="deploy-modal" onClick={(e) => e.stopPropagation()}>
-                    <div className="deploy-modal-head">
-                      <div>
-                        <h2 className="deploy-modal-title">Create Deployment</h2>
-                        <p className="deploy-modal-sub">
-                          {wizardStep === 1 && 'Select a repository'}
-                          {wizardStep === 2 && 'Configure build'}
-                          {wizardStep === 3 && 'Review and Deploy'}
-                        </p>
-                      </div>
-                      <button type="button" className="deploy-modal-x" onClick={() => setWizardOpen(false)} aria-label="Close">
-                        <X className="w-5 h-5" />
-                      </button>
-                    </div>
-
-                    <div className="deploy-modal-step">
-                      Step {wizardStep} of 3 · <b>{wizardStep === 1 ? 'Source' : wizardStep === 2 ? 'Build Settings' : 'Confirmation'}</b>
-                    </div>
-                    <div className="deploy-modal-progress">
-                      <span style={{ width: `${(wizardStep / 3) * 100}%` }} />
-                    </div>
-
-                    <div className="deploy-modal-body">
-                      {wizardStep === 1 && (
-                        <>
-                          {projectsLoading ? (
-                            <p className="deploy-muted"><Loader2 className="w-4 h-4 animate-spin" /> Loading repositories…</p>
-                          ) : projects.length === 0 ? (
-                            <p className="deploy-muted">No projects found. Create a project in the Editor first, then deploy it from here.</p>
-                          ) : (
-                            <div className="deploy-source-list">
-                              {projects.map((p) => {
-                                const id = String(p._id || p.id);
-                                const active = id === selectedProjectId;
-                                return (
-                                  <button key={id} type="button" className={`deploy-source-card ${active ? 'active' : ''}`} onClick={() => selectProject(p)}>
-                                    <span className="deploy-avatar">{initialsFor({ subdomain: p.name, repoFullName: p.githubRepoName || p.name })}</span>
-                                    <span className="deploy-source-text">
-                                      <span className="deploy-source-name">{p.name}</span>
-                                      <span className="deploy-muted">{p.description || p.githubRepoName || 'Workspace project'}</span>
-                                    </span>
-                                    <span className="deploy-source-fw">{frameworkLabelForProject(p)}</span>
-                                    <span className={`deploy-radio ${active ? 'checked' : ''}`} />
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          )}
-
-                          <label className="deploy-label" htmlFor="deploy-branch">Branch</label>
-                          <select id="deploy-branch" className="deploy-input" value={branch} onChange={(e) => setBranch(e.target.value)}>
-                            <option value="main">main</option>
-                            <option value="master">master</option>
-                            <option value="develop">develop</option>
-                            <option value="staging">staging</option>
-                          </select>
-
-                          <label className="deploy-label">Environment</label>
-                          <div className="deploy-env-toggle">
-                            {['Production', 'Preview'].map((env) => (
-                              <button
-                                key={env} type="button"
-                                className={`deploy-env-btn ${environment === env ? 'active' : ''}`}
-                                onClick={() => setEnvironment(env)}
-                              >{env}</button>
-                            ))}
-                          </div>
-
-                          <label className="deploy-label" htmlFor="deploy-subdomain">Subdomain</label>
-                          <div className="deploy-subdomain-row">
-                            <input
-                              id="deploy-subdomain" type="text" className="deploy-input"
-                              value={subdomain} onChange={(e) => setSubdomain(slugify(e.target.value))}
-                              placeholder="my-app"
-                            />
-                            <span className="deploy-subdomain-suffix">.buildrshq.dev</span>
-                          </div>
-                        </>
-                      )}
-
-                      {wizardStep === 2 && (
-                        <>
-                          <div className="deploy-form-grid">
-                            <div>
-                              <label className="deploy-label" htmlFor="deploy-fw">Framework Preset</label>
-                              <select id="deploy-fw" className="deploy-input" value={framework} onChange={(e) => setFramework(e.target.value)}>
-                                <option>Vite</option><option>Next.js</option><option>React</option><option>Node.js</option>
-                                <option>Static</option><option>Docker</option>
-                              </select>
-                            </div>
-                            <div>
-                              <label className="deploy-label" htmlFor="deploy-root">Root Directory</label>
-                              <input id="deploy-root" type="text" className="deploy-input" value={rootDir} onChange={(e) => setRootDir(e.target.value)} />
-                            </div>
-                            <div>
-                              <label className="deploy-label" htmlFor="deploy-build">Build Command</label>
-                              <select id="deploy-build" className="deploy-input" value={buildCommand} onChange={(e) => setBuildCommand(e.target.value)}>
-                                <option>pnpm build</option><option>npm run build</option><option>yarn build</option><option>npm run dev</option>
-                              </select>
-                            </div>
-                            <div>
-                              <label className="deploy-label" htmlFor="deploy-out">Output Directory</label>
-                              <input id="deploy-out" type="text" className="deploy-input" value={outputDir} onChange={(e) => setOutputDir(e.target.value)} />
-                            </div>
-                          </div>
-
-                          <label className="deploy-label">Environmental Variations</label>
-                          <div className="deploy-env-card">
-                            <div>
-                              <p className="deploy-env-count">{envVars.filter((e) => e.key.trim()).length} variables configured</p>
-                              <p className="deploy-muted">Encrypted and scoped to {environment.toLowerCase()}</p>
-                            </div>
-                            <button
-                              type="button" className="deploy-btn-outline"
-                              onClick={() => setEnvVars((prev) => [...prev, { key: '', value: '', secret: false }])}
-                            >Add Variable</button>
-                          </div>
-                          {envVars.map((e, i) => (
-                            <div key={i} className="deploy-env-row">
-                              <input type="text" className="deploy-input" placeholder="KEY" value={e.key}
-                                onChange={(ev) => setEnvVars((prev) => prev.map((x, j) => (j === i ? { ...x, key: ev.target.value } : x)))} />
-                              <input type="text" className="deploy-input" placeholder="value" value={e.value}
-                                onChange={(ev) => setEnvVars((prev) => prev.map((x, j) => (j === i ? { ...x, value: ev.target.value } : x)))} />
-                              <label className="deploy-env-secret">
-                                <input type="checkbox" checked={Boolean(e.secret)}
-                                  onChange={(ev) => setEnvVars((prev) => prev.map((x, j) => (j === i ? { ...x, secret: ev.target.checked } : x)))} />
-                                Secret
-                              </label>
-                              <button type="button" className="deploy-icon-btn" aria-label="Remove variable"
-                                onClick={() => setEnvVars((prev) => prev.filter((_, j) => j !== i))}>
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            </div>
-                          ))}
-
-                          <div className="deploy-config-section">
-                            <p className="deploy-config-section-title">Rollout</p>
-                            <div className="deploy-toggle-row">
-                              {STRATEGIES.map(([key, label]) => (
-                                <button
-                                  key={key} type="button"
-                                  className={`deploy-env-btn ${strategy === key ? 'active' : ''}`}
-                                  onClick={() => setStrategy(key)}
-                                >{label}</button>
-                              ))}
-                            </div>
-                            <p className="deploy-field-hint">{STRATEGIES.find(([key]) => key === strategy)[2]}.</p>
-
-                            <div className="deploy-config-grid" style={{ marginTop: '0.75rem' }}>
-                              <div>
-                                <label className="deploy-label" htmlFor="deploy-min">Min replicas</label>
-                                <select
-                                  id="deploy-min" className="deploy-input" value={replicaMin}
-                                  onChange={(e) => {
-                                    const v = Number(e.target.value);
-                                    setReplicaMin(v);
-                                    if (replicaMax < v) setReplicaMax(v);
-                                  }}
-                                >
-                                  {[1, 2, 3].map((n) => <option key={n} value={n}>{n}</option>)}
-                                </select>
-                              </div>
-                              <div>
-                                <label className="deploy-label" htmlFor="deploy-max">Max replicas</label>
-                                <select id="deploy-max" className="deploy-input" value={replicaMax} onChange={(e) => setReplicaMax(Number(e.target.value))}>
-                                  {[1, 2, 3].filter((n) => n >= replicaMin).map((n) => <option key={n} value={n}>{n}</option>)}
-                                </select>
-                              </div>
-                              <div>
-                                <label className="deploy-label" htmlFor="deploy-mem">Memory limit</label>
-                                <select id="deploy-mem" className="deploy-input" value={memoryMb} onChange={(e) => setMemoryMb(Number(e.target.value))}>
-                                  {MEMORY_OPTIONS.map((m) => <option key={m} value={m}>{m} MB</option>)}
-                                </select>
-                              </div>
-                              <div>
-                                <label className="deploy-label" htmlFor="deploy-cpu">CPU limit</label>
-                                <select id="deploy-cpu" className="deploy-input" value={cpus} onChange={(e) => setCpus(Number(e.target.value))}>
-                                  {CPU_OPTIONS.map((c) => <option key={c} value={c}>{c} CPU</option>)}
-                                </select>
-                              </div>
-                            </div>
-
-                            <label className="deploy-label" htmlFor="deploy-pre">Pre-deploy command</label>
-                            <input
-                              id="deploy-pre" type="text" className="deploy-input" placeholder="npm run migrate"
-                              value={preDeploy} onChange={(e) => setPreDeploy(e.target.value)}
-                            />
-                            <p className="deploy-field-hint">Runs once in a temporary container before the new version starts. If it fails, the current version keeps serving.</p>
-
-                            <label className="deploy-label" htmlFor="deploy-post">Post-deploy command</label>
-                            <input
-                              id="deploy-post" type="text" className="deploy-input" placeholder="npm run warm-cache"
-                              value={postDeploy} onChange={(e) => setPostDeploy(e.target.value)}
-                            />
-                            <p className="deploy-field-hint">Runs after the new version is live. A failure is logged and does not roll the deployment back.</p>
-
-                            <label className="deploy-label" htmlFor="deploy-domains">Custom domains (optional)</label>
-                            <input
-                              id="deploy-domains" type="text" className="deploy-input" placeholder="shop.example.com, www.example.com"
-                              value={domainsText} onChange={(e) => setDomainsText(e.target.value)}
-                            />
-                            <p className="deploy-field-hint">Point an A record for each domain at this server before deploying. Certificates are issued automatically.</p>
-                          </div>
-
-                          <div className="deploy-detected">
-                            <p className="deploy-detected-title">Build settings detected</p>
-                            <p>BuildrsHQ analyzed your repository and prefilled the recommended settings for {framework.toLowerCase()}</p>
-                          </div>
-                        </>
-                      )}
-
-                      {wizardStep === 3 && selectedProject && (
-                        <>
-                          <div className="deploy-confirm-card">
-                            <div className="deploy-confirm-head">
-                              <span className="deploy-avatar">{initialsFor({ subdomain: selectedProject.name })}</span>
-                              <div>
-                                <p className="deploy-source-name">{selectedProject.name}</p>
-                                <p className="deploy-muted">{branch}</p>
-                              </div>
-                              <span className="deploy-env-chip">{environment}</span>
-                            </div>
-                            <div className="deploy-summary-grid">
-                              <SummaryField label="Framework" value={framework} />
-                              <SummaryField label="Created" value="iad1 · Washington, D.C" />
-                              <SummaryField label="Branch" value={branch} />
-                              <SummaryField label="Root Directory" value={rootDir} />
-                              <SummaryField label="Build Command" value={buildCommand} />
-                              <SummaryField label="Output Directory" value={outputDir} />
-                              <SummaryField label="Rollout" value={strategy === 'canary' ? 'Canary' : 'Blue-green'} />
-                              <SummaryField label="Replicas" value={`${replicaMin} to ${replicaMax}`} />
-                              <SummaryField label="Resources" value={`${memoryMb} MB · ${cpus} CPU`} />
-                              <SummaryField label="Custom Domains" value={parseDomains(domainsText).join(', ') || 'None'} />
-                              <SummaryField label="Environment Variables" value={`${envVars.filter((e) => e.key.trim()).length} encrypted variables`} />
-                              <SummaryField label="Commit" value="latest" />
-                              <SummaryField label="URL" value={`${slugify(subdomain) || 'your-app'}.buildrshq.dev`} />
-                            </div>
-                          </div>
-                          <div className="deploy-info-banner">
-                            <Info className="w-4 h-4" />
-                            <span>This deployment will start immediately. You can monitor build progress and logs from the deployment details page.</span>
-                          </div>
-                        </>
-                      )}
-
-                      {wizardError && <p className="deploy-banner-error">{wizardError}</p>}
-                    </div>
-
-                    <div className="deploy-modal-foot">
-                      <button type="button" className="deploy-btn-outline" onClick={() => setWizardOpen(false)}>Cancel</button>
-                      {wizardStep > 1 && (
-                        <button type="button" className="deploy-btn-outline" onClick={() => setWizardStep((s) => s - 1)}>Back</button>
-                      )}
-                      {wizardStep < 3 ? (
-                        <button
-                          type="button" className="deploy-btn-primary"
-                          disabled={wizardStep === 1 && !selectedProject}
-                          onClick={() => setWizardStep((s) => s + 1)}
-                        >Next</button>
-                      ) : (
-                        <button type="button" className="deploy-btn-primary" disabled={deploying} onClick={submitDeploy}>
-                          {deploying ? <Loader2 className="w-4 h-4 animate-spin" /> : <Rocket className="w-4 h-4" />}
-                          {deploying ? 'Deploying…' : 'Deploy Now'}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              )}
+              </div>
             </div>
-          </div>
+          )}
         </main>
       </div>
     </AuthGuard>

@@ -131,28 +131,28 @@ export default function SpecEditor({ specId, workspaceId, projectId: projectIdPr
 
   if (loading) {
     return (
-      <div className="rounded-xl border border-white/[0.08] bg-[#101d2c]/90 overflow-hidden" role="status" aria-label="Loading spec editor">
-        <div className="flex items-center justify-between border-b border-white/[0.08] bg-[#0a0d15] px-4 py-3">
+      <div className="rounded-lg border border-white/[0.08] bg-[#0f1521] overflow-hidden" role="status" aria-label="Loading spec editor">
+        <div className="flex items-center justify-between border-b border-white/[0.08] bg-[#080c13] px-4 py-3">
           <div className="flex items-center gap-2.5">
-            <div className="h-5 w-5 animate-pulse rounded bg-[#9a4ff8]/25" />
+            <div className="h-5 w-5 animate-pulse rounded bg-[#12dce5]/20" />
             <div className="h-4 w-36 animate-pulse rounded bg-white/[0.08]" />
           </div>
           <div className="flex gap-2">
             <div className="h-7 w-16 animate-pulse rounded-md bg-white/[0.06]" />
             <div className="h-7 w-20 animate-pulse rounded-md bg-white/[0.06]" />
-            <div className="h-7 w-14 animate-pulse rounded-md bg-[#12dce5]/25" />
+            <div className="h-7 w-14 animate-pulse rounded-md bg-[#12dce5]/20" />
           </div>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-white/[0.08]">
-          <div className="h-[340px] bg-[#0f131c] p-5 space-y-2.5">
+          <div className="h-[340px] bg-[#0b0f17] p-5 space-y-2.5">
             <div className="h-3.5 w-1/2 animate-pulse rounded bg-white/[0.07]" />
             <div className="h-3 w-5/6 animate-pulse rounded bg-white/[0.05]" />
             <div className="h-3 w-2/3 animate-pulse rounded bg-white/[0.05]" />
           </div>
-          <div className="h-[340px] bg-[#0f131c] p-5 space-y-3">
+          <div className="h-[340px] bg-[#0b0f17] p-5 space-y-3">
             <div className="h-3.5 w-24 animate-pulse rounded bg-white/[0.07]" />
-            <div className="h-20 animate-pulse rounded-lg bg-[#0a0d15]" />
-            <div className="h-16 animate-pulse rounded-lg bg-[#0a0d15]" />
+            <div className="h-20 animate-pulse rounded-md bg-[#080c13]" />
+            <div className="h-16 animate-pulse rounded-md bg-[#080c13]" />
           </div>
         </div>
       </div>
@@ -171,15 +171,15 @@ export default function SpecEditor({ specId, workspaceId, projectId: projectIdPr
   const parsed = parseFrontmatter(content || '');
 
   return (
-    <div className="flex flex-col h-full bg-[#101d2c]/90 rounded-xl border border-white/[0.08] overflow-hidden">
-      <div className="flex items-center justify-between px-4 py-2.5 border-b border-white/[0.08] bg-[#0a0d15]">
+    <div className="flex flex-col h-full bg-[#0f1521] rounded-lg border border-white/[0.08] overflow-hidden">
+      <div className="flex items-center justify-between px-4 py-2.5 border-b border-white/[0.08] bg-[#080c13]">
         <div className="flex items-center gap-2.5">
-          <SpecContractGlyph className="w-4 h-4" />
-          <span className="text-[13px] font-semibold text-white">
+          <SpecContractGlyph className="w-4 h-4 text-[#12dce5]" />
+          <span className="text-[13px] font-semibold text-[#f8fafc]">
             {spec?.title || 'Spec Editor'}
           </span>
           {spec?.specId && (
-            <span className="rounded border border-[#9a4ff8]/30 bg-[#9a4ff8]/12 px-2 py-0.5 font-mono text-[11px] text-[#c795e8]">
+            <span className="rounded border border-white/[0.1] bg-[#0f1521] px-2 py-0.5 font-mono text-[11px] text-[#12dce5]">
               {spec.specId}
             </span>
           )}
@@ -249,18 +249,18 @@ export default function SpecEditor({ specId, workspaceId, projectId: projectIdPr
                 style={{ background: '#0f131c' }}
               />
             </div>
-            <div className="w-1/2 p-4 overflow-auto bg-[#0f131c]">
+            <div className="w-1/2 p-4 overflow-auto bg-[#0b0f17]">
               {parsed && (
                 <div className="space-y-4">
                   <div>
-                    <h4 className="text-[11px] font-semibold uppercase tracking-wider text-[#909cad] mb-2">Frontmatter</h4>
-                    <div className="text-[12px] text-[#dee2f6] bg-[#0a0d15] border border-white/[0.06] p-3 rounded-lg font-mono">
+                    <h4 className="font-mono text-[10.5px] font-semibold uppercase tracking-wider text-[#64748b] mb-2">Frontmatter</h4>
+                    <div className="text-[12px] text-[#e2e8f0] bg-[#080c13] border border-white/[0.06] p-3 rounded-md font-mono">
                       {parsed.frontmatter}
                     </div>
                   </div>
                   {spec?.assertions && spec.assertions.length > 0 && (
                     <div>
-                      <h4 className="text-[11px] font-semibold uppercase tracking-wider text-[#909cad] mb-2">Assertions</h4>
+                      <h4 className="font-mono text-[10.5px] font-semibold uppercase tracking-wider text-[#64748b] mb-2">Assertions</h4>
                       <div className="space-y-1.5">
                         {spec.assertions.map((a, i) => (
                           <div key={i} className="flex items-center gap-2 text-[12px]">
@@ -269,8 +269,8 @@ export default function SpecEditor({ specId, workspaceId, projectId: projectIdPr
                             ) : (
                               <XCircle className="w-3.5 h-3.5 text-[#ec8f8f]" />
                             )}
-                            <span className="text-[#dee2f6]">{a.rule}</span>
-                            <span className="text-[#909cad] font-mono">→ {a.target}</span>
+                            <span className="text-[#e2e8f0]">{a.rule}</span>
+                            <span className="text-[#7c8ca1] font-mono">→ {a.target}</span>
                           </div>
                         ))}
                       </div>
@@ -278,13 +278,13 @@ export default function SpecEditor({ specId, workspaceId, projectId: projectIdPr
                   )}
                   {spec?.targetModules && spec.targetModules.length > 0 && (
                     <div>
-                      <h4 className="text-[11px] font-semibold uppercase tracking-wider text-[#909cad] mb-2">Target Modules</h4>
+                      <h4 className="font-mono text-[10.5px] font-semibold uppercase tracking-wider text-[#64748b] mb-2">Target Modules</h4>
                       <div className="space-y-1.5">
                         {spec.targetModules.map((m, i) => (
                           <button
                             key={i}
                             onClick={() => handleTargetFileChange(m)}
-                            className="w-full text-left font-mono text-[12px] text-[#a4edf0] hover:text-[#68f7ff] bg-[#0a0d15] border border-white/[0.06] px-3 py-2 rounded-lg transition hover:border-[#12dce5]/35"
+                            className="w-full text-left font-mono text-[12px] text-[#12dce5] hover:text-[#68f7ff] bg-[#080c13] border border-white/[0.07] px-3 py-2 rounded-md transition hover:border-[#12dce5]/40"
                           >
                             {m}
                           </button>
@@ -312,7 +312,7 @@ export default function SpecEditor({ specId, workspaceId, projectId: projectIdPr
               automaticLayout: true,
               padding: { top: 10 },
             }}
-            style={{ background: '#0f131c' }}
+            style={{ background: '#0b0f17' }}
           />
         )}
       </div>
@@ -324,7 +324,7 @@ export default function SpecEditor({ specId, workspaceId, projectId: projectIdPr
             <span className="text-[12px] font-semibold text-[#e5b84a]">AST Drift Warnings</span>
           </div>
           {driftWarnings.map((w, i) => (
-            <div key={i} className="text-[12px] text-[#dee2f6] bg-[#0a0d15] border border-white/[0.06] px-3 py-2 rounded-lg mb-1 flex items-center gap-2">
+            <div key={i} className="text-[12px] text-[#e2e8f0] bg-[#080c13] border border-white/[0.07] px-3 py-2 rounded-md mb-1 flex items-center gap-2">
               <XCircle className="w-3.5 h-3.5 text-[#ec8f8f] flex-shrink-0" />
               <span>{w.message}</span>
               <span className="text-[#909cad] font-mono text-[11px] ml-auto">{w.file}</span>

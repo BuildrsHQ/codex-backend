@@ -9,12 +9,11 @@ import useProjectRealtime from '../lib/useProjectRealtime';
 import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 import CreateTaskWizard from '../components/CreateTaskWizard';
 import PageHeader from '../components/PageHeader';
-import BuildrsMascot from '../components/BuildrsMascot';
+import { CustomMultiSelect } from '../components/CustomSelect';
 import FigmaFramePicker from '../components/figma/FigmaFramePicker';
 import BrandIcon from '../components/BrandIcon';
 import {
   AgentCoreGlyph,
-  EmptySchematic,
   PrioritySignalGlyph,
   SpecContractGlyph,
 } from '../components/DashboardIcons';
@@ -28,6 +27,7 @@ import {
   GitBranch,
   ExternalLink,
   MoreHorizontal,
+  ListTodo,
 } from 'lucide-react';
 import { useCurrentCompany } from '../hooks/useCurrentCompany';
 import { readModelPreference } from '../components/ModelSelect';
@@ -88,32 +88,27 @@ function TasksBoardSkeleton() {
             {Array.from({ length: lane.cardCount }).map((_, index) => (
               <article
                 key={index}
-                className="rounded-xl border border-white/[0.08] bg-[#101d2c]/85 p-4 shadow-[0_14px_34px_rgba(0,0,0,0.16)]"
+                className="rounded-lg border border-white/[0.08] bg-[#0f1521] p-4"
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="h-3 w-12 animate-pulse rounded bg-white/[0.07]" />
                   <div className="flex items-center gap-1.5">
                     <div className="h-5 w-14 animate-pulse rounded-full bg-white/[0.07]" />
-                    <div className="h-6 w-6 animate-pulse rounded-md bg-[#0a0d15]" />
-                    <div className="h-6 w-6 animate-pulse rounded-md bg-[#0a0d15]" />
+                    <div className="h-6 w-6 animate-pulse rounded bg-white/[0.05]" />
+                    <div className="h-6 w-6 animate-pulse rounded bg-white/[0.05]" />
                   </div>
                 </div>
                 <div className="mt-3 h-4 w-3/4 animate-pulse rounded bg-white/[0.09]" />
                 <div className="mt-2 h-3 w-11/12 animate-pulse rounded bg-white/[0.05]" />
                 <div className="mt-3 flex gap-1.5">
-                  <div className="h-5 w-20 animate-pulse rounded-md bg-[#0a0d15]" />
-                  <div className="h-5 w-16 animate-pulse rounded-md bg-[#0a0d15]" />
-                </div>
-                <div className="mt-3 space-y-2 rounded-lg border border-white/[0.06] bg-[#0a0d15] px-2.5 py-2">
-                  <div className="h-3 w-40 animate-pulse rounded bg-white/[0.06]" />
-                  <div className="h-3 w-36 animate-pulse rounded bg-white/[0.05]" />
+                  <div className="h-5 w-20 animate-pulse rounded bg-white/[0.05]" />
                 </div>
                 <div className="mt-3 flex items-center justify-between border-t border-white/[0.06] pt-2.5">
                   <div className="flex items-center gap-2">
-                    <div className="h-5 w-5 animate-pulse rounded-md bg-[#1d263b]" />
+                    <div className="h-5 w-5 animate-pulse rounded bg-white/[0.07]" />
                     <div className="h-3 w-16 animate-pulse rounded bg-white/[0.06]" />
                   </div>
-                  <div className="h-5 w-24 animate-pulse rounded-full bg-[#0a0d15]" />
+                  <div className="h-5 w-24 animate-pulse rounded-full bg-white/[0.05]" />
                 </div>
               </article>
             ))}
@@ -446,17 +441,17 @@ export default function Tasks() {
 
   if (!hasHydrated) {
     return (
-      <div className="min-h-screen bg-[#0f131c] p-6 lg:p-7 text-white">
+      <div className="min-h-screen bg-[#0b0f17] p-6 lg:p-7 text-white">
         <div className="mx-auto max-w-[1680px] space-y-5">
-          <div className="flex items-end justify-between gap-4 border-b border-white/[0.06] pb-5">
+          <div className="flex items-end justify-between gap-4 border-b border-white/[0.07] pb-5">
             <div className="space-y-2.5">
               <div className="h-3 w-28 animate-pulse rounded bg-white/[0.06]" />
-              <div className="h-8 w-36 animate-pulse rounded bg-white/[0.09]" />
+              <div className="h-6 w-36 animate-pulse rounded bg-white/[0.09]" />
               <div className="h-3.5 w-72 max-w-full animate-pulse rounded bg-white/[0.05]" />
             </div>
             <div className="flex gap-2.5">
-              <div className="h-9 w-9 animate-pulse rounded-lg bg-[#101d2c]" />
-              <div className="h-9 w-28 animate-pulse rounded-lg bg-[#12dce5]/25" />
+              <div className="h-[34px] w-9 animate-pulse rounded-md bg-[#0f1521]" />
+              <div className="h-[34px] w-28 animate-pulse rounded-md bg-[#12dce5]/20" />
             </div>
           </div>
           <div className="tsk-kpis">
@@ -473,7 +468,7 @@ export default function Tasks() {
               </div>
             ))}
           </div>
-          <div className="h-11 animate-pulse rounded-xl border border-white/[0.07] bg-[#0a0d15]" />
+          <div className="h-10 animate-pulse rounded-lg border border-white/[0.07] bg-[#0f1521]" />
           <TasksBoardSkeleton />
         </div>
       </div>
@@ -487,10 +482,10 @@ export default function Tasks() {
         <link rel="icon" href="/buildrs.png" />
       </Head>
 
-      <div className="workspace-container tsk-workspace-shell bg-[#0f131c] text-white">
+      <div className="workspace-container tsk-workspace-shell bg-[#0b0f17] text-white">
         <Sidebar user={user} subscription={subscription} />
 
-        <main className="workspace-main bg-[#0f131c]">
+        <main className="workspace-main bg-[#0b0f17]">
           {showWizard ? (
             <>
               <CreateTaskWizard
@@ -602,9 +597,11 @@ export default function Tasks() {
                     <TasksBoardSkeleton />
                   ) : boardIsEmpty ? (
                     <section className="tsk-empty-state">
-                      <BuildrsMascot variant="welcome" size={84} className="mb-3" />
+                      <div className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-md border border-white/[0.08] bg-[#080c13] text-[#12dce5]">
+                        <ListTodo className="h-4 w-4" />
+                      </div>
                       <h2>Create your first task</h2>
-                      <p>Start by creating a task to begin planning, assigning work, and tracking progress</p>
+                      <p>Start by creating a task to plan work, attach specs, and delegate to agents.</p>
                       <button type="button" className="btn-workspace btn-primary tsk-empty-cta" onClick={() => setShowWizard(true)}>
                         Create Task
                       </button>
@@ -677,12 +674,17 @@ export default function Tasks() {
                                     {task.description && <p className="tsk-card-description">{task.description}</p>}
                                     <div className="tsk-card-tags">
                                       <span>{projectName}</span>
-                                      {task.status && <span>{STATUS_LABELS[task.status] || task.status}</span>}
                                     </div>
-                                    <div className="tsk-card-meta">
-                                      <div><SpecContractGlyph className="w-3.5 h-3.5" /><span>Spec · {linkedSpec?.title || ((task.specIds || []).length ? `${task.specIds.length} attached` : 'No spec linked')}</span><ChevronRight className="w-3 h-3" /></div>
-                                      <div><BrandIcon platform="figma" className="w-3.5 h-3.5 text-[#a4edf0]" /><span>Figma · {task.figmaNodeName || task.figmaNodeId || task.figmaFileName || 'No frame linked'}</span><ChevronRight className="w-3 h-3" /></div>
-                                    </div>
+                                    {(linkedSpec || task.figmaNodeId || task.figmaNodeName || task.figmaFileName) && (
+                                      <div className="tsk-card-meta">
+                                        {linkedSpec && (
+                                          <div><SpecContractGlyph className="w-3.5 h-3.5" /><span>{linkedSpec.title}</span><ChevronRight className="w-3 h-3" /></div>
+                                        )}
+                                        {(task.figmaNodeId || task.figmaNodeName || task.figmaFileName) && (
+                                          <div><BrandIcon platform="figma" className="w-3.5 h-3.5 text-[#a4edf0]" /><span>{task.figmaNodeName || task.figmaNodeId || task.figmaFileName}</span><ChevronRight className="w-3 h-3" /></div>
+                                        )}
+                                      </div>
+                                    )}
                                     <div className="tsk-card-footer">
                                       <span className="tsk-assignee"><span className="tsk-assignee-avatar">{(assignee || (task.agentSessionId ? 'AI' : '?')).slice(0, 1).toUpperCase()}</span>{assignee || (task.agentSessionId ? 'AI Agent' : 'Unassigned')}</span>
                                       <span className={`tsk-agent-state ${agentActive ? 'is-running' : ''}`}>{(task.agentSessionId || agentActive) && <AgentCoreGlyph className="w-3 h-3 shrink-0" />}{task.agentSessionId ? task.agentExecution?.status || (agentActive ? 'Agent running' : 'Agent idle') : 'Ready for agent'}</span>
@@ -711,13 +713,24 @@ export default function Tasks() {
                                                 })}
                                               />
                                             </div>
-                                            <label className="text-xs text-[#9aaeba]">Blocked by
-                                              <select className="ws-select mt-1 min-h-10" multiple value={(task.blockedBy || []).map((id) => String(id?._id || id))} onChange={(event) => {
-                                                const blockedBy = [...event.target.selectedOptions].map((option) => option.value);
-                                                setTasks((current) => current.map((item) => item.id === task.id ? { ...item, blockedBy } : item));
-                                                saveTaskContext(task, { blockedBy, specIds: task.specIds || [] });
-                                              }}>{tasks.filter((item) => item.id !== task.id).map((item) => <option key={item.id} value={item.id}>{item.title} · {STATUS_LABELS[item.status]}</option>)}</select>
-                                            </label>
+                                            <div className="text-xs text-[#9aaeba]">
+                                              <span className="block mb-1">Blocked by</span>
+                                              <CustomMultiSelect
+                                                ariaLabel="Blocked by dependencies"
+                                                placeholder="No dependencies"
+                                                values={(task.blockedBy || []).map((id) => String(id?._id || id))}
+                                                onChange={(blockedBy) => {
+                                                  setTasks((current) => current.map((item) => item.id === task.id ? { ...item, blockedBy } : item));
+                                                  saveTaskContext(task, { blockedBy, specIds: task.specIds || [] });
+                                                }}
+                                                options={tasks
+                                                  .filter((item) => item.id !== task.id)
+                                                  .map((item) => ({
+                                                    value: String(item.id),
+                                                    label: `${item.title} · ${STATUS_LABELS[item.status]}`,
+                                                  }))}
+                                              />
+                                            </div>
                                           </div>
                                           <div className="mt-4">
                                             <p className="mb-2 text-xs text-[#9aaeba]">Attached specs <span className="text-[#748194]">(validation contracts)</span></p>

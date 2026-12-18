@@ -7,8 +7,9 @@ import useAuthStore from '../store/authStore';
 import { apiFetch, figmaApi, invalidateApiCache, peekApiCache } from '../lib/api';
 import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 import useToastStore from '../store/toastStore';
+import CustomSelect from '../components/CustomSelect';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { BuildrsArtwork, BuildrsIcon } from '../components/BuildrsSvg';
+import { BuildrsIcon } from '../components/BuildrsSvg';
 import { LiveStatusOrb } from '../components/LiveTelemetry';
 import {
   GitHubLogo,
@@ -17,7 +18,7 @@ import {
   DiscordLogo,
 } from '../components/IntegrationLogos';
 import {
-  Search, X, Check, ChevronRight, ChevronDown,
+  Search, X, Check, ChevronRight, Plug,
   Settings, Activity, Loader2, RefreshCw, Zap, Shield, AlertTriangle,
   CheckCircle2, BellRing, Layers, Radio, Sparkles, Lock, ExternalLink,
 } from 'lucide-react';
@@ -139,19 +140,9 @@ function ManagementModal({
   const [tab, setTab] = useState('overview');
   const [workspace, setWorkspace] = useState(WORKSPACES[0]);
   const [weeklyDigest, setWeeklyDigest] = useState(true);
-  const [wsOpen, setWsOpen] = useState(false);
-  const wsRef = useRef(null);
   const isActive = Boolean(status?.isActive);
 
   const LogoComponent = provider.Logo;
-
-  useEffect(() => {
-    const handler = (e) => {
-      if (wsRef.current && !wsRef.current.contains(e.target)) setWsOpen(false);
-    };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, []);
 
   useEffect(() => {
     const handler = (e) => {
@@ -162,39 +153,39 @@ function ManagementModal({
   }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-150">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
       <div
-        className="relative w-full max-w-[620px] rounded-2xl border border-white/10 bg-[#0d121c] shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+        className="relative w-full max-w-[620px] rounded-lg border border-white/[0.11] bg-[#0e1420] shadow-[0_24px_60px_rgba(0,0,0,0.72)] overflow-hidden flex flex-col max-h-[90vh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-white/[0.08] px-6 py-5 bg-[#101724]">
-          <div className="flex items-center gap-3.5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[#162030] p-2.5 shadow-sm">
-              <LogoComponent className="h-6 w-6" />
+        <div className="flex items-center justify-between border-b border-white/[0.08] px-6 py-4 bg-[#080c13]">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-white/[0.09] bg-[#0f1521] p-2">
+              <LogoComponent className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-[18px] font-semibold tracking-tight text-white">
+              <h2 className="text-[16px] font-semibold tracking-tight text-[#f8fafc]">
                 {provider.name} Management
               </h2>
-              <p className="text-[12px] text-[#909cad]">Configure permissions, sync frequency & credentials</p>
+              <p className="text-[12px] text-[#7c8ca1]">Configure permissions, sync frequency &amp; credentials</p>
             </div>
           </div>
           <button
             type="button"
-            className="rounded-lg p-2 text-[#909cad] hover:bg-white/5 hover:text-white transition"
+            className="rounded-md p-1.5 text-[#7c8ca1] hover:bg-white/[0.06] hover:text-white transition"
             onClick={onClose}
             aria-label="Close modal"
           >
-            <X className="h-5 w-5" />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
         {/* Identity banner */}
-        <div className="px-6 py-4 bg-[#0a0e17] border-b border-white/[0.06] flex items-center justify-between gap-4">
+        <div className="px-6 py-3.5 bg-[#0f1521] border-b border-white/[0.06] flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <span
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium"
+              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded font-mono text-[10.5px] font-medium"
               style={{
                 backgroundColor: `${provider.categoryColor}15`,
                 color: provider.categoryColor,
@@ -203,25 +194,25 @@ function ManagementModal({
             >
               {provider.category}
             </span>
-            <div className="min-w-0 truncate text-[13px] text-[#c7d2dd]">
+            <div className="min-w-0 truncate text-[12.5px] text-[#cbd5e1]">
               {status?.providerUsername ? (
                 <span>Connected as <strong className="text-white">@{status.providerUsername}</strong></span>
               ) : status?.providerEmail ? (
                 <span>Connected via <strong className="text-white">{status.providerEmail}</strong></span>
               ) : (
-                <span className="text-[#909cad]">{provider.tagline}</span>
+                <span className="text-[#7c8ca1]">{provider.tagline}</span>
               )}
             </div>
           </div>
 
           <div className="shrink-0">
             {isActive ? (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#56e5a9]/10 text-[#56e5a9] border border-[#56e5a9]/25">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#56e5a9]" />
                 Active
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-white/[0.04] text-[#909cad] border border-white/[0.08]">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-white/[0.04] text-[#7c8ca1] border border-white/[0.08]">
                 Not Connected
               </span>
             )}
@@ -229,15 +220,15 @@ function ManagementModal({
         </div>
 
         {/* Navigation tabs */}
-        <div className="flex border-b border-white/[0.08] px-6 bg-[#0d131f]">
+        <div className="flex border-b border-white/[0.08] px-6 bg-[#080c13]">
           {['overview', 'activities', 'settings'].map((t) => (
             <button
               key={t}
               type="button"
-              className={`px-4 py-3 text-[13px] font-medium transition border-b-2 capitalize ${
+              className={`px-4 py-2.5 text-[12.5px] font-medium transition border-b-2 capitalize ${
                 tab === t
                   ? 'border-[#12dce5] text-[#12dce5]'
-                  : 'border-transparent text-[#909cad] hover:text-white'
+                  : 'border-transparent text-[#7c8ca1] hover:text-white'
               }`}
               onClick={() => setTab(t)}
             >
@@ -247,24 +238,24 @@ function ManagementModal({
         </div>
 
         {/* Body content */}
-        <div className="p-6 overflow-y-auto space-y-6 flex-1">
+        <div className="p-6 overflow-y-auto space-y-5 flex-1">
           {tab === 'overview' && (
             <>
               {/* Quick stats grid */}
-              <div className="grid grid-cols-3 gap-3">
-                <div className="rounded-xl border border-white/[0.06] bg-[#121927] p-3.5">
-                  <p className="text-[11px] font-medium uppercase tracking-wider text-[#748194]">Connection</p>
-                  <p className="mt-1 text-[14px] font-semibold text-white">
+              <div className="grid grid-cols-3 gap-px overflow-hidden rounded-md border border-white/[0.08] bg-white/[0.06]">
+                <div className="bg-[#080c13] p-3.5">
+                  <p className="font-mono text-[10.5px] font-medium uppercase tracking-wider text-[#64748b]">Connection</p>
+                  <p className="mt-1 text-[13.5px] font-semibold text-[#f8fafc]">
                     {isActive ? 'Connected' : 'Disconnected'}
                   </p>
                 </div>
-                <div className="rounded-xl border border-white/[0.06] bg-[#121927] p-3.5">
-                  <p className="text-[11px] font-medium uppercase tracking-wider text-[#748194]">Target Workspace</p>
-                  <p className="mt-1 text-[14px] font-semibold text-white truncate">{workspace}</p>
+                <div className="bg-[#080c13] p-3.5">
+                  <p className="font-mono text-[10.5px] font-medium uppercase tracking-wider text-[#64748b]">Target Workspace</p>
+                  <p className="mt-1 text-[13.5px] font-semibold text-[#f8fafc] truncate">{workspace}</p>
                 </div>
-                <div className="rounded-xl border border-white/[0.06] bg-[#121927] p-3.5">
-                  <p className="text-[11px] font-medium uppercase tracking-wider text-[#748194]">Last Synced</p>
-                  <p className="mt-1 text-[14px] font-semibold text-[#12dce5]">
+                <div className="bg-[#080c13] p-3.5">
+                  <p className="font-mono text-[10.5px] font-medium uppercase tracking-wider text-[#64748b]">Last Synced</p>
+                  <p className="mt-1 font-mono text-[13.5px] font-semibold text-[#12dce5] tabular-nums">
                     {formatRelativeTime(status?.lastSyncedAt)}
                   </p>
                 </div>
@@ -272,21 +263,21 @@ function ManagementModal({
 
               {/* Capabilities checklist */}
               <div>
-                <h4 className="text-[13px] font-semibold text-white mb-3 flex items-center gap-2">
-                  <Layers className="h-4 w-4 text-[#12dce5]" />
+                <h4 className="text-[12.5px] font-semibold text-[#f8fafc] mb-2.5 flex items-center gap-2">
+                  <Layers className="h-3.5 w-3.5 text-[#12dce5]" />
                   Active Capabilities
                 </h4>
-                <div className="space-y-2.5">
+                <div className="divide-y divide-white/[0.06] overflow-hidden rounded-md border border-white/[0.08] bg-[#080c13]">
                   {provider.capabilities.map((cap) => (
                     <div
                       key={cap.label}
-                      className="flex items-center justify-between p-3.5 rounded-xl border border-white/[0.06] bg-[#121927] hover:border-white/[0.1] transition"
+                      className="flex items-center justify-between px-3.5 py-3"
                     >
                       <div className="min-w-0 pr-4">
-                        <p className="text-[13px] font-medium text-white">{cap.label}</p>
-                        <p className="text-[12px] text-[#909cad] mt-0.5">{cap.desc}</p>
+                        <p className="text-[13px] font-medium text-[#f1f5f9]">{cap.label}</p>
+                        <p className="text-[12px] text-[#7c8ca1] mt-0.5">{cap.desc}</p>
                       </div>
-                      <span className="shrink-0 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[11px] font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                      <span className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded font-mono text-[10.5px] font-medium bg-[#56e5a9]/10 text-[#56e5a9] border border-[#56e5a9]/25">
                         <Check className="h-3 w-3" />
                         Enabled
                       </span>
@@ -297,19 +288,19 @@ function ManagementModal({
 
               {/* Figma PAT special section */}
               {provider.isFigma && (
-                <div className="rounded-xl border border-[#c084fc]/20 bg-[#161324] p-4 space-y-3">
+                <div className="rounded-md border border-[#12dce5]/25 bg-[#080c13] p-4 space-y-3">
                   <div className="flex items-center justify-between">
-                    <h5 className="text-[13px] font-semibold text-white flex items-center gap-2">
-                      <Lock className="h-4 w-4 text-[#c084fc]" />
+                    <h5 className="text-[13px] font-semibold text-[#f8fafc] flex items-center gap-2">
+                      <Lock className="h-3.5 w-3.5 text-[#12dce5]" />
                       Figma Personal Access Token (PAT)
                     </h5>
                     {patSaved && (
-                      <span className="text-[11px] font-medium text-emerald-400 flex items-center gap-1">
-                        <Check className="h-3 w-3" /> Verified & Saved
+                      <span className="text-[11px] font-medium text-[#56e5a9] flex items-center gap-1">
+                        <Check className="h-3 w-3" /> Verified &amp; Saved
                       </span>
                     )}
                   </div>
-                  <p className="text-[12px] text-[#909cad] leading-relaxed">
+                  <p className="text-[12px] text-[#7c8ca1] leading-relaxed">
                     Required for AI agents to inspect vector layers, download node assets, and export high-resolution frames directly.
                   </p>
                   <div className="flex items-center gap-2">
@@ -319,15 +310,15 @@ function ManagementModal({
                       value={figmaPat}
                       onChange={(e) => setFigmaPat(e.target.value)}
                       disabled={savingPat || patSaved}
-                      className="flex-1 rounded-lg border border-white/10 bg-[#0d101a] px-3.5 py-2 text-[13px] text-white placeholder:text-[#607084] focus:border-[#c084fc] focus:outline-none"
+                      className="ws-input flex-1"
                     />
                     <button
                       type="button"
-                      className="rounded-lg px-4 py-2 text-[13px] font-medium text-white bg-[#c084fc] hover:bg-[#a855f7] disabled:opacity-50 transition"
+                      className="btn-workspace btn-primary disabled:opacity-50"
                       onClick={onSavePat}
                       disabled={savingPat || !figmaPat.trim() || patSaved}
                     >
-                      {savingPat ? <Loader2 className="h-4 w-4 animate-spin" /> : patSaved ? 'Saved' : 'Save Token'}
+                      {savingPat ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : patSaved ? 'Saved' : 'Save Token'}
                     </button>
                   </div>
                 </div>
@@ -337,31 +328,29 @@ function ManagementModal({
 
           {tab === 'activities' && (
             <div className="space-y-3">
-              <h4 className="text-[13px] font-semibold text-white flex items-center justify-between">
+              <h4 className="text-[13px] font-semibold text-[#f8fafc] flex items-center justify-between">
                 <span>Recent Event Stream</span>
-                <span className="text-[11px] font-normal text-[#748194]">WebSocket sync</span>
+                <span className="font-mono text-[11px] font-normal text-[#64748b]">WebSocket sync</span>
               </h4>
               {provider.activities.length === 0 ? (
-                <div className="p-8 text-center rounded-xl border border-white/[0.05] bg-[#121927]">
-                  <Activity className="h-7 w-7 text-[#748194] mx-auto mb-2 opacity-50" />
-                  <p className="text-[13px] text-[#909cad]">No simulated events recorded yet</p>
+                <div className="p-8 text-center rounded-md border border-white/[0.06] bg-[#080c13]">
+                  <Activity className="h-5 w-5 text-[#64748b] mx-auto mb-2" />
+                  <p className="text-[12.5px] text-[#7c8ca1]">No simulated events recorded yet</p>
                 </div>
               ) : (
-                <div className="space-y-2">
+                <div className="divide-y divide-white/[0.06] overflow-hidden rounded-md border border-white/[0.08] bg-[#080c13]">
                   {provider.activities.map((act, i) => (
                     <div
                       key={i}
-                      className="flex items-start gap-3 p-3.5 rounded-xl border border-white/[0.06] bg-[#121927]"
+                      className="flex items-start gap-3 px-3.5 py-3"
                     >
-                      <div className="h-7 w-7 rounded-lg bg-white/[0.05] flex items-center justify-center shrink-0 text-[#12dce5] mt-0.5">
-                        <CheckCircle2 className="h-4 w-4" />
-                      </div>
+                      <CheckCircle2 className="h-4 w-4 text-[#12dce5] mt-0.5 shrink-0" />
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-2">
-                          <p className="text-[13px] font-medium text-white">{act.label}</p>
-                          <span className="text-[11px] text-[#748194] shrink-0">{act.time}</span>
+                          <p className="text-[13px] font-medium text-[#f1f5f9]">{act.label}</p>
+                          <span className="font-mono text-[11px] text-[#64748b] shrink-0 tabular-nums">{act.time}</span>
                         </div>
-                        <p className="text-[12px] text-[#909cad] mt-0.5">{act.desc}</p>
+                        <p className="text-[12px] text-[#7c8ca1] mt-0.5">{act.desc}</p>
                       </div>
                     </div>
                   ))}
@@ -372,53 +361,31 @@ function ManagementModal({
 
           {tab === 'settings' && (
             <div className="space-y-4">
-              <div className="p-4 rounded-xl border border-white/[0.06] bg-[#121927] space-y-3" ref={wsRef}>
-                <label className="block text-[13px] font-medium text-white">Default Destination Workspace</label>
-                <div className="relative">
-                  <button
-                    type="button"
-                    className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-lg border border-white/10 bg-[#0d121c] text-white text-[13px] hover:border-white/20 transition"
-                    onClick={() => setWsOpen((o) => !o)}
-                  >
-                    <span>{workspace}</span>
-                    <ChevronDown className={`h-4 w-4 transition-transform ${wsOpen ? 'rotate-180' : ''}`} />
-                  </button>
-                  {wsOpen && (
-                    <div className="absolute top-full left-0 right-0 mt-1 z-20 rounded-lg border border-white/10 bg-[#121927] shadow-xl py-1">
-                      {WORKSPACES.map((w) => (
-                        <button
-                          key={w}
-                          type="button"
-                          className="w-full text-left px-3.5 py-2 text-[13px] text-white hover:bg-white/[0.08] flex items-center justify-between"
-                          onClick={() => {
-                            setWorkspace(w);
-                            setWsOpen(false);
-                          }}
-                        >
-                          <span>{w}</span>
-                          {w === workspace && <Check className="h-4 w-4 text-[#12dce5]" />}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
+              <div className="p-4 rounded-md border border-white/[0.08] bg-[#080c13] space-y-2.5">
+                <label className="block text-[12.5px] font-medium text-[#f1f5f9]">Default Destination Workspace</label>
+                <CustomSelect
+                  ariaLabel="Default Destination Workspace"
+                  value={workspace}
+                  onChange={(val) => setWorkspace(val)}
+                  options={WORKSPACES.map((w) => ({ value: w, label: w }))}
+                />
               </div>
 
-              <div className="p-4 rounded-xl border border-white/[0.06] bg-[#121927] flex items-center justify-between">
+              <div className="p-4 rounded-md border border-white/[0.08] bg-[#080c13] flex items-center justify-between">
                 <div>
-                  <p className="text-[13px] font-medium text-white">Weekly Progress Digest</p>
-                  <p className="text-[12px] text-[#909cad]">Receive a weekly AI rollup of activities and commits via this connection</p>
+                  <p className="text-[13px] font-medium text-[#f1f5f9]">Weekly Progress Digest</p>
+                  <p className="text-[12px] text-[#7c8ca1]">Receive a weekly AI rollup of activities and commits via this connection</p>
                 </div>
                 <button
                   type="button"
-                  className={`h-6 w-11 rounded-full transition-colors flex items-center px-0.5 ${
-                    weeklyDigest ? 'bg-[#12dce5]' : 'bg-[#1d263b]'
+                  className={`h-5 w-10 rounded-full transition-colors flex items-center px-0.5 ${
+                    weeklyDigest ? 'bg-[#12dce5]' : 'bg-[#1e293b]'
                   }`}
                   onClick={() => setWeeklyDigest((d) => !d)}
                   aria-label="Toggle weekly digest"
                 >
                   <div
-                    className={`h-5 w-5 rounded-full bg-white transition-transform ${
+                    className={`h-4 w-4 rounded-full bg-white transition-transform ${
                       weeklyDigest ? 'translate-x-5' : 'translate-x-0'
                     }`}
                   />
@@ -681,24 +648,19 @@ export default function Integrations() {
           {/* Header */}
           <header className="workspace-header dash-header">
             <div>
-              <p className="int-breadcrumb font-mono text-[11px] uppercase tracking-wider text-[#748194]">
-                COLLABORATE / INTEGRATION
-              </p>
-              <h1 className="workspace-title text-[28px] font-bold tracking-tight text-white mt-1">
-                Integrations
-              </h1>
-              <p className="int-page-sub text-[13px] text-[#9aaeba] mt-0.5">
+              <h1 className="workspace-title">Integrations</h1>
+              <p className="int-page-sub mt-0.5">
                 Connect your design, code repository, and messaging tools directly into BuildrsHQ’s autonomous agent pipeline.
               </p>
             </div>
-            <div className="flex items-center gap-3">
-              <span className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-[11.5px] font-mono bg-[#12dce5]/[0.06] text-[#12dce5] border border-[#12dce5]/20">
-                <LiveStatusOrb color="#12dce5" size={9} />
+            <div className="flex items-center gap-2">
+              <span className="hidden sm:inline-flex items-center gap-2 px-2.5 py-1 rounded-md text-[11px] font-mono bg-[#12dce5]/[0.06] text-[#12dce5] border border-[#12dce5]/20">
+                <LiveStatusOrb color="#12dce5" size={8} />
                 Live sync
               </span>
               <button
                 type="button"
-                className="btn-workspace btn-secondary inline-flex items-center gap-2"
+                className="btn-workspace btn-secondary"
                 onClick={() => fetchIntegrations(true)}
                 disabled={loading}
               >
@@ -729,15 +691,13 @@ export default function Integrations() {
               </div>
             )}
             {/* Compact Status Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-white/[0.08] bg-[#0d121c] px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-white/[0.08] bg-[#0f1521] px-4 py-3">
               <div className="flex items-center gap-3">
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-[#131d2d] text-[#12dce5]">
-                  <BuildrsIcon name="integrations" className="h-4 w-4" />
-                </span>
+                <BuildrsIcon name="integrations" className="h-4 w-4 text-[#12dce5]" />
                 <div>
                   <div className="flex items-baseline gap-2">
-                    <span className="font-mono text-[15px] font-bold tabular-nums text-white">{connectedCount}/{totalCount}</span>
-                    <span className="text-[12.5px] text-[#9aaeba]">integrations connected</span>
+                    <span className="font-mono text-[15px] font-semibold tabular-nums text-[#f8fafc]">{connectedCount}/{totalCount}</span>
+                    <span className="text-[12.5px] text-[#7c8ca1]">integrations connected</span>
                   </div>
                 </div>
                 {connectedCount > 0 && (
@@ -745,7 +705,7 @@ export default function Integrations() {
                     {PROVIDERS.filter((p) => getStatus(p.key)?.isActive).map((p) => {
                       const MiniLogo = p.Logo;
                       return (
-                        <div key={p.key} className="h-6 w-6 rounded-md border border-white/[0.08] bg-[#131d2d] p-1 flex items-center justify-center" title={p.name}>
+                        <div key={p.key} className="h-6 w-6 rounded border border-white/[0.08] bg-[#080c13] p-1 flex items-center justify-center" title={p.name}>
                           <MiniLogo className="h-3.5 w-3.5" />
                         </div>
                       );
@@ -753,7 +713,7 @@ export default function Integrations() {
                   </div>
                 )}
               </div>
-              <div className="flex items-center gap-4 font-mono text-[11px] text-[#748194]">
+              <div className="flex items-center gap-4 font-mono text-[11px] text-[#64748b]">
                 <span className="inline-flex items-center gap-1.5">
                   <BuildrsIcon name="audit" className="h-3.5 w-3.5 text-[#56e5a9]" />
                   OAuth 2.0 · Encrypted vault
@@ -762,22 +722,22 @@ export default function Integrations() {
             </div>
 
             {/* Toolbar: Search, Category Pills & Status Tabs */}
-            <div className="p-3.5 rounded-xl border border-white/[0.08] bg-[#0d121c] flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div className="p-3 rounded-lg border border-white/[0.08] bg-[#0f1521] flex flex-col md:flex-row md:items-center justify-between gap-3">
               {/* Left: Search input */}
               <div className="relative flex-1 max-w-md">
-                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#748194]" />
+                <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#64748b]" />
                 <input
-                  type="text"
+                  type="search"
                   placeholder="Search tools, capabilities, or keywords..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  className="w-full h-10 pl-10 pr-9 rounded-lg border border-white/10 bg-[#121927] text-[13px] text-white placeholder:text-[#607084] focus:border-[#12dce5]/60 focus:outline-none transition"
+                  className="w-full h-[34px] pl-9 pr-8 rounded-md border border-white/[0.1] bg-[#080c13] text-[12.5px] text-[#f1f5f9] placeholder:text-[#64748b] focus:border-[#12dce5]/60 focus:outline-none transition"
                 />
                 {search && (
                   <button
                     type="button"
                     onClick={() => setSearch('')}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#748194] hover:text-white"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748b] hover:text-white"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -786,15 +746,15 @@ export default function Integrations() {
 
               {/* Right: Category filters & Status switch */}
               <div className="flex flex-wrap items-center gap-2">
-                <div className="flex items-center rounded-lg border border-white/[0.08] bg-[#121927] p-1 gap-1">
+                <div className="flex items-center rounded-md border border-white/[0.08] bg-[#080c13] p-0.5 gap-0.5">
                   {categories.map((cat) => (
                     <button
                       key={cat}
                       type="button"
-                      className={`px-3 py-1.5 rounded-md text-[12px] font-medium transition ${
+                      className={`px-2.5 py-1 rounded text-[12px] font-medium transition ${
                         category === cat
-                          ? 'bg-[#12dce5] text-[#0a0d15] font-semibold'
-                          : 'text-[#909cad] hover:text-white'
+                          ? 'bg-[#12dce5] text-[#070a12] font-semibold'
+                          : 'text-[#7c8ca1] hover:text-white'
                       }`}
                       onClick={() => setCategory(cat)}
                     >
@@ -803,7 +763,7 @@ export default function Integrations() {
                   ))}
                 </div>
 
-                <div className="flex items-center rounded-lg border border-white/[0.08] bg-[#121927] p-1 gap-1">
+                <div className="flex items-center rounded-md border border-white/[0.08] bg-[#080c13] p-0.5 gap-0.5">
                   {[
                     ['all', 'All Status'],
                     ['connected', `Connected (${connectedCount})`],
@@ -812,10 +772,10 @@ export default function Integrations() {
                     <button
                       key={val}
                       type="button"
-                      className={`px-3 py-1.5 rounded-md text-[12px] font-medium transition ${
+                      className={`px-2.5 py-1 rounded text-[12px] font-medium transition ${
                         statusFilter === val
-                          ? 'bg-white/[0.12] text-white font-semibold'
-                          : 'text-[#748194] hover:text-[#c7d2dd]'
+                          ? 'bg-white/[0.1] text-white font-semibold'
+                          : 'text-[#64748b] hover:text-[#cbd5e1]'
                       }`}
                       onClick={() => setStatusFilter(val)}
                     >
@@ -829,33 +789,35 @@ export default function Integrations() {
             {/* Main Content Area */}
             {loading ? (
               <div className="dash-empty py-16 text-center">
-                <Loader2 className="w-8 h-8 animate-spin text-[#12dce5] mx-auto mb-3" />
-                <p className="text-[15px] font-medium text-white">Loading integrations…</p>
-                <p className="text-[12px] text-[#748194] mt-1">Checking live workspace connections</p>
+                <Loader2 className="w-6 h-6 animate-spin text-[#12dce5] mx-auto mb-3" />
+                <p className="text-[14px] font-medium text-[#f1f5f9]">Loading integrations…</p>
+                <p className="text-[12px] text-[#7c8ca1] mt-1">Checking live workspace connections</p>
               </div>
             ) : error ? (
-              <div className="rounded-xl border border-red-500/30 bg-red-500/[0.05] p-6 text-center">
-                <AlertTriangle className="h-8 w-8 text-red-400 mx-auto mb-2" />
-                <p className="text-[15px] font-semibold text-white">Failed to load integrations</p>
-                <p className="text-[13px] text-red-300/80 mt-1">{error}</p>
+              <div className="rounded-lg border border-[#ff8189]/30 bg-[#ff8189]/[0.05] p-6 text-center">
+                <AlertTriangle className="h-6 w-6 text-[#ff8189] mx-auto mb-2" />
+                <p className="text-[14px] font-semibold text-[#f8fafc]">Failed to load integrations</p>
+                <p className="text-[12.5px] text-[#ffb3b8] mt-1">{error}</p>
                 <button
                   type="button"
-                  className="mt-4 px-4 py-2 rounded-lg bg-red-500/20 text-red-200 hover:bg-red-500/30 font-medium text-[13px] transition"
+                  className="btn-workspace btn-secondary mt-4"
                   onClick={() => fetchIntegrations(true)}
                 >
                   Retry Connection Check
                 </button>
               </div>
             ) : visibleProviders.length === 0 ? (
-              <div className="rounded-xl border border-white/[0.06] bg-[#0d121c] p-12 text-center">
-                <BuildrsArtwork variant="connections" className="mx-auto mb-3 h-16 w-16" />
-                <h3 className="text-[16px] font-semibold text-white">No integrations match your filter</h3>
-                <p className="text-[13px] text-[#748194] mt-1 max-w-sm mx-auto">
+              <div className="rounded-lg border border-white/[0.08] bg-[#0f1521] p-10 text-center">
+                <div className="mx-auto mb-3 inline-flex h-9 w-9 items-center justify-center rounded-md border border-white/[0.08] bg-[#080c13] text-[#12dce5]">
+                  <Plug className="h-4 w-4" />
+                </div>
+                <h3 className="text-[15px] font-semibold text-[#f8fafc]">No integrations match your filter</h3>
+                <p className="text-[12.5px] text-[#7c8ca1] mt-1 max-w-sm mx-auto">
                   Try clearing your search query or selecting a different category filter.
                 </p>
                 <button
                   type="button"
-                  className="mt-4 px-4 py-2 rounded-lg border border-white/10 text-white text-[13px] font-medium hover:bg-white/5 transition"
+                  className="btn-workspace btn-secondary mt-4"
                   onClick={() => {
                     setSearch('');
                     setCategory('All');
@@ -866,7 +828,7 @@ export default function Integrations() {
                 </button>
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 lg:gap-5">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-px overflow-hidden rounded-lg border border-white/[0.08] bg-white/[0.07]">
                 {visibleProviders.map((provider) => {
                   const status = getStatus(provider.key);
                   const isActive = Boolean(status?.isActive);
@@ -877,39 +839,35 @@ export default function Integrations() {
                   return (
                     <div
                       key={provider.key}
-                      className={`group relative flex flex-col justify-between rounded-xl border p-5 transition-colors duration-150 ${
-                        isActive
-                          ? 'border-[#12dce5]/30 bg-[#0d1522]'
-                          : 'border-white/[0.08] bg-[#0b1019] hover:border-white/[0.16]'
-                      }`}
+                      className="group relative flex flex-col justify-between bg-[#0f1521] p-5 transition-colors hover:bg-[#131b2b]"
                     >
                       {/* Card Header */}
                       <div>
                         <div className="flex items-start justify-between gap-3 mb-4">
                           {/* Authentic App Vector Logo */}
-                          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-white/[0.09] bg-[#131d2d] p-2.5">
-                            <Logo className="h-6 w-6" />
+                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-white/[0.09] bg-[#080c13] p-2">
+                            <Logo className="h-5 w-5" />
                           </div>
 
                           {/* Status and Category Badges */}
                           <div className="flex flex-col items-end gap-1.5">
                             {attention ? (
-                              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-mono font-medium bg-amber-500/10 text-amber-400 border border-amber-500/25">
-                                <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+                              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded font-mono text-[10.5px] font-medium bg-[#e5b84a]/10 text-[#e5b84a] border border-[#e5b84a]/25">
+                                <span className="h-1.5 w-1.5 rounded-full bg-[#e5b84a]" />
                                 Needs Attention
                               </span>
                             ) : isActive ? (
-                              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-mono font-medium bg-[#12dce5]/10 text-[#12dce5] border border-[#12dce5]/25">
-                                <LiveStatusOrb color="#12dce5" size={8} />
+                              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded font-mono text-[10.5px] font-medium bg-[#12dce5]/10 text-[#12dce5] border border-[#12dce5]/25">
+                                <LiveStatusOrb color="#12dce5" size={7} />
                                 Connected
                               </span>
                             ) : (
-                              <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-mono font-medium bg-white/[0.03] text-[#748194] border border-white/[0.07]">
+                              <span className="inline-flex items-center px-2 py-0.5 rounded font-mono text-[10.5px] font-medium bg-[#080c13] text-[#64748b] border border-white/[0.07]">
                                 Available
                               </span>
                             )}
 
-                            <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#6e8299]">
+                            <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-[#64748b]">
                               {provider.category}
                             </span>
                           </div>
@@ -917,37 +875,37 @@ export default function Integrations() {
 
                         {/* Title and Tagline */}
                         <div className="mb-2">
-                          <h3 className="text-[16px] font-semibold tracking-tight text-white">
+                          <h3 className="text-[15px] font-semibold tracking-tight text-[#f8fafc]">
                             {provider.name}
                           </h3>
-                          <p className="text-[12px] text-[#8ca0b5] mt-0.5">
+                          <p className="text-[12px] text-[#7c8ca1] mt-0.5">
                             {provider.tagline}
                           </p>
                         </div>
 
                         {/* Description */}
-                        <p className="text-[13px] leading-relaxed text-[#9aaeba] mb-4">
+                        <p className="text-[12.5px] leading-relaxed text-[#94a3b8] mb-3.5">
                           {provider.description}
                         </p>
 
                         {/* Capabilities */}
-                        <p className="mb-4 font-mono text-[11px] text-[#748194]">
+                        <p className="mb-3.5 font-mono text-[11px] text-[#64748b]">
                           {provider.features.join(' · ')}
                         </p>
 
                         {/* Connection Metadata if connected */}
                         {isActive && (
-                          <div className="mb-4 rounded-xl border border-white/[0.06] bg-[#0a0f19] px-3.5 py-2.5 flex items-center justify-between text-[12px]">
-                            <span className="text-[#909cad] truncate">
+                          <div className="mb-3.5 rounded-md border border-white/[0.07] bg-[#080c13] px-3 py-2 flex items-center justify-between text-[12px]">
+                            <span className="text-[#7c8ca1] truncate">
                               {status?.providerUsername ? (
-                                <span>Account: <strong className="text-white">@{status.providerUsername}</strong></span>
+                                <span>Account: <strong className="text-[#f1f5f9]">@{status.providerUsername}</strong></span>
                               ) : status?.providerEmail ? (
-                                <span>Account: <strong className="text-white">{status.providerEmail}</strong></span>
+                                <span>Account: <strong className="text-[#f1f5f9]">{status.providerEmail}</strong></span>
                               ) : (
-                                <span>Target: <strong className="text-white">BuildrsHQ Workspace</strong></span>
+                                <span>Target: <strong className="text-[#f1f5f9]">BuildrsHQ Workspace</strong></span>
                               )}
                             </span>
-                            <span className="text-[#748194] shrink-0 text-[11px]">
+                            <span className="font-mono text-[#64748b] shrink-0 text-[11px] tabular-nums">
                               Synced {formatRelativeTime(status?.lastSyncedAt)}
                             </span>
                           </div>
@@ -959,28 +917,30 @@ export default function Integrations() {
                         {isActive ? (
                           <button
                             type="button"
-                            className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-[13px] font-semibold text-white bg-white/[0.05] border border-white/10 hover:bg-white/[0.1] hover:border-[#12dce5]/40 transition"
+                            className="btn-workspace btn-secondary w-full justify-between"
                             onClick={() => setManagingKey(provider.key)}
                           >
-                            <Settings className="h-4 w-4 text-[#12dce5]" />
-                            <span>Manage Integration</span>
-                            <ChevronRight className="h-3.5 w-3.5 text-[#748194] ml-auto" />
+                            <span className="inline-flex items-center gap-2">
+                              <Settings className="h-3.5 w-3.5 text-[#12dce5]" />
+                              <span>Manage Integration</span>
+                            </span>
+                            <ChevronRight className="h-3.5 w-3.5 text-[#64748b]" />
                           </button>
                         ) : (
                           <button
                             type="button"
-                            className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-[13px] font-semibold text-[#0a0d15] bg-[#12dce5] hover:bg-[#68f7ff] disabled:opacity-50 transition shadow-sm"
+                            className="btn-workspace btn-primary w-full disabled:opacity-50"
                             onClick={() => handleConnect(provider.key)}
                             disabled={isConnecting}
                           >
                             {isConnecting ? (
                               <>
-                                <Loader2 className="h-4 w-4 animate-spin text-[#0a0d15]" />
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
                                 <span>Connecting {provider.name}…</span>
                               </>
                             ) : (
                               <>
-                                <Zap className="h-4 w-4 text-[#0a0d15]" />
+                                <Zap className="h-3.5 w-3.5" />
                                 <span>Connect {provider.name}</span>
                               </>
                             )}

@@ -13,12 +13,8 @@ import {
 } from 'lucide-react';
 import BrandIcon from './BrandIcon';
 import {
-  AgentCoreGlyph,
-  DeployPipelineGlyph,
-  ProjectConfigGlyph,
   ProjectMarkGlyph,
   ReadinessGaugeSvg,
-  SpecContractGlyph,
 } from './DashboardIcons';
 import { agentApi, apiFetch, peekApiCache, projectApi } from '../lib/api';
 import {
@@ -153,63 +149,65 @@ function getTaskStatus(task) {
 function ProjectDetailsSkeleton() {
   return (
     <div
-      className="min-h-screen overflow-x-hidden bg-[#0f131c] p-6 lg:p-7 text-white"
+      className="min-h-screen overflow-x-hidden bg-[#0b0f17] p-6 lg:p-7 text-white"
       role="status"
       aria-label="Loading project"
     >
-      <div className="mb-6">
-        <div className="mb-5 flex items-center gap-3">
-          <div className="h-8 w-8 animate-pulse rounded-lg bg-white/[0.06]" />
+      <div className="mb-5">
+        <div className="mb-4 flex items-center gap-3">
+          <div className="h-8 w-8 animate-pulse rounded-md bg-white/[0.06]" />
           <div className="space-y-1.5">
             <div className="h-2.5 w-24 animate-pulse rounded bg-white/[0.06]" />
             <div className="h-5 w-44 animate-pulse rounded bg-white/[0.08]" />
           </div>
         </div>
 
-        <section className="rounded-xl border border-white/[0.08] bg-[#101d2c]/90 p-5">
+        <section className="rounded-lg border border-white/[0.08] bg-[#0f1521] p-5">
           <div className="flex flex-col justify-between gap-5 md:flex-row md:items-start">
-            <div className="flex items-start gap-3.5 flex-1 min-w-0">
-              <div className="h-11 w-11 shrink-0 animate-pulse rounded-xl bg-white/[0.07]" />
-              <div className="space-y-2 flex-1 max-w-md">
-                <div className="h-5 w-48 animate-pulse rounded bg-white/[0.08]" />
-                <div className="h-3 w-32 animate-pulse rounded bg-white/[0.05]" />
-                <div className="mt-3 h-3.5 w-full animate-pulse rounded bg-white/[0.05]" />
-              </div>
+            <div className="flex-1 min-w-0 space-y-2 max-w-md">
+              <div className="h-5 w-48 animate-pulse rounded bg-white/[0.08]" />
+              <div className="h-3 w-32 animate-pulse rounded bg-white/[0.05]" />
+              <div className="mt-3 h-3.5 w-full animate-pulse rounded bg-white/[0.05]" />
             </div>
-            <div className="flex items-center gap-2.5 shrink-0">
-              <div className="h-9 w-32 animate-pulse rounded-lg bg-white/[0.06]" />
-              <div className="h-9 w-28 animate-pulse rounded-lg bg-white/[0.08]" />
+            <div className="flex items-center gap-2 shrink-0">
+              <div className="h-[34px] w-28 animate-pulse rounded-md bg-white/[0.06]" />
+              <div className="h-[34px] w-28 animate-pulse rounded-md bg-white/[0.08]" />
             </div>
           </div>
         </section>
       </div>
 
-      <div className="mb-6 grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="mb-5 grid grid-cols-2 divide-x divide-white/[0.06] overflow-hidden rounded-lg border border-white/[0.08] bg-[#0f1521] xl:grid-cols-4">
         {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="rounded-xl border border-white/[0.08] bg-[#101d2c]/90 p-4 space-y-2">
+          <div key={i} className="p-4 space-y-2">
             <div className="h-3 w-20 animate-pulse rounded bg-white/[0.06]" />
-            <div className="h-7 w-12 animate-pulse rounded bg-white/[0.08]" />
+            <div className="h-6 w-12 animate-pulse rounded bg-white/[0.08]" />
             <div className="h-2.5 w-24 animate-pulse rounded bg-white/[0.04]" />
           </div>
         ))}
       </div>
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
-        <div className="space-y-6">
-          <section className="rounded-xl border border-white/[0.08] bg-[#101d2c]/90 p-5 space-y-3">
-            <div className="flex items-center justify-between">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
+        <div className="space-y-5">
+          <section className="overflow-hidden rounded-lg border border-white/[0.08] bg-[#0f1521]">
+            <div className="flex items-center justify-between border-b border-white/[0.06] px-4 py-3">
               <div className="h-4 w-32 animate-pulse rounded bg-white/[0.08]" />
               <div className="h-4 w-16 animate-pulse rounded bg-white/[0.06]" />
             </div>
-            {[0, 1, 2].map((i) => (
-              <div key={i} className="h-14 animate-pulse rounded-lg bg-[#0a0d15]" />
-            ))}
+            <div className="divide-y divide-white/[0.06] px-4">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="py-3.5 space-y-2">
+                  <div className="h-3.5 w-52 animate-pulse rounded bg-white/[0.07]" />
+                  <div className="h-3 w-72 max-w-full animate-pulse rounded bg-white/[0.04]" />
+                </div>
+              ))}
+            </div>
           </section>
-          <section className="rounded-xl border border-white/[0.08] bg-[#101d2c]/90 p-5 space-y-4">
+          <section className="rounded-lg border border-white/[0.08] bg-[#0f1521] p-4 space-y-4">
             <div className="h-4 w-40 animate-pulse rounded bg-white/[0.08]" />
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-white/[0.06] bg-white/[0.06]">
               {[0, 1, 2, 3].map((i) => (
-                <div key={i} className="h-16 animate-pulse rounded-lg bg-[#0a0d15]" />
+                <div key={i} className="h-14 animate-pulse bg-[#0f1521]" />
               ))}
             </div>
           </section>
@@ -217,9 +215,9 @@ function ProjectDetailsSkeleton() {
 
         <aside className="space-y-5">
           {[0, 1, 2].map((i) => (
-            <section key={i} className="rounded-xl border border-white/[0.08] bg-[#101d2c]/90 p-5 space-y-3">
+            <section key={i} className="rounded-lg border border-white/[0.08] bg-[#0f1521] p-4 space-y-3">
               <div className="h-4 w-28 animate-pulse rounded bg-white/[0.08]" />
-              <div className="h-16 animate-pulse rounded-lg bg-[#0a0d15]" />
+              <div className="h-12 animate-pulse rounded bg-white/[0.04]" />
             </section>
           ))}
         </aside>
@@ -536,20 +534,20 @@ export default function ProjectDetails({ projectId, onBack, onCreateTask }) {
 
   if (error || !project) {
     return (
-      <div className="flex min-h-[60vh] flex-col items-center justify-center bg-[#0f131c] px-6 text-center">
+      <div className="flex min-h-[60vh] flex-col items-center justify-center bg-[#0b0f17] px-6 text-center">
         <p role="alert" className="text-[13px] font-medium text-[#ec8f8f]">{error || 'Project not found.'}</p>
         <div className="mt-4 flex gap-2.5">
           <button
             type="button"
             onClick={onBack}
-            className="rounded-lg border border-white/[0.12] bg-[#101d2c] px-4 py-2 text-[12px] font-medium text-white transition hover:bg-[#1d263b]"
+            className="btn-workspace btn-secondary"
           >
             Back to projects
           </button>
           <button
             type="button"
             onClick={() => loadProjectData({ silent: false })}
-            className="inline-flex items-center gap-2 rounded-lg border border-white/[0.12] bg-[#1d263b] px-4 py-2 text-[12px] font-medium text-[#12dce5] transition hover:border-[#12dce5]/40"
+            className="btn-workspace btn-primary"
           >
             <RefreshCw className="h-3.5 w-3.5" /> Retry
           </button>
@@ -575,34 +573,34 @@ export default function ProjectDetails({ projectId, onBack, onCreateTask }) {
   const runningAgentsCount = agentRuns.filter((r) => ACTIVE_AGENT_STATUSES.includes(r.status)).length;
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-[#0f131c] p-6 lg:p-7 text-white">
-      <div className="mb-6">
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+    <div className="min-h-screen overflow-x-hidden bg-[#0b0f17] p-6 lg:p-7 text-white">
+      <div className="mb-5">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={onBack}
               aria-label="Back to projects"
-              className="rounded-lg border border-white/[0.08] bg-[#101d2c] p-2 text-[#c7d2dd] transition hover:border-white/[0.16] hover:bg-[#1d263b] hover:text-white"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-white/[0.09] bg-[#0f1521] text-[#cbd5e1] transition hover:border-white/[0.2] hover:bg-[#151e2e] hover:text-white"
             >
               <ArrowLeft className="h-4 w-4" />
             </button>
             <div>
-              <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-[#12dce5]">Work / Projects</p>
-              <h1 className="text-[22px] font-bold tracking-tight text-white">{project.name}</h1>
+              <p className="font-mono text-[10.5px] font-medium uppercase tracking-[0.12em] text-[#64748b]">Work / Projects</p>
+              <h1 className="text-[20px] font-semibold tracking-[-0.02em] text-[#f8fafc]">{project.name}</h1>
             </div>
           </div>
 
           <div className="flex items-center gap-2.5">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#56e5a9]/25 bg-[#56e5a9]/10 px-2.5 py-1 font-mono text-[10.5px] font-medium text-[#56e5a9]">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#56e5a9]" aria-hidden="true" />
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#56e5a9]/25 bg-[#56e5a9]/10 px-2.5 py-1 font-mono text-[10.5px] font-medium text-[#56e5a9] tabular-nums">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#56e5a9]" aria-hidden="true" />
               Live synced{updatedLabel ? ` · ${updatedLabel}` : ''}
             </span>
             <button
               type="button"
               onClick={() => loadProjectData({ silent: true })}
               disabled={refreshing}
-              className="ov-btn-outline inline-flex items-center gap-1.5"
+              className="btn-workspace btn-secondary"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin text-[#12dce5]' : ''}`} />
               {refreshing ? 'Syncing' : 'Refresh'}
@@ -610,7 +608,7 @@ export default function ProjectDetails({ projectId, onBack, onCreateTask }) {
           </div>
         </div>
 
-        <section className="rounded-xl border border-white/[0.08] bg-[#101d2c]/90 p-5 shadow-[0_14px_34px_rgba(0,0,0,0.18)]">
+        <section className="rounded-lg border border-white/[0.08] bg-[#0f1521] p-5">
           <div className="flex flex-col justify-between gap-5 md:flex-row md:items-start">
             <div className="min-w-0">
               <div className="flex items-center gap-3.5">
@@ -649,7 +647,7 @@ export default function ProjectDetails({ projectId, onBack, onCreateTask }) {
                     href={project.githubRepoUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-2 rounded-lg border border-white/[0.12] bg-[#1d263b] px-3.5 py-2 text-[12px] font-semibold text-white transition hover:border-[#12dce5]/40 hover:bg-[#1a3345]"
+                    className="btn-workspace btn-workspace-secondary inline-flex items-center gap-2 text-[12px]"
                   >
                     <BrandIcon platform="github" className="h-3.5 w-3.5 text-[#dee2f6]" /> Open repository
                   </a>
@@ -657,7 +655,7 @@ export default function ProjectDetails({ projectId, onBack, onCreateTask }) {
                 <button
                   type="button"
                   onClick={onCreateTask}
-                  className="ov-btn-primary inline-flex items-center gap-1.5"
+                  className="btn-workspace btn-workspace-primary inline-flex items-center gap-1.5 text-[12px]"
                 >
                   <Plus className="h-3.5 w-3.5" /> Create task
                 </button>
@@ -667,7 +665,7 @@ export default function ProjectDetails({ projectId, onBack, onCreateTask }) {
                   <GitBranch className="h-3 w-3 text-[#12dce5]" /> {project.defaultBranch || 'main'}
                 </span>
                 {project.visibility && (
-                  <span className="rounded border border-white/[0.1] bg-[#0a0d15] px-1.5 py-0.5 capitalize text-[#9aaeba]">
+                  <span className="rounded border border-white/[0.1] bg-[#080c13] px-1.5 py-0.5 capitalize text-[#9aaeba]">
                     {project.visibility}
                   </span>
                 )}
@@ -679,9 +677,9 @@ export default function ProjectDetails({ projectId, onBack, onCreateTask }) {
       </div>
 
       {['not_started', 'pending', 'provisioning', 'failed'].includes(project.provisioningStatus) && (
-        <section className={`mb-6 rounded-xl border p-4 ${
+        <section className={`mb-6 rounded-lg border p-4 ${
           project.provisioningStatus === 'failed'
-            ? 'border-[#ec1414]/25 bg-[#ec1414]/[0.06]'
+            ? 'border-[#ff8189]/30 bg-[#ff8189]/[0.06]'
             : 'border-[#12dce5]/25 bg-[#12dce5]/[0.05]'
         }`}>
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
@@ -707,7 +705,7 @@ export default function ProjectDetails({ projectId, onBack, onCreateTask }) {
                 type="button"
                 onClick={retryProjectSetup}
                 disabled={retryingProvisioning}
-                className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-white/[0.12] bg-[#1d263b] px-3.5 py-2 text-[12px] font-semibold text-white transition hover:border-[#12dce5]/40 hover:bg-[#1a3345] disabled:cursor-wait disabled:opacity-60"
+                className="btn-workspace btn-workspace-secondary inline-flex shrink-0 items-center gap-2 text-[12px] disabled:cursor-wait disabled:opacity-60"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${retryingProvisioning ? 'animate-spin' : ''}`} />
                 {retryingProvisioning ? 'Starting...' : project.provisioningStatus === 'not_started' ? 'Start setup' : 'Retry setup'}
@@ -717,28 +715,28 @@ export default function ProjectDetails({ projectId, onBack, onCreateTask }) {
         </section>
       )}
 
-      <div className="mb-6 grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="mb-5 grid grid-cols-2 xl:grid-cols-4 divide-y xl:divide-y-0 sm:divide-x divide-white/[0.06] rounded-lg border border-white/[0.08] bg-[#0f1521]">
         {[
           { label: 'Total tasks', value: tasks.length, detail: `${openTasks} open` },
-          { label: 'In progress', value: inProgressTasks, detail: 'Tasks being worked on' },
-          { label: 'In review', value: reviewTasks, detail: 'Waiting for review' },
-          { label: 'Completed', value: completedTasks, detail: `${progress}% project progress` },
+          { label: 'In progress', value: inProgressTasks, detail: 'Active work' },
+          { label: 'In review', value: reviewTasks, detail: 'Awaiting review' },
+          { label: 'Completed', value: completedTasks, detail: `${progress}% progress` },
         ].map((item) => (
-          <div key={item.label} className="rounded-xl border border-white/[0.08] bg-[#101d2c]/90 p-4">
-            <p className="text-[12px] font-medium text-[#9aaeba]">{item.label}</p>
-            <p className="mt-2 font-mono text-[22px] font-bold tabular-nums text-white">{item.value}</p>
-            <p className="mt-1 text-[11px] text-[#909cad]">{item.detail}</p>
+          <div key={item.label} className="px-4 py-3">
+            <p className="text-[11px] font-medium text-[#64748b]">{item.label}</p>
+            <p className="mt-1 font-mono text-[18px] font-semibold tabular-nums text-[#f8fafc]">{item.value}</p>
+            <p className="mt-0.5 text-[11px] text-[#64748b]">{item.detail}</p>
           </div>
         ))}
       </div>
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
         <div className="space-y-5">
-          <section className="rounded-xl border border-white/[0.08] bg-[#101d2c]/90 p-5">
-            <div className="mb-4 flex items-center justify-between">
+          <section className="overflow-hidden rounded-lg border border-white/[0.08] bg-[#0f1521]">
+            <div className="flex items-center justify-between border-b border-white/[0.06] px-4 py-3">
               <div>
-                <h2 className="text-[15px] font-semibold text-white">Project tasks</h2>
-                <p className="mt-0.5 text-[12px] text-[#909cad]">Tasks linked to {project.name}</p>
+                <h2 className="text-[14px] font-semibold text-[#f8fafc]">Project tasks</h2>
+                <p className="mt-0.5 text-[12px] text-[#7c8ca1]">Tasks linked to {project.name}</p>
               </div>
               <button
                 type="button"
@@ -749,13 +747,13 @@ export default function ProjectDetails({ projectId, onBack, onCreateTask }) {
               </button>
             </div>
             {tasks.length === 0 ? (
-              <div className="flex min-h-32 flex-col items-center justify-center rounded-lg border border-white/[0.06] bg-[#0a0d15]/80 px-4 py-6 text-center">
-                <CheckCircle2 className="mb-2 h-5 w-5 text-[#748194]" strokeWidth={1.5} />
-                <p className="text-[13px] font-medium text-white">No tasks yet</p>
-                <p className="mt-1 text-[12px] text-[#9aaeba]">Create a task to start tracking work on this project.</p>
+              <div className="flex min-h-32 flex-col items-center justify-center px-4 py-7 text-center">
+                <CheckCircle2 className="mb-2 h-4 w-4 text-[#64748b]" strokeWidth={1.6} />
+                <p className="text-[13px] font-medium text-[#e2e8f0]">No tasks yet</p>
+                <p className="mt-1 text-[12px] text-[#7c8ca1]">Create a task to start tracking work on this project.</p>
               </div>
             ) : (
-              <div className="divide-y divide-white/[0.06] rounded-lg border border-white/[0.06] bg-[#0a0d15] px-4">
+              <div className="divide-y divide-white/[0.06] px-4">
                 {tasks.map((task) => {
                   const taskId = task.id || task._id;
                   const agentStatus = task.agentExecution?.status && task.agentExecution.status !== 'idle'
@@ -774,11 +772,11 @@ export default function ProjectDetails({ projectId, onBack, onCreateTask }) {
                           router.push(`/tasks/${taskId}`);
                         }
                       }}
-                      className="flex cursor-pointer items-start justify-between gap-4 py-3.5 transition hover:opacity-90"
+                      className="flex cursor-pointer items-start justify-between gap-4 py-3 transition hover:bg-white/[0.02]"
                     >
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="truncate text-[13px] font-medium text-white hover:text-[#a4edf0]">{task.title}</h3>
+                          <h3 className="truncate text-[13px] font-medium text-[#f1f5f9] hover:text-[#12dce5]">{task.title}</h3>
                           {agentStatus && (
                             <span className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-medium ${agentStatus.pillClass}`}>
                               Agent: {agentStatus.label}
@@ -786,15 +784,15 @@ export default function ProjectDetails({ projectId, onBack, onCreateTask }) {
                           )}
                         </div>
                         {task.description && (
-                          <p className="mt-1 line-clamp-2 text-[12px] text-[#9aaeba]">{task.description}</p>
+                          <p className="mt-0.5 line-clamp-2 text-[12px] text-[#7c8ca1]">{task.description}</p>
                         )}
                       </div>
-                      <div className="flex shrink-0 flex-col items-end gap-1.5">
-                        <span className="rounded-md border border-white/[0.08] bg-[#101d2c] px-2 py-0.5 font-mono text-[10px] capitalize text-[#c7d2dd]">
+                      <div className="flex shrink-0 flex-col items-end gap-1">
+                        <span className="rounded border border-white/[0.08] bg-[#080c13] px-2 py-0.5 font-mono text-[10.5px] capitalize text-[#cbd5e1]">
                           {getTaskStatus(task)}
                         </span>
-                        <span className="text-[11px] capitalize text-[#909cad]">
-                          {task.priority || 'medium'} priority{taskTime ? ` · ${taskTime}` : ''}
+                        <span className="font-mono text-[11px] capitalize text-[#64748b] tabular-nums">
+                          {task.priority || 'medium'}{taskTime ? ` · ${taskTime}` : ''}
                         </span>
                       </div>
                     </article>
@@ -804,16 +802,13 @@ export default function ProjectDetails({ projectId, onBack, onCreateTask }) {
             )}
           </section>
 
-          <section className="rounded-xl border border-white/[0.08] bg-[#101d2c]/90 p-5">
-            <div className="mb-4 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <SpecContractGlyph className="h-4 w-4 text-[#c795e8]" />
-                <div>
-                  <h2 className="text-[15px] font-semibold text-white">Specifications</h2>
-                  <p className="mt-0.5 text-[12px] text-[#909cad]">
-                    {specs.length ? `${specs.length} linked contract${specs.length === 1 ? '' : 's'}` : 'Project specification health'}
-                  </p>
-                </div>
+          <section className="overflow-hidden rounded-lg border border-white/[0.08] bg-[#0f1521]">
+            <div className="flex items-center justify-between gap-3 border-b border-white/[0.06] px-4 py-3">
+              <div>
+                <h2 className="text-[14px] font-semibold text-[#f8fafc]">Specifications</h2>
+                <p className="mt-0.5 text-[12px] text-[#7c8ca1]">
+                  {specs.length ? `${specs.length} linked contract${specs.length === 1 ? '' : 's'}` : 'Project specification health'}
+                </p>
               </div>
               <Link
                 href="/specs"
@@ -823,11 +818,11 @@ export default function ProjectDetails({ projectId, onBack, onCreateTask }) {
               </Link>
             </div>
             {specs.length === 0 ? (
-              <div className="rounded-lg border border-white/[0.06] bg-[#0a0d15]/80 px-4 py-4 text-[12px] text-[#9aaeba]">
+              <div className="px-4 py-5 text-[12.5px] text-[#7c8ca1]">
                 No specifications created for this project yet.
               </div>
             ) : (
-              <div className="divide-y divide-white/[0.06] rounded-lg border border-white/[0.06] bg-[#0a0d15] px-4">
+              <div className="divide-y divide-white/[0.06] px-4">
                 {specs.map((spec) => {
                   const specMeta = getSpecStatusMeta(spec);
                   const specTime = formatRelativeTime(spec.lastValidatedAt || spec.updatedAt, nowTick);
@@ -835,15 +830,15 @@ export default function ProjectDetails({ projectId, onBack, onCreateTask }) {
                     <Link
                       key={spec.id}
                       href={`/workspace/specs/${spec.id}`}
-                      className="flex items-center justify-between gap-4 py-3 transition hover:opacity-90"
+                      className="flex items-center justify-between gap-4 py-3 transition hover:bg-white/[0.02]"
                     >
                       <div className="min-w-0">
-                        <p className="truncate text-[13px] font-medium text-white hover:text-[#a4edf0]">{spec.title}</p>
-                        <p className="mt-0.5 font-mono text-[11px] text-[#909cad]">
+                        <p className="truncate text-[13px] font-medium text-[#f1f5f9] hover:text-[#12dce5]">{spec.title}</p>
+                        <p className="mt-0.5 font-mono text-[11px] text-[#7c8ca1] tabular-nums">
                           {spec.passedRequirements}/{spec.requirementCount} checks passing{specTime ? ` · ${specTime}` : ''}
                         </p>
                       </div>
-                      <span className={`shrink-0 rounded-md border px-2 py-0.5 font-mono text-[10px] font-medium ${specMeta.cls}`}>
+                      <span className={`shrink-0 rounded border px-2 py-0.5 font-mono text-[10.5px] font-medium ${specMeta.cls}`}>
                         {specMeta.label}
                       </span>
                     </Link>
@@ -853,67 +848,68 @@ export default function ProjectDetails({ projectId, onBack, onCreateTask }) {
             )}
           </section>
 
-          <section className="rounded-xl border border-white/[0.08] bg-[#101d2c]/90 p-5">
-            <div className="mb-4 flex items-center gap-2.5">
-              <ProjectConfigGlyph className="h-4 w-4" />
-              <h2 className="text-[15px] font-semibold text-white">Project configuration</h2>
+          <section className="overflow-hidden rounded-lg border border-white/[0.08] bg-[#0f1521]">
+            <div className="border-b border-white/[0.06] px-4 py-3">
+              <h2 className="text-[14px] font-semibold text-[#f8fafc]">Project configuration</h2>
             </div>
-            <p className="mb-4 text-[13px] leading-relaxed text-[#9aaeba]">
-              {project.description || 'No project description provided.'}
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {technologies.length ? technologies.map((technology) => (
-                <span
-                  key={technology}
-                  className="rounded-md border border-white/[0.08] bg-[#0a0d15] px-2.5 py-1 font-mono text-[11px] text-[#a4edf0]"
-                >
-                  {technology}
-                </span>
-              )) : <span className="text-[12px] text-[#909cad]">No technology stack configured.</span>}
+            <div className="p-4">
+              <p className="mb-3.5 text-[12.5px] leading-relaxed text-[#94a3b8]">
+                {project.description || 'No project description provided.'}
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {technologies.length ? technologies.map((technology) => (
+                  <span
+                    key={technology}
+                    className="rounded border border-white/[0.08] bg-[#080c13] px-2 py-0.5 font-mono text-[11px] text-[#cbd5e1]"
+                  >
+                    {technology}
+                  </span>
+                )) : <span className="text-[12px] text-[#64748b]">No technology stack configured.</span>}
+              </div>
             </div>
-            <div className="mt-5 grid grid-cols-2 gap-3 text-[12px] sm:grid-cols-3">
-              <div className="rounded-lg border border-white/[0.06] bg-[#0a0d15] p-3">
-                <p className="text-[11px] text-[#909cad]">Source</p>
-                <p className="mt-1 font-medium capitalize text-white">{project.sourceType || (project.githubRepoUrl ? 'github' : 'scratch')}</p>
+            <div className="grid grid-cols-2 gap-px border-t border-white/[0.06] bg-white/[0.06] text-[12px] sm:grid-cols-3">
+              <div className="bg-[#0f1521] px-4 py-3">
+                <p className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-[#64748b]">Source</p>
+                <p className="mt-1 font-medium capitalize text-[#f1f5f9]">{project.sourceType || (project.githubRepoUrl ? 'github' : 'scratch')}</p>
               </div>
-              <div className="rounded-lg border border-white/[0.06] bg-[#0a0d15] p-3">
-                <p className="text-[11px] text-[#909cad]">Template</p>
-                <p className="mt-1 font-medium text-white">{project.template || 'None'}</p>
+              <div className="bg-[#0f1521] px-4 py-3">
+                <p className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-[#64748b]">Template</p>
+                <p className="mt-1 font-medium text-[#f1f5f9]">{project.template || 'None'}</p>
               </div>
-              <div className="rounded-lg border border-white/[0.06] bg-[#0a0d15] p-3">
-                <p className="text-[11px] text-[#909cad]">Files</p>
-                <p className="mt-1 font-mono font-medium text-white">{fileCount}</p>
+              <div className="bg-[#0f1521] px-4 py-3">
+                <p className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-[#64748b]">Files</p>
+                <p className="mt-1 font-mono font-medium text-[#f1f5f9] tabular-nums">{fileCount}</p>
               </div>
-              <div className="rounded-lg border border-white/[0.06] bg-[#0a0d15] p-3">
-                <p className="text-[11px] text-[#909cad]">Figma context</p>
-                <p className="mt-1 font-medium text-white">{project.intelligence?.figma ? 'Enabled' : 'Disabled'}</p>
+              <div className="bg-[#0f1521] px-4 py-3">
+                <p className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-[#64748b]">Figma context</p>
+                <p className="mt-1 font-medium text-[#f1f5f9]">{project.intelligence?.figma ? 'Enabled' : 'Disabled'}</p>
               </div>
-              <div className="rounded-lg border border-white/[0.06] bg-[#0a0d15] p-3">
-                <p className="text-[11px] text-[#909cad]">AI agents</p>
-                <p className="mt-1 font-medium text-white">{project.intelligence?.aiAgents ? 'Enabled' : 'Disabled'}</p>
+              <div className="bg-[#0f1521] px-4 py-3">
+                <p className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-[#64748b]">AI agents</p>
+                <p className="mt-1 font-medium text-[#f1f5f9]">{project.intelligence?.aiAgents ? 'Enabled' : 'Disabled'}</p>
               </div>
-              <div className="rounded-lg border border-white/[0.06] bg-[#0a0d15] p-3">
-                <p className="text-[11px] text-[#909cad]">Members</p>
-                <p className="mt-1 font-mono font-medium text-white">{memberCount}</p>
+              <div className="bg-[#0f1521] px-4 py-3">
+                <p className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-[#64748b]">Members</p>
+                <p className="mt-1 font-mono font-medium text-[#f1f5f9] tabular-nums">{memberCount}</p>
               </div>
             </div>
 
             {recentFiles.length > 0 && (
-              <div className="mt-4 rounded-lg border border-white/[0.06] bg-[#0a0d15] p-3">
+              <div className="border-t border-white/[0.06] px-4 py-3">
                 <div className="mb-2 flex items-center justify-between">
-                  <p className="text-[11px] font-medium text-[#909cad]">Recent workspace files</p>
-                  <Link href={`/editor?projectId=${encodeURIComponent(projectId)}`} className="text-[11px] font-medium text-[#12dce5] hover:text-[#68f7ff]">
+                  <p className="font-mono text-[11px] uppercase tracking-[0.06em] text-[#64748b]">Recent workspace files</p>
+                  <Link href={`/editor?projectId=${encodeURIComponent(projectId)}`} className="text-[11.5px] font-medium text-[#12dce5] hover:text-[#68f7ff]">
                     Open editor
                   </Link>
                 </div>
-                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-x-4 divide-y divide-white/[0.04] sm:grid-cols-2 sm:divide-y-0">
                   {recentFiles.map((file) => (
-                    <div key={file.id || `${file.path}/${file.name}`} className="flex items-center justify-between gap-2 rounded border border-white/[0.05] bg-[#101d2c]/60 px-2.5 py-1.5 text-[11px]">
-                      <span className="inline-flex min-w-0 items-center gap-1.5 truncate font-mono text-[#c7d2dd]">
-                        <FileCode2 className="h-3 w-3 shrink-0 text-[#12dce5]" />
+                    <div key={file.id || `${file.path}/${file.name}`} className="flex items-center justify-between gap-2 py-1.5 text-[11.5px]">
+                      <span className="inline-flex min-w-0 items-center gap-1.5 truncate font-mono text-[#cbd5e1]">
+                        <FileCode2 className="h-3.5 w-3.5 shrink-0 text-[#64748b]" />
                         <span className="truncate">{file.path && file.path !== '/' ? `${file.path.replace(/^\/+|\/+$/g, '')}/${file.name}` : file.name}</span>
                       </span>
-                      <span className="shrink-0 font-mono text-[10px] text-[#748194]">{formatRelativeTime(file.updatedAt, nowTick)}</span>
+                      <span className="shrink-0 font-mono text-[10.5px] text-[#64748b] tabular-nums">{formatRelativeTime(file.updatedAt, nowTick)}</span>
                     </div>
                   ))}
                 </div>
@@ -923,38 +919,35 @@ export default function ProjectDetails({ projectId, onBack, onCreateTask }) {
         </div>
 
         <aside className="space-y-5">
-          <section className="rounded-xl border border-white/[0.08] bg-[#101d2c]/90 p-5">
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <DeployPipelineGlyph className="h-4 w-4" />
-                <h2 className="text-[14px] font-semibold text-white">Deployments</h2>
-              </div>
+          <section className="overflow-hidden rounded-lg border border-white/[0.08] bg-[#0f1521]">
+            <div className="flex items-center justify-between gap-2 border-b border-white/[0.06] px-4 py-3">
+              <h2 className="text-[13.5px] font-semibold text-[#f8fafc]">Deployments</h2>
               <div className="flex items-center gap-2">
                 {deployments.length > 0 && (
-                  <span className="rounded-md border border-white/[0.08] bg-[#0a0d15] px-2 py-0.5 font-mono text-[10px] text-[#c7d2dd]">
+                  <span className="rounded border border-white/[0.08] bg-[#080c13] px-1.5 py-0.5 font-mono text-[10.5px] text-[#cbd5e1] tabular-nums">
                     {liveDeployments} live{buildingDeployments > 0 ? ` · ${buildingDeployments} building` : ''}
                   </span>
                 )}
-                <Link href={`/deploy?projectId=${encodeURIComponent(projectId)}`} className="text-[11px] font-medium text-[#12dce5] hover:text-[#68f7ff]">
+                <Link href={`/deploy?projectId=${encodeURIComponent(projectId)}`} className="text-[11.5px] font-medium text-[#12dce5] hover:text-[#68f7ff]">
                   Manage
                 </Link>
               </div>
             </div>
 
             {deployments.length === 0 ? (
-              <div className="rounded-lg border border-white/[0.06] bg-[#0a0d15] p-3.5">
-                <p className="text-[12px] leading-relaxed text-[#9aaeba]">
+              <div className="px-4 py-4">
+                <p className="text-[12px] leading-relaxed text-[#7c8ca1]">
                   No deployments found for this project yet.
                 </p>
                 <Link
                   href={`/deploy?projectId=${encodeURIComponent(projectId)}&action=new`}
-                  className="mt-2.5 inline-flex items-center gap-1.5 text-[12px] font-medium text-[#12dce5] hover:text-[#68f7ff]"
+                  className="mt-2 inline-flex items-center gap-1.5 text-[12px] font-medium text-[#12dce5] hover:text-[#68f7ff]"
                 >
                   Deploy project <ExternalLink className="h-3 w-3" />
                 </Link>
               </div>
             ) : (
-              <div className="space-y-2.5">
+              <div className="divide-y divide-white/[0.06]">
                 {deployments.slice(0, 4).map((dep) => {
                   const statusInfo = getDeployStatusMeta(dep.status);
                   const liveUrl = dep.deployedUrl || (dep.status === 'success' && dep.subdomain ? `https://${dep.subdomain}.buildrshq.dev` : null);
@@ -962,18 +955,18 @@ export default function ProjectDetails({ projectId, onBack, onCreateTask }) {
                   return (
                     <div
                       key={dep._id || dep.id || dep.subdomain}
-                      className="rounded-lg border border-white/[0.06] bg-[#0a0d15] p-3"
+                      className="px-4 py-3"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="truncate font-mono text-[12px] font-semibold text-white">
+                        <span className="truncate font-mono text-[12px] font-semibold text-[#f1f5f9]">
                           {dep.subdomain || dep.repoFullName || 'Deployment'}
                         </span>
-                        <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium ${statusInfo.pillClass}`}>
+                        <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10.5px] font-medium ${statusInfo.pillClass}`}>
                           <span className={`h-1.5 w-1.5 rounded-full ${statusInfo.dotClass}`} aria-hidden="true" />
                           {statusInfo.label}
                         </span>
                       </div>
-                      <p className="mt-1.5 flex flex-wrap items-center gap-1.5 font-mono text-[10.5px] text-[#909cad]">
+                      <p className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-[10.5px] text-[#7c8ca1] tabular-nums">
                         <span>{dep.environment || 'Production'}</span>
                         {dep.branch && <span>· {dep.branch}</span>}
                         {dep.runtime && dep.runtime !== 'unknown' && <span>· {dep.runtime}</span>}
@@ -984,7 +977,7 @@ export default function ProjectDetails({ projectId, onBack, onCreateTask }) {
                           href={liveUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="mt-2 inline-flex max-w-full items-center gap-1.5 truncate font-mono text-[11px] text-[#12dce5] hover:text-[#68f7ff]"
+                          className="mt-1.5 inline-flex max-w-full items-center gap-1.5 truncate font-mono text-[11px] text-[#12dce5] hover:text-[#68f7ff]"
                         >
                           <span className="truncate">{liveUrl.replace(/^https?:\/\//, '')}</span>
                           <ExternalLink className="h-3 w-3 shrink-0" />
@@ -999,7 +992,7 @@ export default function ProjectDetails({ projectId, onBack, onCreateTask }) {
                   );
                 })}
                 {deployments.length > 4 && (
-                  <Link href={`/deploy?projectId=${encodeURIComponent(projectId)}`} className="block text-center text-[11px] font-medium text-[#9aaeba] hover:text-[#12dce5]">
+                  <Link href={`/deploy?projectId=${encodeURIComponent(projectId)}`} className="block px-4 py-2.5 text-center text-[11.5px] font-medium text-[#7c8ca1] hover:text-[#12dce5]">
                     View all {deployments.length} deployments
                   </Link>
                 )}
@@ -1007,28 +1000,30 @@ export default function ProjectDetails({ projectId, onBack, onCreateTask }) {
             )}
           </section>
 
-          <section className="rounded-xl border border-white/[0.08] bg-[#101d2c]/90 p-5">
-            <h2 className="text-[14px] font-semibold text-white">Project health</h2>
-            <div className="mt-4 flex items-center gap-4 rounded-lg border border-white/[0.06] bg-[#0a0d15] p-3.5">
-              <ReadinessGaugeSvg percent={progress} size={58} />
+          <section className="overflow-hidden rounded-lg border border-white/[0.08] bg-[#0f1521]">
+            <div className="border-b border-white/[0.06] px-4 py-3">
+              <h2 className="text-[13.5px] font-semibold text-[#f8fafc]">Project health</h2>
+            </div>
+            <div className="flex items-center gap-4 px-4 py-3.5">
+              <ReadinessGaugeSvg percent={progress} size={52} />
               <div>
-                <p className="text-[12px] font-medium text-white">Completion</p>
-                <p className="mt-0.5 text-[11px] text-[#909cad]">
+                <p className="text-[12.5px] font-medium text-[#f1f5f9]">Completion</p>
+                <p className="mt-0.5 text-[11.5px] text-[#7c8ca1] tabular-nums">
                   {completedTasks} of {tasks.length} tasks completed
                 </p>
               </div>
             </div>
-            <div className="mt-3 grid grid-cols-2 gap-2.5">
-              <div className="rounded-lg border border-white/[0.06] bg-[#0a0d15] p-3">
-                <p className="text-[11px] text-[#909cad]">Branch</p>
-                <p className="mt-1 flex items-center gap-1.5 font-mono text-[12px] text-white truncate">
+            <div className="grid grid-cols-2 gap-px border-t border-white/[0.06] bg-white/[0.06]">
+              <div className="bg-[#0f1521] px-4 py-3">
+                <p className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-[#64748b]">Branch</p>
+                <p className="mt-1 flex items-center gap-1.5 font-mono text-[12px] text-[#f1f5f9] truncate">
                   <GitBranch className="h-3 w-3 shrink-0 text-[#12dce5]" />
                   <span className="truncate">{project.defaultBranch || 'main'}</span>
                 </p>
               </div>
-              <div className="rounded-lg border border-white/[0.06] bg-[#0a0d15] p-3">
-                <p className="text-[11px] text-[#909cad]">Last activity</p>
-                <p className="mt-1 flex items-center gap-1.5 font-mono text-[12px] text-white truncate">
+              <div className="bg-[#0f1521] px-4 py-3">
+                <p className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-[#64748b]">Last activity</p>
+                <p className="mt-1 flex items-center gap-1.5 font-mono text-[12px] text-[#f1f5f9] truncate tabular-nums">
                   <Clock className="h-3 w-3 shrink-0 text-[#12dce5]" />
                   <span className="truncate">{updatedLabel || 'Unknown'}</span>
                 </p>
@@ -1036,46 +1031,43 @@ export default function ProjectDetails({ projectId, onBack, onCreateTask }) {
             </div>
           </section>
 
-          <section className="rounded-xl border border-white/[0.08] bg-[#101d2c]/90 p-5">
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <AgentCoreGlyph className="h-4 w-4" />
-                <h2 className="text-[14px] font-semibold text-white">AI agents</h2>
-              </div>
+          <section className="overflow-hidden rounded-lg border border-white/[0.08] bg-[#0f1521]">
+            <div className="flex items-center justify-between gap-2 border-b border-white/[0.06] px-4 py-3">
+              <h2 className="text-[13.5px] font-semibold text-[#f8fafc]">AI agents</h2>
               <div className="flex items-center gap-2">
                 {runningAgentsCount > 0 && (
-                  <span className="rounded-md border border-[#12dce5]/30 bg-[#12dce5]/10 px-2 py-0.5 font-mono text-[10px] font-medium text-[#a4edf0]">
+                  <span className="rounded border border-[#12dce5]/30 bg-[#12dce5]/10 px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-[#12dce5] tabular-nums">
                     {runningAgentsCount} running
                   </span>
                 )}
-                <Link href={`/ai-agents?projectId=${encodeURIComponent(projectId)}`} className="text-[11px] font-medium text-[#12dce5] hover:text-[#68f7ff]">
+                <Link href={`/ai-agents?projectId=${encodeURIComponent(projectId)}`} className="text-[11.5px] font-medium text-[#12dce5] hover:text-[#68f7ff]">
                   All runs
                 </Link>
               </div>
             </div>
             {agentRuns.length === 0 ? (
-              <p className="text-[12px] leading-relaxed text-[#9aaeba]">
+              <p className="px-4 py-4 text-[12px] leading-relaxed text-[#7c8ca1]">
                 {project.intelligence?.aiAgents
                   ? 'AI agent support is enabled for this project. No project agent runs yet.'
                   : 'AI agent support is disabled for this project.'}
               </p>
             ) : (
-              <div className="space-y-2.5">
+              <div className="divide-y divide-white/[0.06]">
                 {agentRuns.slice(0, 4).map((run) => {
                   const runStatus = getAgentStatusMeta(run.status);
                   const runTime = formatRelativeTime(run.updatedAt || run.createdAt, nowTick);
                   return (
                     <div
                       key={run._id || run.id}
-                      className="rounded-lg border border-white/[0.06] bg-[#0a0d15] p-3"
+                      className="px-4 py-3"
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <p className="line-clamp-1 text-[12px] font-medium text-white">{run.taskTitle}</p>
+                        <p className="line-clamp-1 text-[12.5px] font-medium text-[#f1f5f9]">{run.taskTitle}</p>
                         <span className={`shrink-0 rounded border px-1.5 py-0.5 font-mono text-[10px] font-medium ${runStatus.pillClass}`}>
                           {runStatus.label}
                         </span>
                       </div>
-                      <p className="mt-1.5 flex flex-wrap items-center gap-1.5 font-mono text-[10.5px] text-[#909cad]">
+                      <p className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-[10.5px] text-[#7c8ca1] tabular-nums">
                         {run.model && <span>{run.model}</span>}
                         {run.iterations > 0 && <span>· {run.iterations} iter</span>}
                         {run.diffSummary?.filesChanged > 0 && <span>· {run.diffSummary.filesChanged} files</span>}

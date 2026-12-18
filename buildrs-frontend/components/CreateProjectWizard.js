@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { githubApi, integrationApi, projectApi } from '../lib/api';
+import CustomSelect from './CustomSelect';
 import {
   Check, Github, FileText, Code, Layout, Settings, Bot, X, Loader2,
   Folder, Figma, GitBranch, RefreshCw
@@ -346,20 +347,25 @@ export default function CreateProjectWizard({
   }[provisioningStatus] || provisioningStatus;
 
   return (
-    <div className="min-h-screen bg-[#0e141d] text-white flex flex-col p-6">
-      {/* Header */}
-      <div className="mb-8">
-        <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-cyan-400">
-          WORK / PROJECT
-        </p>
-        <h1 className="text-2xl font-bold tracking-tight text-white">Add new project</h1>
-        <p className="mt-1 text-xs text-zinc-500">
-          Set up the shared context your team and AI agents will build from.
-        </p>
-      </div>
+    <div className="min-h-screen bg-[#0b0f17] text-[#e2e8f0] flex flex-col">
+      {/* Uniform Sticky Header */}
+      <header className="workspace-header">
+        <div>
+          <h1 className="workspace-title">Add new project</h1>
+          <p className="workspace-subtitle mt-0.5">
+            Set up the shared context your team and AI agents will build from.
+          </p>
+        </div>
+        {onClose && (
+          <button type="button" onClick={onClose} className="btn-workspace btn-secondary">
+            Cancel
+          </button>
+        )}
+      </header>
 
-      {/* Step Indicator */}
-      <div className="mb-8 flex gap-3 overflow-x-auto pb-2">
+      <div className="mx-auto w-full max-w-[1040px] flex-1 flex flex-col px-5 sm:px-6 py-5">
+      {/* Hairline Segmented Stepper */}
+      <div className="mb-5 grid grid-cols-2 sm:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-white/[0.06] rounded-lg border border-white/[0.08] bg-[#0f1521] overflow-hidden">
         {STEPS.map((step) => {
           const isActive = currentStep === step.id;
           const isCompleted = currentStep > step.id;
@@ -367,22 +373,20 @@ export default function CreateProjectWizard({
           return (
             <div
               key={step.id}
-              className={`flex flex-1 min-w-[200px] items-center gap-3 rounded-xl border p-3 transition-colors ${isActive ? 'border-cyan-500/50 bg-cyan-500/5' :
-                  isCompleted ? 'border-white/10 bg-[#0d1119]' :
-                    'border-white/[0.07] bg-[#0d1119] opacity-60'
-                }`}
+              className={`flex items-center gap-2.5 px-3.5 py-2.5 transition-colors ${
+                isActive ? 'bg-white/[0.05]' : isCompleted ? '' : 'opacity-55'
+              }`}
             >
-              <div className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${isCompleted ? 'bg-cyan-500 text-slate-950' :
-                  isActive ? 'bg-cyan-400 text-slate-950' :
-                    'bg-zinc-800 text-zinc-400'
-                }`}>
-                {isCompleted ? <Check className="h-3 w-3" strokeWidth={3} /> : step.id}
-              </div>
-              <div className="flex flex-col">
-                <span className={`text-xs font-semibold ${isActive || isCompleted ? 'text-white' : 'text-zinc-400'}`}>
+              <span className={`font-mono text-[11px] font-semibold tabular-nums ${
+                isCompleted ? 'text-[#56e5a9]' : isActive ? 'text-[#12dce5]' : 'text-[#64748b]'
+              }`}>
+                {isCompleted ? '✓' : `0${step.id}`}
+              </span>
+              <div className="flex flex-col min-w-0">
+                <span className={`text-[12px] font-medium truncate ${isActive || isCompleted ? 'text-[#f8fafc]' : 'text-[#94a3b8]'}`}>
                   {step.title}
                 </span>
-                <span className="text-[10px] text-zinc-500">{step.subtitle}</span>
+                <span className="text-[10.5px] text-[#64748b] truncate">{step.subtitle}</span>
               </div>
             </div>
           );
@@ -390,73 +394,64 @@ export default function CreateProjectWizard({
       </div>
 
       {/* Main Content Area */}
-      <div className="flex-1 rounded-2xl border border-white/[0.07] bg-[#0d1119] p-6 relative overflow-hidden flex flex-col">
+      <div className="flex-1 rounded-lg border border-white/[0.08] bg-[#0f1521] p-5 sm:p-6 relative overflow-hidden flex flex-col">
 
         {/* Step 1: Product Details */}
         {currentStep === 1 && (
           <div className="flex-1 flex flex-col">
-            <div className="mb-6 flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-cyan-500/10 text-cyan-400">
-                <Layout className="h-5 w-5" />
-              </div>
-              <div>
-                <h2 className="text-lg font-semibold text-white">Product details</h2>
-                <p className="text-xs text-zinc-500">Give the project a clear identity and decide who can discover it.</p>
-              </div>
+            <div className="mb-5 pb-4 border-b border-white/[0.07]">
+              <h2 className="text-[16px] font-semibold tracking-tight text-[#f8fafc]">Product details</h2>
+              <p className="mt-0.5 text-[12.5px] text-[#7c8ca1]">Give the project a clear identity and decide who can discover it.</p>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-7">
               {/* Left Column */}
-              <div className="space-y-6">
+              <div className="space-y-5">
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-white">Project name *</label>
+                  <label className="mb-1.5 block text-[12px] font-medium text-[#e2e8f0]">Project name *</label>
                   <input
                     type="text"
                     value={project.name}
                     onChange={(event) => updateProject('name', event.target.value)}
-                    placeholder="e.g acme customer portal"
+                    placeholder="e.g. acme customer portal"
                     aria-label="Project name"
-                    className="w-full rounded-lg border border-white/10 bg-[#182130] px-3 py-2 text-sm text-white placeholder-zinc-500 focus:border-cyan-500 focus:outline-none"
+                    className="w-full rounded-md border border-white/[0.1] bg-[#080c13] px-3 py-2 text-[13px] text-[#f8fafc] placeholder-[#64748b] focus:border-[#12dce5]/60 focus:outline-none"
                   />
-                  <p className="mt-1 text-[10px] text-zinc-500">This name appears across tasks, specs, agents, and connected tools.</p>
+                  <p className="mt-1.5 text-[11.5px] text-[#64748b]">Appears across tasks, specs, agents, and connected tools.</p>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-white">Description</label>
+                  <label className="mb-1.5 block text-[12px] font-medium text-[#e2e8f0]">Description</label>
                   <textarea
                     rows="3"
                     value={project.description}
                     onChange={(event) => updateProject('description', event.target.value)}
-                    placeholder="A unified customer workspace for onboarding, billing, support, and account administration."
+                    placeholder="A unified customer workspace for onboarding, billing, support, and administration."
                     aria-label="Project description"
-                    className="w-full rounded-lg border border-white/10 bg-[#182130] px-3 py-2 text-sm text-white placeholder-zinc-500 focus:border-cyan-500 focus:outline-none resize-none"
+                    className="w-full rounded-md border border-white/[0.1] bg-[#080c13] px-3 py-2 text-[13px] text-[#f8fafc] placeholder-[#64748b] focus:border-[#12dce5]/60 focus:outline-none resize-none"
                   />
-                  <p className="mt-1 text-[10px] text-zinc-500">Optional - Add the outcome or product surface this project owns.</p>
-                </div>
-                <div className="rounded-lg border border-cyan-500/20 bg-cyan-500/5 p-3 flex gap-3">
-                  <div className="mt-0.5 h-4 w-4 shrink-0 rounded-full border border-cyan-400 flex items-center justify-center text-[10px] text-cyan-400">i</div>
-                  <p className="text-[10px] text-cyan-200/80">Use a product or initiative name your team already recognizes. You can rename it later.</p>
+                  <p className="mt-1.5 text-[11.5px] text-[#64748b]">Optional — describe the product surface this project owns.</p>
                 </div>
               </div>
 
               {/* Right Column */}
               <div>
-                <label className="mb-2 block text-xs font-medium text-white">Access</label>
-                <p className="mb-4 text-[10px] text-zinc-500">Save a visibility preference for this project. Workspace sharing can be configured separately.</p>
+                <label className="mb-1 block text-[12px] font-medium text-[#e2e8f0]">Access</label>
+                <p className="mb-3.5 text-[11.5px] text-[#64748b]">Visibility preference for this project. Workspace sharing can be configured separately.</p>
 
-                <div className="space-y-3">
+                <div className="divide-y divide-white/[0.06] overflow-hidden rounded-lg border border-white/[0.08] bg-[#080c13]">
                   {/* Private Option */}
                   <button
                     type="button"
                     aria-pressed={project.visibility === 'private'}
                     onClick={() => updateProject('visibility', 'private')}
-                    className={`flex w-full items-start gap-3 rounded-xl border p-4 text-left transition ${project.visibility === 'private' ? 'border-cyan-500/50 bg-cyan-500/5' : 'border-white/10 bg-[#182130] hover:border-white/20'}`}
+                    className={`flex w-full items-start gap-3 p-3.5 text-left transition ${project.visibility === 'private' ? 'bg-[#12dce5]/[0.06]' : 'hover:bg-white/[0.02]'}`}
                   >
-                    <div className={`mt-0.5 flex h-5 w-5 items-center justify-center rounded-full border-2 ${project.visibility === 'private' ? 'border-cyan-400' : 'border-zinc-600'}`}>
-                      {project.visibility === 'private' && <div className="h-2.5 w-2.5 rounded-full bg-cyan-400" />}
+                    <div className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${project.visibility === 'private' ? 'border-[#12dce5]' : 'border-[#475569]'}`}>
+                      {project.visibility === 'private' && <div className="h-2 w-2 rounded-full bg-[#12dce5]" />}
                     </div>
                     <div>
-                      <h3 className="text-sm font-medium text-white">Private</h3>
-                      <p className="text-[10px] text-zinc-400">Mark this project as private</p>
+                      <h3 className="text-[13px] font-medium text-[#f8fafc]">Private</h3>
+                      <p className="text-[11.5px] text-[#7c8ca1]">Only workspace members can access this project</p>
                     </div>
                   </button>
                   {/* Public Option */}
@@ -464,25 +459,16 @@ export default function CreateProjectWizard({
                     type="button"
                     aria-pressed={project.visibility === 'public'}
                     onClick={() => updateProject('visibility', 'public')}
-                    className={`flex w-full items-start gap-3 rounded-xl border p-4 text-left transition ${project.visibility === 'public' ? 'border-cyan-500/50 bg-cyan-500/5' : 'border-white/10 bg-[#182130] hover:border-white/20'}`}
+                    className={`flex w-full items-start gap-3 p-3.5 text-left transition ${project.visibility === 'public' ? 'bg-[#12dce5]/[0.06]' : 'hover:bg-white/[0.02]'}`}
                   >
-                    <div className={`mt-0.5 flex h-5 w-5 items-center justify-center rounded-full border-2 ${project.visibility === 'public' ? 'border-cyan-400' : 'border-zinc-600'}`}>
-                      {project.visibility === 'public' && <div className="h-2.5 w-2.5 rounded-full bg-cyan-400" />}
+                    <div className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${project.visibility === 'public' ? 'border-[#12dce5]' : 'border-[#475569]'}`}>
+                      {project.visibility === 'public' && <div className="h-2 w-2 rounded-full bg-[#12dce5]" />}
                     </div>
                     <div>
-                      <h3 className="text-sm font-medium text-white">Public</h3>
-                      <p className="text-[10px] text-zinc-400">Mark this project as public</p>
+                      <h3 className="text-[13px] font-medium text-[#f8fafc]">Public</h3>
+                      <p className="text-[11.5px] text-[#7c8ca1]">Visible across your organization directory</p>
                     </div>
                   </button>
-                </div>
-
-                <div className="mt-4 flex items-center gap-2 rounded-lg border border-white/5 bg-[#182130] p-3">
-                  <Check className="h-3 w-3 text-emerald-400" />
-                  <p className="text-[10px] text-zinc-400">
-                    {project.visibility === 'private'
-                      ? 'Private visibility preference will be saved with this project.'
-                      : 'Public visibility preference will be saved with this project.'}
-                  </p>
                 </div>
               </div>
             </div>
@@ -492,57 +478,51 @@ export default function CreateProjectWizard({
         {/* Step 2: Source */}
         {currentStep === 2 && (
           <div className="flex-1 flex flex-col">
-            <div className="mb-6 flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-cyan-500/10 text-cyan-400">
-                <Code className="h-5 w-5" />
-              </div>
-              <div>
-                <h2 className="text-lg font-semibold text-white">Choose a source</h2>
-                <p className="text-xs text-zinc-500">Define where the initial project context comes from. Connections can be changed later.</p>
-              </div>
+            <div className="mb-5 pb-4 border-b border-white/[0.07]">
+              <h2 className="text-[16px] font-semibold tracking-tight text-[#f8fafc]">Choose a source</h2>
+              <p className="mt-0.5 text-[12.5px] text-[#7c8ca1]">Define where initial project code comes from. Connections can be updated anytime.</p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
               {/* Option 1: Scratch */}
-              <div className={`rounded-xl border p-4 flex flex-col ${project.sourceType === 'scratch' ? 'border-cyan-500 bg-cyan-500/5' : 'border-white/10 bg-[#182130]'}`}>
-                <button type="button" aria-pressed={project.sourceType === 'scratch'} onClick={() => updateProject('sourceType', 'scratch')} className="flex w-full items-center justify-between mb-4 text-left">
+              <div className={`rounded-lg border p-4 flex flex-col transition ${project.sourceType === 'scratch' ? 'border-[#12dce5]/60 bg-[#12dce5]/[0.04]' : 'border-white/[0.08] bg-[#080c13]'}`}>
+                <button type="button" aria-pressed={project.sourceType === 'scratch'} onClick={() => updateProject('sourceType', 'scratch')} className="flex w-full items-center justify-between mb-3 text-left">
                   <div className="flex items-center gap-2">
-                    <FileText className={`h-4 w-4 ${project.sourceType === 'scratch' ? 'text-cyan-400' : 'text-zinc-400'}`} />
-                    <h3 className="text-sm font-medium text-white">Start from scratch</h3>
+                    <FileText className={`h-4 w-4 ${project.sourceType === 'scratch' ? 'text-[#12dce5]' : 'text-[#64748b]'}`} />
+                    <h3 className="text-[13px] font-semibold text-[#f8fafc]">Start from scratch</h3>
                   </div>
-                  <div className={`flex h-4 w-4 items-center justify-center rounded-full border ${project.sourceType === 'scratch' ? 'border-cyan-400' : 'border-zinc-600'}`}>
-                    {project.sourceType === 'scratch' && <div className="h-2 w-2 rounded-full bg-cyan-400" />}
+                  <div className={`flex h-4 w-4 items-center justify-center rounded-full border ${project.sourceType === 'scratch' ? 'border-[#12dce5]' : 'border-[#475569]'}`}>
+                    {project.sourceType === 'scratch' && <div className="h-2 w-2 rounded-full bg-[#12dce5]" />}
                   </div>
                 </button>
-                <p className="text-[10px] text-zinc-500 mb-4">Create an empty project context and connect code later.</p>
+                <p className="text-[11.5px] text-[#7c8ca1] mb-4">Create an empty workspace and connect code later.</p>
                 <div className="mt-auto space-y-2">
-                  <label className="text-[10px] text-zinc-400">Default branch</label>
-                  <input type="text" value={project.branch} onChange={(event) => updateProject('branch', event.target.value)} aria-label="Default branch" className="w-full rounded-lg border border-white/10 bg-[#0e141d] px-3 py-1.5 text-xs text-white" />
-                  <p className="text-[10px] text-zinc-600 flex items-center gap-1"><Bot className="h-3 w-3" /> A clean workspace with no indexed source.</p>
+                  <label className="text-[11px] font-medium text-[#94a3b8]">Default branch</label>
+                  <input type="text" value={project.branch} onChange={(event) => updateProject('branch', event.target.value)} aria-label="Default branch" className="w-full rounded-md border border-white/[0.1] bg-[#0f1521] px-2.5 py-1.5 text-[12.5px] text-white" />
                 </div>
               </div>
 
               {/* Option 2: GitHub (Active) */}
-              <div className={`rounded-xl border p-4 flex flex-col ${project.sourceType === 'github' ? 'border-2 border-cyan-500 bg-cyan-500/5' : 'border-white/10 bg-[#182130]'}`}>
-                <button type="button" aria-pressed={project.sourceType === 'github'} onClick={() => updateProject('sourceType', 'github')} className="flex w-full items-center justify-between mb-4 text-left">
+              <div className={`rounded-lg border p-4 flex flex-col transition ${project.sourceType === 'github' ? 'border-[#12dce5]/60 bg-[#12dce5]/[0.04]' : 'border-white/[0.08] bg-[#080c13]'}`}>
+                <button type="button" aria-pressed={project.sourceType === 'github'} onClick={() => updateProject('sourceType', 'github')} className="flex w-full items-center justify-between mb-3 text-left">
                   <div className="flex items-center gap-2">
-                    <Github className={`h-4 w-4 ${project.sourceType === 'github' ? 'text-cyan-400' : 'text-zinc-400'}`} />
-                    <h3 className="text-sm font-medium text-white">Connect GitHub</h3>
+                    <Github className={`h-4 w-4 ${project.sourceType === 'github' ? 'text-[#12dce5]' : 'text-[#64748b]'}`} />
+                    <h3 className="text-[13px] font-semibold text-[#f8fafc]">Connect GitHub</h3>
                   </div>
-                  <div className={`flex h-4 w-4 items-center justify-center rounded-full border-2 ${project.sourceType === 'github' ? 'border-cyan-400' : 'border-zinc-600'}`}>
-                    {project.sourceType === 'github' && <div className="h-2 w-2 rounded-full bg-cyan-400" />}
+                  <div className={`flex h-4 w-4 items-center justify-center rounded-full border ${project.sourceType === 'github' ? 'border-[#12dce5]' : 'border-[#475569]'}`}>
+                    {project.sourceType === 'github' && <div className="h-2 w-2 rounded-full bg-[#12dce5]" />}
                   </div>
                 </button>
-                <p className="text-[10px] text-zinc-400 mb-4">Import a repository from your connected GitHub account. Files become editable in the project workspace.</p>
+                <p className="text-[11.5px] text-[#7c8ca1] mb-4">Import a repository from GitHub into the project workspace.</p>
                 <div className="mt-auto space-y-3">
                   {githubLoading ? (
-                    <div className="flex items-center gap-2 rounded-lg border border-white/5 bg-[#182130] px-3 py-2 text-[10px] text-zinc-400">
-                      <Loader2 className="h-3 w-3 animate-spin" />
+                    <div className="flex items-center gap-2 rounded-md border border-white/[0.06] bg-[#0f1521] px-3 py-2 text-[11.5px] text-[#94a3b8]">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
                       Loading GitHub account...
                     </div>
                   ) : !githubConnected ? (
-                    <div className="space-y-2 rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2">
-                      <p className="text-[10px] text-amber-300">GitHub is not connected.</p>
+                    <div className="space-y-2 rounded-md border border-[#e5b84a]/25 bg-[#e5b84a]/[0.05] px-3 py-2.5">
+                      <p className="text-[11.5px] text-[#f0cb75]">GitHub is not connected.</p>
                       {demoMode ? (
                         <button
                           type="button"
@@ -559,76 +539,72 @@ export default function CreateProjectWizard({
                             }]);
                             setGithubError('');
                           }}
-                          className="inline-flex items-center gap-1 text-[10px] font-medium text-cyan-400 hover:text-cyan-300"
+                          className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[#12dce5] hover:underline"
                         >
-                          <Github className="h-3 w-3" /> Connect GitHub
+                          <Github className="h-3.5 w-3.5" /> Connect GitHub
                         </button>
                       ) : (
-                        <Link href="/integrations" className="inline-flex items-center gap-1 text-[10px] font-medium text-cyan-400 hover:text-cyan-300">
-                          <Github className="h-3 w-3" /> Connect GitHub
+                        <Link href="/integrations" className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[#12dce5] hover:underline">
+                          <Github className="h-3.5 w-3.5" /> Connect GitHub
                         </Link>
                       )}
                     </div>
                   ) : (
                     <>
                       <div>
-                        <label className="text-[10px] text-zinc-400">Repository *</label>
-                        <div className="mt-1 flex items-center gap-2 rounded-lg border border-white/10 bg-[#0e141d] px-2 py-1.5">
-                          <Github className="h-3 w-3 shrink-0 text-zinc-500" />
-                          <select
-                            value={project.repositoryFullName}
-                            onChange={(event) => handleRepositoryChange(event.target.value)}
-                            aria-label="GitHub repository"
-                            className="w-full bg-transparent text-xs text-white focus:outline-none"
-                          >
-                            <option value="">Select a repository</option>
-                            {githubRepos.map((repo) => (
-                              <option key={repo.id || repo.fullName} value={repo.fullName}>
-                                {repo.fullName}{repo.private ? ' (private)' : ''}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
+                        <label className="text-[11px] font-medium text-[#94a3b8] block mb-1">Repository *</label>
+                        <CustomSelect
+                          size="sm"
+                          icon={Github}
+                          ariaLabel="GitHub repository"
+                          value={project.repositoryFullName}
+                          onChange={(val) => handleRepositoryChange(val)}
+                          placeholder="Select a repository"
+                          options={[
+                            { value: '', label: 'Select a repository' },
+                            ...githubRepos.map((repo) => ({
+                              value: repo.fullName,
+                              label: repo.fullName,
+                              hint: repo.private ? 'private' : undefined,
+                            })),
+                          ]}
+                        />
                         {!githubRepos.length && (
-                          <p className="mt-1 text-[10px] text-zinc-500">No repositories found for this account.</p>
+                          <p className="mt-1 text-[11px] text-[#64748b]">No repositories found for this account.</p>
                         )}
                       </div>
                       <div>
-                        <label className="text-[10px] text-zinc-400">Branch</label>
-                        <div className="mt-1 flex items-center gap-2 rounded-lg border border-white/10 bg-[#0e141d] px-2 py-1.5">
-                          <GitBranch className="h-3 w-3 shrink-0 text-zinc-500" />
-                          <select
-                            value={project.branch}
-                            onChange={(event) => updateProject('branch', event.target.value)}
-                            disabled={!project.repositoryFullName || branchesLoading}
-                            aria-label="GitHub branch"
-                            className="w-full bg-transparent text-xs text-white focus:outline-none disabled:text-zinc-500"
-                          >
-                            {branchesLoading ? (
-                              <option value={project.branch}>Loading branches...</option>
-                            ) : (
-                              <>
-                                {!githubBranches.includes(project.branch) && project.branch && (
-                                  <option value={project.branch}>{project.branch}</option>
-                                )}
-                                {githubBranches.map((branch) => (
-                                  <option key={branch} value={branch}>{branch}</option>
-                                ))}
-                              </>
-                            )}
-                          </select>
-                        </div>
+                        <label className="text-[11px] font-medium text-[#94a3b8] block mb-1">Branch</label>
+                        <CustomSelect
+                          size="sm"
+                          icon={GitBranch}
+                          ariaLabel="GitHub branch"
+                          value={project.branch}
+                          onChange={(val) => updateProject('branch', val)}
+                          disabled={!project.repositoryFullName || branchesLoading}
+                          placeholder={branchesLoading ? 'Loading branches...' : 'Select branch'}
+                          options={
+                            branchesLoading
+                              ? [{ value: project.branch, label: 'Loading branches...' }]
+                              : [
+                                  ...(!githubBranches.includes(project.branch) && project.branch
+                                    ? [{ value: project.branch, label: project.branch }]
+                                    : []),
+                                  ...githubBranches.map((branch) => ({ value: branch, label: branch })),
+                                ]
+                          }
+                        />
                       </div>
-                      <div className="flex items-center justify-between gap-2 rounded-lg border border-white/5 bg-[#182130] px-3 py-1.5">
-                        <p className="text-[10px] text-zinc-400">
+                      <div className="flex items-center justify-between gap-2 rounded-md border border-white/[0.06] bg-[#0f1521] px-2.5 py-1.5">
+                        <p className="text-[11px] text-[#94a3b8] truncate">
                           {githubAccount ? `Connected as ${githubAccount}` : 'GitHub connected'}
                         </p>
-                        <button type="button" onClick={() => loadGitHubRepositories(true)} className="text-zinc-500 hover:text-white" aria-label="Refresh GitHub repositories">
+                        <button type="button" onClick={() => loadGitHubRepositories(true)} className="text-[#64748b] hover:text-white" aria-label="Refresh GitHub repositories">
                           <RefreshCw className="h-3 w-3" />
                         </button>
                       </div>
                       {githubError && (
-                        <p role="alert" className="text-[10px] text-red-400">{githubError}</p>
+                        <p role="alert" className="text-[11px] text-[#ff9aa0]">{githubError}</p>
                       )}
                     </>
                   )}
@@ -636,29 +612,35 @@ export default function CreateProjectWizard({
               </div>
 
               {/* Option 3: Template */}
-              <div className={`rounded-xl border p-4 flex flex-col ${project.sourceType === 'template' ? 'border-cyan-500 bg-cyan-500/5' : 'border-white/10 bg-[#182130]'}`}>
-                <button type="button" aria-pressed={project.sourceType === 'template'} onClick={() => updateProject('sourceType', 'template')} className="flex w-full items-center justify-between mb-4 text-left">
+              <div className={`rounded-lg border p-4 flex flex-col transition ${project.sourceType === 'template' ? 'border-[#12dce5]/60 bg-[#12dce5]/[0.04]' : 'border-white/[0.08] bg-[#080c13]'}`}>
+                <button type="button" aria-pressed={project.sourceType === 'template'} onClick={() => updateProject('sourceType', 'template')} className="flex w-full items-center justify-between mb-3 text-left">
                   <div className="flex items-center gap-2">
-                    <Layout className={`h-4 w-4 ${project.sourceType === 'template' ? 'text-cyan-400' : 'text-zinc-400'}`} />
-                    <h3 className="text-sm font-medium text-white">Use a template</h3>
+                    <Layout className={`h-4 w-4 ${project.sourceType === 'template' ? 'text-[#12dce5]' : 'text-[#64748b]'}`} />
+                    <h3 className="text-[13px] font-semibold text-[#f8fafc]">Use a template</h3>
                   </div>
-                  <div className={`flex h-4 w-4 items-center justify-center rounded-full border ${project.sourceType === 'template' ? 'border-cyan-400' : 'border-zinc-600'}`}>
-                    {project.sourceType === 'template' && <div className="h-2 w-2 rounded-full bg-cyan-400" />}
+                  <div className={`flex h-4 w-4 items-center justify-center rounded-full border ${project.sourceType === 'template' ? 'border-[#12dce5]' : 'border-[#475569]'}`}>
+                    {project.sourceType === 'template' && <div className="h-2 w-2 rounded-full bg-[#12dce5]" />}
                   </div>
                 </button>
-                <p className="text-[10px] text-zinc-500 mb-4">Begin with a proven workspace configuration and stack.</p>
+                <p className="text-[11.5px] text-[#7c8ca1] mb-4">Begin with a pre-configured application starter.</p>
                 <div className="mt-auto space-y-3">
                   <div>
-                    <label className="text-[10px] text-zinc-400">Template</label>
-                    <select value={project.template} onChange={(event) => updateProject('template', event.target.value)} className="w-full rounded-lg border border-white/10 bg-[#0e141d] px-2 py-1.5 text-xs text-white mt-1 focus:outline-none focus:border-cyan-500">
-                      <option>Full-stack web application</option>
-                      <option>TypeScript API Service</option>
-                      <option>React Native application</option>
-                    </select>
+                    <label className="text-[11px] font-medium text-[#94a3b8] block mb-1">Template</label>
+                    <CustomSelect
+                      size="sm"
+                      ariaLabel="Project template"
+                      value={project.template}
+                      onChange={(val) => updateProject('template', val)}
+                      options={[
+                        { value: 'Full-stack web application', label: 'Full-stack web application' },
+                        { value: 'TypeScript API Service', label: 'TypeScript API Service' },
+                        { value: 'React Native application', label: 'React Native application' },
+                      ]}
+                    />
                   </div>
                   <div>
-                    <label className="text-[10px] text-zinc-400">Default branch</label>
-                    <input type="text" value={project.branch} onChange={(event) => updateProject('branch', event.target.value)} aria-label="Template default branch" className="w-full rounded-lg border border-white/10 bg-[#0e141d] px-3 py-1.5 text-xs text-white mt-1" />
+                    <label className="text-[11px] font-medium text-[#94a3b8]">Default branch</label>
+                    <input type="text" value={project.branch} onChange={(event) => updateProject('branch', event.target.value)} aria-label="Template default branch" className="w-full rounded-md border border-white/[0.1] bg-[#0f1521] px-2.5 py-1.5 text-[12.5px] text-white mt-1" />
                   </div>
                 </div>
               </div>
@@ -669,21 +651,16 @@ export default function CreateProjectWizard({
         {/* Step 3: Context */}
         {currentStep === 3 && (
           <div className="flex-1 flex flex-col">
-            <div className="mb-6 flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-cyan-500/10 text-cyan-400">
-                <Settings className="h-5 w-5" />
-              </div>
-              <div>
-                <h2 className="text-lg font-semibold text-white">Stack and intelligence</h2>
-                <p className="text-xs text-zinc-500">Help teammates and agents reason with the right technologies, design context, and project instructions.</p>
-              </div>
+            <div className="mb-5 pb-4 border-b border-white/[0.07]">
+              <h2 className="text-[16px] font-semibold tracking-tight text-[#f8fafc]">Stack &amp; intelligence</h2>
+              <p className="mt-0.5 text-[12.5px] text-[#7c8ca1]">Help teammates and agents reason with the right stack and design context.</p>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
               {/* Left: Tech Stack */}
               <div>
-                <h3 className="text-sm font-medium text-white mb-1">Technology stack</h3>
-                <p className="text-[10px] text-zinc-500 mb-4">Select all that apply. Agents use this to tailor generated tasks, specs, and code suggestions.</p>
+                <h3 className="text-[13px] font-semibold text-[#f8fafc] mb-1">Technology stack</h3>
+                <p className="text-[11.5px] text-[#64748b] mb-3.5">Agents use selected stack tags to tailor specs and generated code.</p>
 
                 <div className="flex flex-wrap gap-2">
                   {FIXED_TECHNOLOGIES.map((tech) => {
@@ -694,19 +671,14 @@ export default function CreateProjectWizard({
                         key={tech}
                         aria-pressed={isSelected}
                         onClick={() => toggleTechnology(tech)}
-                        className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs transition-colors ${isSelected
-                            ? 'border-cyan-500/50 bg-cyan-500/10 text-cyan-300'
-                            : 'border-white/10 bg-[#182130] text-zinc-400 hover:border-white/20'
-                          }`}
+                        className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-[12px] font-medium transition ${
+                          isSelected
+                            ? 'border-[#12dce5]/50 bg-[#12dce5]/10 text-[#9beef1]'
+                            : 'border-white/[0.09] bg-[#080c13] text-[#94a3b8] hover:border-white/[0.2] hover:text-white'
+                        }`}
                       >
-                        {tech === 'TypeScript' && <Code className="h-3 w-3" />}
-                        {tech === 'React' && <Layout className="h-3 w-3" />}
-                        {tech === 'Next.js' && <Layout className="h-3 w-3" />}
-                        {tech === 'Python' && <Code className="h-3 w-3" />}
-                        {tech === 'PostgreSQL' && <Folder className="h-3 w-3" />}
-                        {tech === 'Tailwind CSS' && <Layout className="h-3 w-3" />}
                         {tech}
-                        {isSelected && <Check className="h-3 w-3 ml-1" />}
+                        {isSelected && <Check className="h-3 w-3" />}
                       </button>
                     );
                   })}
@@ -719,7 +691,7 @@ export default function CreateProjectWizard({
                         ...current,
                         customTechnologies: current.customTechnologies.filter((item) => item !== technology),
                       }))}
-                      className="flex items-center gap-2 rounded-lg border border-cyan-500/50 bg-cyan-500/10 px-3 py-1.5 text-xs text-cyan-300"
+                      className="inline-flex items-center gap-1.5 rounded-md border border-[#12dce5]/50 bg-[#12dce5]/10 px-2.5 py-1.5 text-[12px] font-medium text-[#9beef1]"
                     >
                       {technology}
                       <X className="h-3 w-3" />
@@ -729,7 +701,7 @@ export default function CreateProjectWizard({
                     type="button"
                     onClick={() => setShowCustomTechnologyInput((shown) => !shown)}
                     aria-expanded={showCustomTechnologyInput}
-                    className="flex items-center gap-2 rounded-lg border border-white/10 bg-[#182130] px-3 py-1.5 text-xs text-zinc-400 hover:border-white/20"
+                    className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.09] bg-[#080c13] px-2.5 py-1.5 text-[12px] text-[#94a3b8] hover:border-white/[0.2] hover:text-white"
                   >
                     + Other
                   </button>
@@ -749,36 +721,30 @@ export default function CreateProjectWizard({
                       onChange={(event) => updateProject('customTechnology', event.target.value)}
                       aria-label="Other language or technology"
                       placeholder="Language or technology"
-                      className="min-w-0 flex-1 rounded-lg border border-white/10 bg-[#182130] px-3 py-1.5 text-xs text-white placeholder-zinc-500 focus:border-cyan-500 focus:outline-none"
+                      className="min-w-0 flex-1 rounded-md border border-white/[0.1] bg-[#080c13] px-3 py-1.5 text-[12.5px] text-white placeholder-[#64748b] focus:border-[#12dce5]/60 focus:outline-none"
                     />
-                    <button type="submit" className="rounded-lg border border-cyan-500/40 px-3 py-1.5 text-xs text-cyan-300 hover:bg-cyan-500/10">
+                    <button type="submit" className="btn-workspace btn-secondary">
                       Add
                     </button>
                   </form>
                 )}
 
-                <div className="mt-4 flex items-center gap-2 rounded-lg border border-white/5 bg-[#182130] p-3">
-                  <Check className="h-3 w-3 text-cyan-400" />
-                  <p className="text-[10px] text-zinc-400">{selectedTechnologies.length} {selectedTechnologies.length === 1 ? 'technology' : 'technologies'} selected. <span className="text-zinc-500">Stack tags stay editable in project settings.</span></p>
-                </div>
+                <p className="mt-4 text-[11.5px] text-[#64748b]">
+                  {selectedTechnologies.length} {selectedTechnologies.length === 1 ? 'technology' : 'technologies'} selected. Editable anytime in settings.
+                </p>
               </div>
 
               {/* Right: Intelligence Settings */}
               <div>
-                <h3 className="text-sm font-medium text-white mb-1">Intelligence settings</h3>
-                <p className="text-[10px] text-zinc-500 mb-4">Choose which context systems are prepared when the project is created.</p>
+                <h3 className="text-[13px] font-semibold text-[#f8fafc] mb-1">Intelligence settings</h3>
+                <p className="text-[11.5px] text-[#64748b] mb-3.5">Choose context systems prepared on creation.</p>
 
-                <div className="space-y-3">
+                <div className="divide-y divide-white/[0.06] overflow-hidden rounded-lg border border-white/[0.08] bg-[#080c13]">
                   {/* Setting 1 */}
-                  <div className="flex items-center justify-between rounded-xl border border-white/10 bg-[#182130] p-3">
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-zinc-800 text-zinc-400">
-                        <Figma className="h-4 w-4" />
-                      </div>
-                      <div>
-                        <h4 className="text-xs font-medium text-white">Connect Figma context</h4>
-                        <p className="text-[10px] text-zinc-500">Link design files and keep implementation decisions in context</p>
-                      </div>
+                  <div className="flex items-center justify-between gap-3 p-3.5">
+                    <div>
+                      <h4 className="text-[12.5px] font-medium text-[#f8fafc]">Connect Figma context</h4>
+                      <p className="text-[11.5px] text-[#7c8ca1]">Keep linked design frames and tokens in agent scope</p>
                     </div>
                     <button
                       type="button"
@@ -786,22 +752,17 @@ export default function CreateProjectWizard({
                       aria-checked={project.intelligence.figma}
                       aria-label="Connect Figma context"
                       onClick={() => toggleIntelligence('figma')}
-                      className={`flex h-5 w-9 items-center rounded-full p-0.5 transition ${project.intelligence.figma ? 'justify-end bg-cyan-500' : 'justify-start bg-zinc-700'}`}
+                      className={`flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition ${project.intelligence.figma ? 'justify-end bg-[#12dce5]' : 'justify-start bg-[#334155]'}`}
                     >
-                      <span className={`h-4 w-4 rounded-full shadow ${project.intelligence.figma ? 'bg-white' : 'bg-zinc-400'}`} />
+                      <span className={`h-4 w-4 rounded-full ${project.intelligence.figma ? 'bg-[#070a12]' : 'bg-[#cbd5e1]'}`} />
                     </button>
                   </div>
 
                   {/* Setting 2 */}
-                  <div className={`flex items-center justify-between rounded-xl border p-3 ${project.intelligence.starterSpec ? 'border-cyan-500/30 bg-cyan-500/5' : 'border-white/10 bg-[#182130]'}`}>
-                    <div className="flex items-center gap-3">
-                      <div className={`flex h-8 w-8 items-center justify-center rounded-lg ${project.intelligence.starterSpec ? 'bg-cyan-500/20 text-cyan-400' : 'bg-zinc-800 text-zinc-400'}`}>
-                        <FileText className="h-4 w-4" />
-                      </div>
-                      <div>
-                        <h4 className="text-xs font-medium text-white">Generate starter specification</h4>
-                        <p className="text-[10px] text-zinc-400">Create an editable spec.md from your project configuration</p>
-                      </div>
+                  <div className="flex items-center justify-between gap-3 p-3.5">
+                    <div>
+                      <h4 className="text-[12.5px] font-medium text-[#f8fafc]">Generate starter specification</h4>
+                      <p className="text-[11.5px] text-[#7c8ca1]">Create an editable contract from your project setup</p>
                     </div>
                     <button
                       type="button"
@@ -809,22 +770,17 @@ export default function CreateProjectWizard({
                       aria-checked={project.intelligence.starterSpec}
                       aria-label="Generate starter specification"
                       onClick={() => toggleIntelligence('starterSpec')}
-                      className={`flex h-5 w-9 items-center rounded-full p-0.5 transition ${project.intelligence.starterSpec ? 'justify-end bg-cyan-500' : 'justify-start bg-zinc-700'}`}
+                      className={`flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition ${project.intelligence.starterSpec ? 'justify-end bg-[#12dce5]' : 'justify-start bg-[#334155]'}`}
                     >
-                      <span className={`h-4 w-4 rounded-full shadow ${project.intelligence.starterSpec ? 'bg-white' : 'bg-zinc-400'}`} />
+                      <span className={`h-4 w-4 rounded-full ${project.intelligence.starterSpec ? 'bg-[#070a12]' : 'bg-[#cbd5e1]'}`} />
                     </button>
                   </div>
 
                   {/* Setting 3 */}
-                  <div className={`flex items-center justify-between rounded-xl border p-3 ${project.intelligence.aiAgents ? 'border-cyan-500/30 bg-cyan-500/5' : 'border-white/10 bg-[#182130]'}`}>
-                    <div className="flex items-center gap-3">
-                      <div className={`flex h-8 w-8 items-center justify-center rounded-lg ${project.intelligence.aiAgents ? 'bg-cyan-500/20 text-cyan-400' : 'bg-zinc-800 text-zinc-400'}`}>
-                        <Bot className="h-4 w-4" />
-                      </div>
-                      <div>
-                        <h4 className="text-xs font-medium text-white">Prepare AI agent environment</h4>
-                        <p className="text-[10px] text-zinc-400">Enable agents to receive scoped tasks as soon as setup is complete</p>
-                      </div>
+                  <div className="flex items-center justify-between gap-3 p-3.5">
+                    <div>
+                      <h4 className="text-[12.5px] font-medium text-[#f8fafc]">Prepare AI agent environment</h4>
+                      <p className="text-[11.5px] text-[#7c8ca1]">Enable agents to run scoped tasks immediately</p>
                     </div>
                     <button
                       type="button"
@@ -832,9 +788,9 @@ export default function CreateProjectWizard({
                       aria-checked={project.intelligence.aiAgents}
                       aria-label="Prepare AI agent environment"
                       onClick={() => toggleIntelligence('aiAgents')}
-                      className={`flex h-5 w-9 items-center rounded-full p-0.5 transition ${project.intelligence.aiAgents ? 'justify-end bg-cyan-500' : 'justify-start bg-zinc-700'}`}
+                      className={`flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition ${project.intelligence.aiAgents ? 'justify-end bg-[#12dce5]' : 'justify-start bg-[#334155]'}`}
                     >
-                      <span className={`h-4 w-4 rounded-full shadow ${project.intelligence.aiAgents ? 'bg-white' : 'bg-zinc-400'}`} />
+                      <span className={`h-4 w-4 rounded-full ${project.intelligence.aiAgents ? 'bg-[#070a12]' : 'bg-[#cbd5e1]'}`} />
                     </button>
                   </div>
                 </div>
@@ -846,85 +802,74 @@ export default function CreateProjectWizard({
         {/* Step 4: Review */}
         {currentStep === 4 && (
           <div className="flex-1 flex flex-col">
-            <div className="mb-6">
-              <h2 className="text-lg font-semibold text-white">Review configuration</h2>
-              <p className="text-xs text-zinc-500">Review your choices before saving the project.</p>
+            <div className="mb-5 pb-4 border-b border-white/[0.07]">
+              <h2 className="text-[16px] font-semibold tracking-tight text-[#f8fafc]">Review configuration</h2>
+              <p className="mt-0.5 text-[12.5px] text-[#7c8ca1]">Confirm your settings before creating the project.</p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-px overflow-hidden rounded-lg border border-white/[0.08] bg-white/[0.07] mb-5">
               {/* Product Details Summary */}
-              <div className="rounded-xl border border-white/10 bg-[#182130] p-4">
+              <div className="bg-[#080c13] p-4">
                 <div className="flex items-center justify-between mb-3">
-                  <h3 className="text-xs font-medium text-white">Product details</h3>
-                  <button type="button" onClick={() => setCurrentStep(1)} className="text-[10px] text-cyan-400 hover:underline">Edit</button>
+                  <h3 className="text-[12px] font-semibold text-[#f8fafc]">Product details</h3>
+                  <button type="button" onClick={() => setCurrentStep(1)} className="text-[11.5px] text-[#12dce5] hover:underline">Edit</button>
                 </div>
-                <div className="space-y-2 text-[11px]">
-                  <div className="flex"><span className="w-24 shrink-0 text-zinc-500">Name</span><span className="break-words text-white">{projectName}</span></div>
-                  <div className="flex"><span className="w-24 shrink-0 text-zinc-500">Description</span><span className="break-words text-white">{project.description || 'No description provided'}</span></div>
-                  <div className="flex"><span className="w-24 shrink-0 text-zinc-500">Access</span><span className="text-cyan-400">{accessLabel}</span></div>
+                <div className="space-y-2 text-[12px]">
+                  <div className="flex"><span className="w-24 shrink-0 text-[#64748b]">Name</span><span className="break-words text-[#e2e8f0]">{projectName}</span></div>
+                  <div className="flex"><span className="w-24 shrink-0 text-[#64748b]">Description</span><span className="break-words text-[#94a3b8]">{project.description || 'None'}</span></div>
+                  <div className="flex"><span className="w-24 shrink-0 text-[#64748b]">Access</span><span className="text-[#12dce5]">{accessLabel}</span></div>
                 </div>
               </div>
 
               {/* Source Summary */}
-              <div className="rounded-xl border border-white/10 bg-[#182130] p-4">
+              <div className="bg-[#080c13] p-4">
                 <div className="flex items-center justify-between mb-3">
-                  <h3 className="text-xs font-medium text-white">Source</h3>
-                  <button type="button" onClick={() => setCurrentStep(2)} className="text-[10px] text-cyan-400 hover:underline">Edit</button>
+                  <h3 className="text-[12px] font-semibold text-[#f8fafc]">Source</h3>
+                  <button type="button" onClick={() => setCurrentStep(2)} className="text-[11.5px] text-[#12dce5] hover:underline">Edit</button>
                 </div>
-                <div className="space-y-2 text-[11px]">
-                  <div className="flex"><span className="w-24 shrink-0 text-zinc-500">Connection</span><span className="text-cyan-400">{sourceLabel}</span></div>
-                  {project.sourceType === 'github' && <div className="flex"><span className="w-24 shrink-0 text-zinc-500">Repository</span><span className="break-all text-white">{project.repositoryFullName || 'Not selected'}</span></div>}
-                  {project.sourceType === 'template' && <div className="flex"><span className="w-24 shrink-0 text-zinc-500">Template</span><span className="text-white">{project.template}</span></div>}
-                  <div className="flex"><span className="w-24 shrink-0 text-zinc-500">Branch</span><span className="text-white">{project.branch || 'main'}</span></div>
+                <div className="space-y-2 text-[12px]">
+                  <div className="flex"><span className="w-24 shrink-0 text-[#64748b]">Connection</span><span className="text-[#12dce5]">{sourceLabel}</span></div>
+                  {project.sourceType === 'github' && <div className="flex"><span className="w-24 shrink-0 text-[#64748b]">Repository</span><span className="break-all text-[#e2e8f0]">{project.repositoryFullName || 'Not selected'}</span></div>}
+                  {project.sourceType === 'template' && <div className="flex"><span className="w-24 shrink-0 text-[#64748b]">Template</span><span className="text-[#e2e8f0]">{project.template}</span></div>}
+                  <div className="flex"><span className="w-24 shrink-0 text-[#64748b]">Branch</span><span className="font-mono text-[#e2e8f0]">{project.branch || 'main'}</span></div>
                 </div>
               </div>
 
               {/* Stack Summary */}
-              <div className="rounded-xl border border-white/10 bg-[#182130] p-4">
+              <div className="bg-[#080c13] p-4">
                 <div className="flex items-center justify-between mb-3">
-                  <h3 className="text-xs font-medium text-white">Stack</h3>
-                  <button type="button" onClick={() => setCurrentStep(3)} className="text-[10px] text-cyan-400 hover:underline">Edit</button>
+                  <h3 className="text-[12px] font-semibold text-[#f8fafc]">Stack</h3>
+                  <button type="button" onClick={() => setCurrentStep(3)} className="text-[11.5px] text-[#12dce5] hover:underline">Edit</button>
                 </div>
-                <div className="space-y-2 text-[11px]">
-                  <div className="flex"><span className="w-24 shrink-0 text-zinc-500">Selected</span><span className="text-white">{project.technologies.join(' · ') || 'None'}</span></div>
-                  <div className="flex"><span className="w-24 shrink-0 text-zinc-500">Custom</span><span className="text-white">{project.customTechnologies.join(' · ') || 'None'}</span></div>
+                <div className="space-y-2 text-[12px]">
+                  <div className="flex"><span className="w-24 shrink-0 text-[#64748b]">Selected</span><span className="text-[#e2e8f0]">{project.technologies.join(' · ') || 'None'}</span></div>
+                  <div className="flex"><span className="w-24 shrink-0 text-[#64748b]">Custom</span><span className="text-[#e2e8f0]">{project.customTechnologies.join(' · ') || 'None'}</span></div>
                 </div>
               </div>
 
               {/* Intelligence Summary */}
-              <div className="rounded-xl border border-white/10 bg-[#182130] p-4">
+              <div className="bg-[#080c13] p-4">
                 <div className="flex items-center justify-between mb-3">
-                  <h3 className="text-xs font-medium text-white">Intelligence</h3>
-                  <button type="button" onClick={() => setCurrentStep(3)} className="text-[10px] text-cyan-400 hover:underline">Edit</button>
+                  <h3 className="text-[12px] font-semibold text-[#f8fafc]">Intelligence</h3>
+                  <button type="button" onClick={() => setCurrentStep(3)} className="text-[11.5px] text-[#12dce5] hover:underline">Edit</button>
                 </div>
-                <div className="space-y-2 text-[11px]">
-                  <div className="flex"><span className="w-24 text-zinc-500">Figma</span><span className={project.intelligence.figma ? 'text-cyan-400' : 'text-zinc-400'}>{project.intelligence.figma ? 'Enabled' : 'Disabled'}</span></div>
-                  <div className="flex"><span className="w-24 text-zinc-500">Starter spec</span><span className={project.intelligence.starterSpec ? 'text-cyan-400' : 'text-zinc-400'}>{project.intelligence.starterSpec ? 'Enabled' : 'Disabled'}</span></div>
-                  <div className="flex"><span className="w-24 text-zinc-500">AI agents</span><span className={project.intelligence.aiAgents ? 'text-cyan-400' : 'text-zinc-400'}>{project.intelligence.aiAgents ? 'Enabled' : 'Disabled'}</span></div>
+                <div className="space-y-2 text-[12px]">
+                  <div className="flex"><span className="w-24 text-[#64748b]">Figma</span><span className={project.intelligence.figma ? 'text-[#12dce5]' : 'text-[#64748b]'}>{project.intelligence.figma ? 'Enabled' : 'Disabled'}</span></div>
+                  <div className="flex"><span className="w-24 text-[#64748b]">Starter spec</span><span className={project.intelligence.starterSpec ? 'text-[#12dce5]' : 'text-[#64748b]'}>{project.intelligence.starterSpec ? 'Enabled' : 'Disabled'}</span></div>
+                  <div className="flex"><span className="w-24 text-[#64748b]">AI agents</span><span className={project.intelligence.aiAgents ? 'text-[#12dce5]' : 'text-[#64748b]'}>{project.intelligence.aiAgents ? 'Enabled' : 'Disabled'}</span></div>
                 </div>
               </div>
-            </div>
-
-            {/* What happens next */}
-            <div className="rounded-xl border border-white/5 bg-[#0e141d] p-4 mt-auto">
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-xs font-medium text-white">Configuration status</h3>
-                <span className="text-[10px] text-zinc-500">Saved when you create the project</span>
-              </div>
-              <p className="text-[10px] leading-relaxed text-zinc-400">
-                Project details, source settings, technology selections, and intelligence preferences will be sent to BuildrsHQ.
-              </p>
             </div>
           </div>
         )}
 
         {/* Footer Actions */}
-        <div className="mt-8 flex items-center justify-end gap-3 pt-4 border-t border-white/5">
+        <div className="mt-6 flex items-center justify-end gap-2.5 pt-4 border-t border-white/[0.07]">
           <button
             type="button"
             onClick={onClose}
             disabled={isSaving}
-            className="rounded-lg border border-white/10 px-4 py-2 text-xs font-semibold text-zinc-400 transition hover:bg-white/5 hover:text-white"
+            className="btn-workspace btn-secondary"
           >
             Cancel
           </button>
@@ -933,7 +878,7 @@ export default function CreateProjectWizard({
               type="button"
               onClick={prevStep}
               disabled={isSaving}
-              className="rounded-lg border border-white/10 px-4 py-2 text-xs font-semibold text-zinc-300 transition hover:bg-white/5 hover:text-white"
+              className="btn-workspace btn-secondary"
             >
               Back
             </button>
@@ -944,7 +889,7 @@ export default function CreateProjectWizard({
               type="button"
               onClick={nextStep}
               disabled={isSaving}
-              className="rounded-lg bg-cyan-400 px-6 py-2 text-xs font-bold text-slate-950 shadow-lg shadow-cyan-500/20 transition hover:bg-cyan-300"
+              className="btn-workspace btn-primary"
             >
               Next
             </button>
@@ -954,28 +899,28 @@ export default function CreateProjectWizard({
               onClick={handleFinishReview}
               type="button"
               disabled={isSaving}
-              className="inline-flex items-center gap-2 rounded-lg bg-cyan-400 px-6 py-2 text-xs font-bold text-slate-950 shadow-lg shadow-cyan-500/20 transition hover:bg-cyan-300 disabled:cursor-wait disabled:opacity-60"
+              className="btn-workspace btn-primary"
             >
-              {isSaving && <Loader2 className="h-3 w-3 animate-spin" />}
+              {isSaving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               {isSaving ? 'Creating project...' : 'Create project'}
             </button>
           )}
         </div>
         {submitError && (
-          <p role="alert" className="mt-3 text-right text-xs text-rose-400">{submitError}</p>
+          <p role="alert" className="mt-3 text-right text-[12px] text-[#ff9aa0]">{submitError}</p>
         )}
       </div>
 
       {/* Configuration confirmation */}
       {showConfigurationReady && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="w-full max-w-lg rounded-2xl border border-white/10 bg-[#0d1119] p-6 shadow-2xl">
-            <div className="flex items-center justify-between mb-6">
-              <div className="flex items-center gap-3">
-                <div className={`flex h-10 w-10 items-center justify-center rounded-full ${provisioningReady ? 'bg-emerald-500/20 text-emerald-400' : provisioningFailed ? 'bg-rose-500/20 text-rose-400' : 'bg-cyan-500/20 text-cyan-400'}`}>
-                  {provisioningReady ? <Check className="h-5 w-5" /> : provisioningFailed ? <X className="h-5 w-5" /> : <Loader2 className="h-5 w-5 animate-spin" />}
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4" role="dialog" aria-modal="true">
+          <div className="w-full max-w-lg rounded-lg border border-white/[0.1] bg-[#0e1420] p-5 shadow-2xl">
+            <div className="flex items-center justify-between mb-4 pb-3 border-b border-white/[0.07]">
+              <div className="flex items-center gap-2.5">
+                <div className={`flex h-7 w-7 items-center justify-center rounded-md ${provisioningReady ? 'bg-[#56e5a9]/15 text-[#56e5a9]' : provisioningFailed ? 'bg-[#ff6b72]/15 text-[#ff9aa0]' : 'bg-[#12dce5]/15 text-[#12dce5]'}`}>
+                  {provisioningReady ? <Check className="h-4 w-4" /> : provisioningFailed ? <X className="h-4 w-4" /> : <Loader2 className="h-4 w-4 animate-spin" />}
                 </div>
-                <h2 className="text-lg font-semibold text-white">
+                <h2 className="text-[15px] font-semibold text-[#f8fafc]">
                   {provisioningReady ? 'Project ready' : provisioningFailed ? 'Setup needs attention' : 'Creating project workspace'}
                 </h2>
               </div>
@@ -983,13 +928,13 @@ export default function CreateProjectWizard({
                 type="button"
                 onClick={() => createdProject ? onCreated?.(createdProject) : setShowConfigurationReady(false)}
                 aria-label={createdProject ? 'Open project' : 'Close confirmation'}
-                className="text-zinc-500 hover:text-white"
+                className="text-[#64748b] hover:text-white"
               >
-                <X className="h-5 w-5" />
+                <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="mb-4 rounded-xl border border-white/5 bg-[#182130] p-4">
+            <div className="mb-4 rounded-md border border-white/[0.07] bg-[#080c13] p-3.5">
               <div className="mb-3 flex items-center justify-between gap-3">
                 <h3 className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Setup status</h3>
                 <span className={`text-[10px] font-medium ${provisioningReady ? 'text-emerald-400' : provisioningFailed ? 'text-rose-400' : 'text-cyan-400'}`}>
@@ -1015,8 +960,8 @@ export default function CreateProjectWizard({
               )}
             </div>
 
-            <div className="mb-6 rounded-xl border border-white/5 bg-[#182130] p-4">
-              <h3 className="mb-3 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Project configuration</h3>
+            <div className="mb-5 rounded-md border border-white/[0.07] bg-[#080c13] p-4">
+              <h3 className="mb-3 font-mono text-[10.5px] font-semibold uppercase tracking-wider text-[#64748b]">Project configuration</h3>
               <div className="space-y-3 text-xs">
                 <div className="flex justify-between gap-4"><span className="text-zinc-400">Name</span><span className="text-right font-medium text-white">{createdProject?.name || projectName}</span></div>
                 <div className="flex justify-between gap-4"><span className="shrink-0 text-zinc-400">Stack</span><span className="text-right text-white">{selectedTechnologies.join(' · ') || 'None selected'}</span></div>
@@ -1029,12 +974,12 @@ export default function CreateProjectWizard({
               <p role="alert" className="mb-4 text-xs text-rose-400">{submitError}</p>
             )}
 
-            <div className="flex justify-end gap-3">
+            <div className="flex justify-end gap-2.5">
               {(provisioningFailed || provisioningNotStarted) && (
                 <button
                   onClick={retryProvisioning}
                   disabled={retryingProvisioning}
-                  className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-4 py-2 text-xs font-semibold text-zinc-300 transition hover:bg-white/5 disabled:cursor-wait disabled:opacity-60"
+                  className="btn-workspace btn-secondary"
                 >
                   <RefreshCw className={`h-3 w-3 ${retryingProvisioning ? 'animate-spin' : ''}`} />
                   {retryingProvisioning ? 'Starting...' : provisioningNotStarted ? 'Start setup' : 'Retry setup'}
@@ -1043,7 +988,7 @@ export default function CreateProjectWizard({
               <button
                 ref={focusTargetRef}
                 onClick={() => onCreated?.(createdProject)}
-                className="rounded-lg bg-cyan-400 px-4 py-2 text-xs font-bold text-slate-950 transition hover:bg-cyan-300"
+                className="btn-workspace btn-primary"
               >
                 {provisioningReady ? 'Open project' : provisioningBusy ? 'Continue in background' : 'Open project'}
               </button>
@@ -1051,6 +996,7 @@ export default function CreateProjectWizard({
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

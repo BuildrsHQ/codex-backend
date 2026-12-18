@@ -5,6 +5,7 @@ import AuthGuard from '../components/AuthGuard';
 import useAuthStore from '../store/authStore';
 import { apiFetch, projectApi, companyApi, normalizeCompanies, peekApiCache } from '../lib/api';
 import { subscribeRealtimeDomain } from '../lib/realtimeClient';
+import CustomSelect from '../components/CustomSelect';
 import {
   Send,
   Clock,
@@ -584,42 +585,36 @@ export default function Standup() {
                     </div>
 
                     <div className="workspace-card">
-                      <div className="workspace-card-header flex items-center gap-2.5">
-                        <span className="card-ico">
-                          <MessageSquare className="w-4 h-4" />
-                        </span>
+                      <div className="workspace-card-header flex items-center justify-between gap-2.5">
                         <h2 className="workspace-card-title">Post To</h2>
                       </div>
                       <div className="workspace-card-body space-y-4">
                         <div>
                           <label className="ws-label">Company</label>
-                          <select
-                            className="ws-select"
+                          <CustomSelect
+                            ariaLabel="Company"
                             value={selectedCompany}
-                            onChange={(e) => setSelectedCompany(e.target.value)}
-                          >
-                            {companies.length === 0 && <option value="">No companies</option>}
-                            {companies.map((c) => (
-                              <option key={c._id} value={c._id}>
-                                {c.name}
-                              </option>
-                            ))}
-                          </select>
+                            placeholder="No companies"
+                            onChange={(val) => setSelectedCompany(val)}
+                            options={
+                              companies.length === 0
+                                ? [{ value: '', label: 'No companies' }]
+                                : companies.map((c) => ({ value: c._id, label: c.name }))
+                            }
+                          />
                         </div>
                         <div>
                           <label className="ws-label">Channel</label>
-                          <select
-                            className="ws-select"
+                          <CustomSelect
+                            ariaLabel="Channel"
                             value={selectedChannel}
-                            onChange={(e) => setSelectedChannel(e.target.value)}
-                          >
-                            <option value="">Select a channel</option>
-                            {channels.map((ch) => (
-                              <option key={ch._id} value={ch._id}>
-                                {ch.name}
-                              </option>
-                            ))}
-                          </select>
+                            placeholder="Select a channel"
+                            onChange={(val) => setSelectedChannel(val)}
+                            options={[
+                              { value: '', label: 'Select a channel' },
+                              ...channels.map((ch) => ({ value: ch._id, label: `# ${ch.name}` })),
+                            ]}
+                          />
                         </div>
                       </div>
                     </div>
@@ -635,41 +630,37 @@ export default function Standup() {
                     <b>Rhythm</b> · your standup practice
                   </div>
                 </div>
-                <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
-                  <div className="dash-kpi dash-kpi-blue dash-kpi-link" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
+                <div className="grid grid-cols-2 xl:grid-cols-4 gap-px overflow-hidden rounded-lg border border-white/[0.08] bg-white/[0.06]">
+                  <div className="dash-kpi dash-kpi-link" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
                     <div className="dash-kpi-head">
                       <span className="dash-kpi-eyebrow">Standups Logged</span>
-                      <span className="dash-kpi-ico"><History className="w-4 h-4" /></span>
                     </div>
                     <div className="dash-kpi-value">{pastStandups.length}</div>
                     <div className="dash-kpi-meta-row">
                       <span className="dash-kpi-meta">{todayCount} today</span>
                     </div>
                   </div>
-                  <div className="dash-kpi dash-kpi-green dash-kpi-link" onClick={() => { window.location.href = '/tasks'; }}>
+                  <div className="dash-kpi dash-kpi-link" onClick={() => { window.location.href = '/tasks'; }}>
                     <div className="dash-kpi-head">
                       <span className="dash-kpi-eyebrow">Tasks Available</span>
-                      <span className="dash-kpi-ico"><ListTodo className="w-4 h-4" /></span>
                     </div>
                     <div className="dash-kpi-value">{tasks.length}</div>
                     <div className="dash-kpi-meta-row">
                       <span className="dash-kpi-meta">{selectedTasks.length} linked to this standup</span>
                     </div>
                   </div>
-                  <div className="dash-kpi dash-kpi-orange">
+                  <div className="dash-kpi">
                     <div className="dash-kpi-head">
                       <span className="dash-kpi-eyebrow">Workspaces</span>
-                      <span className="dash-kpi-ico"><Building2 className="w-4 h-4" /></span>
                     </div>
                     <div className="dash-kpi-value">{companies.length}</div>
                     <div className="dash-kpi-meta-row">
                       <span className="dash-kpi-meta">where you post</span>
                     </div>
                   </div>
-                  <div className="dash-kpi dash-kpi-purple dash-kpi-link" onClick={() => { window.location.href = '/settings#integrations'; }}>
+                  <div className="dash-kpi dash-kpi-link" onClick={() => { window.location.href = '/settings#integrations'; }}>
                     <div className="dash-kpi-head">
                       <span className="dash-kpi-eyebrow">Channels</span>
-                      <span className="dash-kpi-ico"><MessageSquare className="w-4 h-4" /></span>
                     </div>
                     <div className="dash-kpi-value">{channels.length}</div>
                     <div className="dash-kpi-meta-row">

@@ -22,6 +22,7 @@ import {
 import AuthGuard from '../../components/AuthGuard';
 import Sidebar from '../../components/Sidebar';
 import Breadcrumbs from '../../components/Breadcrumbs';
+import CustomSelect from '../../components/CustomSelect';
 import BrandIcon from '../../components/BrandIcon';
 import {
   AgentCoreGlyph,
@@ -123,8 +124,8 @@ function TaskDetailSkeleton() {
         </div>
       </div>
 
-      <div className="flex items-center gap-3 rounded-xl border border-white/[0.08] bg-[#101d2c]/90 px-4 py-3">
-        <div className="h-10 w-10 shrink-0 animate-pulse rounded-full bg-white/[0.07]" />
+      <div className="flex items-center gap-3 rounded-lg border border-white/[0.08] bg-[#0f1521] px-4 py-3">
+        <div className="h-9 w-9 shrink-0 animate-pulse rounded-full bg-white/[0.07]" />
         <div className="flex-1 space-y-2">
           <div className="h-3.5 w-32 animate-pulse rounded bg-white/[0.08]" />
           <div className="h-3 w-72 max-w-full animate-pulse rounded bg-white/[0.05]" />
@@ -651,12 +652,36 @@ export default function TaskDetails() {
                           <label>Title<input value={draft.title} onChange={(event) => setDraft((current) => ({ ...current, title: event.target.value }))} required maxLength={180} /></label>
                           <label>Description<textarea value={draft.description} onChange={(event) => setDraft((current) => ({ ...current, description: event.target.value }))} rows={4} /></label>
                           <div className="tsk-edit-fields">
-                            <label>Status<select value={draft.status} onChange={(event) => setDraft((current) => ({ ...current, status: event.target.value }))}>
-                              <option value="backlog">To do</option><option value="in_progress">In progress</option><option value="in_review">Review</option><option value="blocked">Blocked</option><option value="done">Done</option>
-                            </select></label>
-                            <label>Priority<select value={draft.priority} onChange={(event) => setDraft((current) => ({ ...current, priority: event.target.value }))}>
-                              <option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="critical">Critical</option><option value="urgent">Urgent</option>
-                            </select></label>
+                            <div className="flex flex-col gap-1.5 text-[12px] font-medium text-[#cbd5e1]">
+                              <span>Status</span>
+                              <CustomSelect
+                                ariaLabel="Task status"
+                                value={draft.status}
+                                onChange={(val) => setDraft((current) => ({ ...current, status: val }))}
+                                options={[
+                                  { value: 'backlog', label: 'To do' },
+                                  { value: 'in_progress', label: 'In progress' },
+                                  { value: 'in_review', label: 'Review' },
+                                  { value: 'blocked', label: 'Blocked' },
+                                  { value: 'done', label: 'Done' },
+                                ]}
+                              />
+                            </div>
+                            <div className="flex flex-col gap-1.5 text-[12px] font-medium text-[#cbd5e1]">
+                              <span>Priority</span>
+                              <CustomSelect
+                                ariaLabel="Task priority"
+                                value={draft.priority}
+                                onChange={(val) => setDraft((current) => ({ ...current, priority: val }))}
+                                options={[
+                                  { value: 'low', label: 'Low' },
+                                  { value: 'medium', label: 'Medium' },
+                                  { value: 'high', label: 'High' },
+                                  { value: 'critical', label: 'Critical' },
+                                  { value: 'urgent', label: 'Urgent' },
+                                ]}
+                              />
+                            </div>
                           </div>
                           <div className="tsk-edit-actions">
                             <button type="button" className="tsk-edit-cancel" onClick={() => setEditing(false)} disabled={saving}>Cancel</button>
@@ -807,14 +832,9 @@ export default function TaskDetails() {
           >
             <section className="tsk-delegate-modal" role="dialog" aria-modal="true" aria-labelledby="tsk-delegate-title">
               <header className="tsk-delegate-header">
-                <div className="flex items-start gap-3">
-                  <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#12dce5]/25 bg-[#12dce5]/10">
-                    <AgentCoreGlyph className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <h2 id="tsk-delegate-title">Delegate to AI</h2>
-                    <p>Give your agent the context it needs to finish this task.</p>
-                  </div>
+                <div>
+                  <h2 id="tsk-delegate-title">Delegate to AI</h2>
+                  <p>Give your agent the context it needs to finish this task.</p>
                 </div>
                 <button type="button" className="tsk-delegate-close" onClick={() => setDelegateOpen(false)} disabled={delegating} aria-label="Close delegate dialog">
                   <X className="w-4 h-4" />

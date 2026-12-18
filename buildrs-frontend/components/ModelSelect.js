@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '../lib/api';
 import { subscribeRealtimeDomain } from '../lib/realtimeClient';
+import CustomSelect from './CustomSelect';
 
 export const MODEL_PREFERENCE_KEY = 'buildrs-ai-model-preference';
 
@@ -101,26 +102,25 @@ export default function ModelSelect({ value, onChange, id = 'ai-model', disabled
 
   return (
     <div className="tsk-model-select">
-      <label className="tsk-delegate-field" htmlFor={id}>
-        AI model
-        <select
+      <div className="tsk-delegate-field">
+        <label htmlFor={id} className="mb-1.5 block">AI model</label>
+        <CustomSelect
           id={id}
+          ariaLabel="AI model"
           value={selectedKey}
           disabled={disabled || loading || !options.length}
-          onChange={(event) => {
-            const next = options.find((option) => `${option.provider}::${option.model}` === event.target.value);
+          placeholder={loading ? 'Loading models…' : !options.length ? 'No AI providers are configured' : 'Select model'}
+          options={options.map((option) => ({
+            value: `${option.provider}::${option.model}`,
+            label: formatModelDisplayName(option.model, option.providerName),
+            hint: option.provider,
+          }))}
+          onChange={(val) => {
+            const next = options.find((option) => `${option.provider}::${option.model}` === val);
             if (next) onChange({ provider: next.provider, model: next.model });
           }}
-        >
-          {loading && <option value="">Loading models…</option>}
-          {!loading && !options.length && <option value="">No AI providers are configured</option>}
-          {!loading && options.map((option) => (
-            <option key={`${option.provider}::${option.model}`} value={`${option.provider}::${option.model}`}>
-              {formatModelDisplayName(option.model, option.providerName)}
-            </option>
-          ))}
-        </select>
-      </label>
+        />
+      </div>
       {error ? (
         <p className="tsk-model-select-error">{error}</p>
       ) : (

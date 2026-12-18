@@ -7,8 +7,8 @@ export default function ModernHeaderPage() {
         <title>Modern Header - BuildrsHQ</title>
         <link rel="icon" href="/buildrs.png" />
       </Head>
-      <div className="min-h-screen bg-navy flex items-center justify-center">
-        <p className="text-gray-400">Modern header component preview is not needed as a standalone page.</p>
+      <div className="min-h-screen bg-[#0b0f17] flex items-center justify-center">
+        <p className="text-[#8b98aa] text-sm">Modern header component preview is not needed as a standalone page.</p>
       </div>
     </>
   );

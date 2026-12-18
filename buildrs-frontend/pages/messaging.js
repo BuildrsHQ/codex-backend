@@ -10,6 +10,7 @@ import { useCurrentCompany, NoWorkspaceEmptyState } from '../hooks/useCurrentCom
 import { getTierLimits, normalizeTier } from '../lib/tier';
 import { getAvatarUrl, handleAvatarError } from '../lib/utils';
 import { MessageSquare, Plus, Send, Hash, X, Building2, Loader2, ArrowUpRight } from 'lucide-react';
+import CustomSelect from '../components/CustomSelect';
 
 export default function Messaging() {
   const user = useAuthStore((s) => s.user);
@@ -424,7 +425,6 @@ export default function Messaging() {
                             disabled={!newMessage.trim() || isReadOnlyChannel}
                             className="btn-workspace btn-primary"
                             title="Send"
-                            style={{ minHeight: '46px' }}
                           >
                             <Send className="w-4 h-4" />
                           </button>
@@ -487,15 +487,16 @@ export default function Messaging() {
               </div>
               <div>
                 <label className="ws-label">Type</label>
-                <select
+                <CustomSelect
+                  ariaLabel="Channel type"
                   value={newChannelType}
-                  onChange={(e) => setNewChannelType(e.target.value)}
-                  className="ws-select"
-                >
-                  <option value="public">Public</option>
-                  <option value="private">Private</option>
-                  <option value="announcement">Announcement</option>
-                </select>
+                  onChange={(val) => setNewChannelType(val)}
+                  options={[
+                    { value: 'public', label: 'Public' },
+                    { value: 'private', label: 'Private' },
+                    { value: 'announcement', label: 'Announcement' },
+                  ]}
+                />
                 <p className="text-muted text-xs mt-1.5">
                   {newChannelType === 'announcement'
                     ? 'Everyone in the workspace can read it; only channel admins can post.'

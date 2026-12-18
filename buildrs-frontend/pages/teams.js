@@ -8,6 +8,7 @@ import { apiFetch, normalizeCompanies, peekApiCache } from '../lib/api';
 import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 import { getTierLimits, normalizeTier } from '../lib/tier';
 import { getAvatarUrl, handleAvatarError } from '../lib/utils';
+import CustomSelect from '../components/CustomSelect';
 import {
   Plus,
   Users,
@@ -25,9 +26,9 @@ import {
 
 const ROLE_TINTS = {
   owner: { bg: 'rgba(229, 184, 74, 0.12)', text: '#e5b84a' },
-  admin: { bg: 'rgba(138,56,245,0.12)', text: '#8a38f5' },
+  admin: { bg: 'rgba(18, 220, 229, 0.12)', text: '#12dce5' },
   member: { bg: 'rgba(154,174,186,0.1)', text: '#9aaeba' },
-  viewer: { bg: 'rgba(18,220,229,0.1)', text: '#12dce5' },
+  viewer: { bg: 'rgba(86, 229, 169, 0.12)', text: '#56e5a9' },
 };
 
 export default function Teams() {
@@ -511,16 +512,16 @@ function EmptyState({ onCreateClick }) {
     <div className="workspace-card">
       <div className="workspace-card-body">
         <div className="dash-empty">
-          <div className="dash-empty-ico" style={{ width: 52, height: 52 }}>
-            <Users className="w-6 h-6" />
+          <div className="dash-empty-ico" style={{ width: 38, height: 38 }}>
+            <Users className="w-4 h-4" />
           </div>
-          <p className="dash-empty-title" style={{ fontSize: '0.95rem', marginBottom: '0.35rem' }}>No teams yet</p>
+          <p className="dash-empty-title" style={{ fontSize: '0.9rem', marginBottom: '0.35rem' }}>No teams yet</p>
           <p className="dash-empty-sub">
             Create your first team to start collaborating with your members.
           </p>
           <button
             type="button"
-            className="btn-workspace btn-primary mt-5"
+            className="btn-workspace btn-primary mt-4"
             onClick={onCreateClick}
           >
             <Plus className="w-4 h-4" />
@@ -568,18 +569,13 @@ function CreateTeamModal({ onClose, onCreated }) {
   return (
     <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-[9999] p-4" onClick={onClose}>
       <div
-        className="ws-modal p-8 max-w-md w-full"
+        className="ws-modal p-6 max-w-md w-full"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex justify-between items-center mb-6">
-          <div className="flex items-center gap-2.5">
-            <span className="card-ico">
-              <Plus className="w-4 h-4" />
-            </span>
-            <h3 className="ws-modal-title">Create Team</h3>
-          </div>
+        <div className="flex justify-between items-center mb-5 border-b border-white/[0.06] pb-3.5">
+          <h3 className="ws-modal-title">Create Team</h3>
           <button type="button" onClick={onClose} className="text-figma-text-ghost hover:text-figma-text">
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
@@ -644,7 +640,11 @@ function InviteMemberModal({ companies, selectedCompanyId, onClose }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!email.trim() || !companyId) return;
+    if (!email.trim()) return;
+    if (!companyId) {
+      setError('Please select a team.');
+      return;
+    }
 
     setSubmitting(true);
     setError(null);
@@ -675,18 +675,13 @@ function InviteMemberModal({ companies, selectedCompanyId, onClose }) {
   return (
     <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-[9999] p-4" onClick={onClose}>
       <div
-        className="ws-modal p-8 max-w-md w-full"
+        className="ws-modal p-6 max-w-md w-full"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex justify-between items-center mb-6">
-          <div className="flex items-center gap-2.5">
-            <span className="card-ico" style={{ background: 'rgba(18,220,229,0.09)', borderColor: 'rgba(18,220,229,0.22)', color: '#12dce5' }}>
-              <Send className="w-4 h-4" />
-            </span>
-            <h3 className="ws-modal-title">Invite Member</h3>
-          </div>
+        <div className="flex justify-between items-center mb-5 border-b border-white/[0.06] pb-3.5">
+          <h3 className="ws-modal-title">Invite Member</h3>
           <button type="button" onClick={onClose} className="text-figma-text-ghost hover:text-figma-text">
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
@@ -706,19 +701,16 @@ function InviteMemberModal({ companies, selectedCompanyId, onClose }) {
         <form onSubmit={handleSubmit}>
           <div className="mb-4">
             <label className="ws-label">Team *</label>
-            <select
-              required
+            <CustomSelect
+              ariaLabel="Team"
               value={companyId}
-              onChange={(e) => setCompanyId(e.target.value)}
-              className="ws-select"
-            >
-              <option value="">Select a team</option>
-              {companies.map((c) => (
-                <option key={c._id} value={c._id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
+              placeholder="Select a team"
+              onChange={(val) => setCompanyId(val)}
+              options={[
+                { value: '', label: 'Select a team' },
+                ...companies.map((c) => ({ value: c._id, label: c.name })),
+              ]}
+            />
           </div>
           <div className="mb-4">
             <label className="ws-label">Email *</label>
@@ -733,14 +725,15 @@ function InviteMemberModal({ companies, selectedCompanyId, onClose }) {
           </div>
           <div className="mb-4">
             <label className="ws-label">Role</label>
-            <select
+            <CustomSelect
+              ariaLabel="Role"
               value={role}
-              onChange={(e) => setRole(e.target.value)}
-              className="ws-select"
-            >
-              <option value="member">Member</option>
-              <option value="admin">Admin</option>
-            </select>
+              onChange={(val) => setRole(val)}
+              options={[
+                { value: 'member', label: 'Member' },
+                { value: 'admin', label: 'Admin' },
+              ]}
+            />
           </div>
           <div className="flex gap-3 justify-end mt-6">
             <button
@@ -799,16 +792,11 @@ function CompanySettingsModal({ company, onClose, onUpdated }) {
 
   return (
     <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-[9999] p-4" onClick={onClose}>
-      <div className="ws-modal p-8 max-w-lg w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-        <div className="flex justify-between items-center mb-6">
-          <div className="flex items-center gap-2.5">
-            <span className="card-ico">
-              <Settings className="w-4 h-4" />
-            </span>
-            <h3 className="ws-modal-title">Team Settings</h3>
-          </div>
+      <div className="ws-modal p-6 max-w-lg w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+        <div className="flex justify-between items-center mb-5 border-b border-white/[0.06] pb-3.5">
+          <h3 className="ws-modal-title">Team Settings</h3>
           <button type="button" onClick={onClose} className="text-figma-text-ghost hover:text-figma-text">
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
@@ -846,10 +834,15 @@ function CompanySettingsModal({ company, onClose, onUpdated }) {
             </label>
             <div>
               <label className="ws-label">Default role for new members</label>
-              <select value={defaultRole} onChange={(e) => setDefaultRole(e.target.value)} className="ws-select">
-                <option value="member">Member</option>
-                <option value="viewer">Viewer</option>
-              </select>
+              <CustomSelect
+                ariaLabel="Default role for new members"
+                value={defaultRole}
+                onChange={(val) => setDefaultRole(val)}
+                options={[
+                  { value: 'member', label: 'Member' },
+                  { value: 'viewer', label: 'Viewer' },
+                ]}
+              />
             </div>
           </div>
           <div className="flex gap-3 justify-end mt-6">

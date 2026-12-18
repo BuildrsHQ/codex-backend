@@ -12,14 +12,14 @@ const styles = {
   success: 'bg-green-500/10 border-green-500/30 text-green-400',
   error: 'bg-red-500/10 border-red-500/30 text-red-400',
   warning: 'bg-yellow-500/10 border-yellow-500/30 text-yellow-400',
-  info: 'bg-blue-500/10 border-blue-500/30 text-blue-400',
+  info: 'bg-[#12dce5]/10 border-[#12dce5]/30 text-[#12dce5]',
 };
 
 const iconColors = {
   success: 'text-green-400',
   error: 'text-red-400',
   warning: 'text-yellow-400',
-  info: 'text-blue-400',
+  info: 'text-[#12dce5]',
 };
 
 export function Toast({ toast, onClose }) {

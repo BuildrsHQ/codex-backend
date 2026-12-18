@@ -25,7 +25,6 @@ import {
 } from 'lucide-react';
 import Sidebar from '../components/Sidebar';
 import AuthGuard from '../components/AuthGuard';
-import BuildrsMascot from '../components/BuildrsMascot';
 import { LivePipelineStrip, LiveSignalWave, LiveStatusOrb } from '../components/LiveTelemetry';
 import { AgentCoreGlyph, BlueprintRepoGlyph } from '../components/DashboardIcons';
 import useAuthStore from '../store/authStore';
@@ -798,11 +797,11 @@ export function getModelRoleDescription(modelId) {
 }
 
 export function getModelRoleBadge(modelId) {
-  if (!modelId) return { label: 'Recommended', color: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/30' };
-  if (modelId.includes('sonnet')) return { label: 'Recommended', color: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/30' };
-  if (modelId.includes('haiku')) return { label: 'Fast & Efficient', color: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' };
-  if (modelId.includes('opus') || modelId.includes('fable')) return { label: 'Deep Reasoning', color: 'bg-purple-500/15 text-purple-400 border-purple-500/30' };
-  return { label: 'Standard', color: 'bg-slate-700/30 text-slate-300 border-slate-600/30' };
+  if (!modelId) return { label: 'Recommended', color: 'bg-[#12dce5]/10 text-[#12dce5] border-[#12dce5]/25' };
+  if (modelId.includes('sonnet')) return { label: 'Recommended', color: 'bg-[#12dce5]/10 text-[#12dce5] border-[#12dce5]/25' };
+  if (modelId.includes('haiku')) return { label: 'Fast & Efficient', color: 'bg-[#56e5a9]/10 text-[#56e5a9] border-[#56e5a9]/25' };
+  if (modelId.includes('opus') || modelId.includes('fable')) return { label: 'Deep Reasoning', color: 'bg-[#e5b84a]/10 text-[#e5b84a] border-[#e5b84a]/25' };
+  return { label: 'Standard', color: 'bg-white/[0.05] text-[#cbd5e1] border-white/[0.1]' };
 }
 
 function ModelPicker({ current, onClose, onSave }) {
@@ -865,29 +864,29 @@ function ModelPicker({ current, onClose, onSave }) {
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
       <div
-        className="relative flex flex-col w-full max-w-2xl max-h-[85vh] rounded-2xl border border-[#1b2b3e] bg-[#080d16] text-[#e8f3f7] shadow-[0_16px_50px_rgba(0,0,0,0.85)] overflow-hidden"
+        className="relative flex flex-col w-full max-w-2xl max-h-[85vh] rounded-lg border border-white/[0.11] bg-[#0e1420] text-[#e8f3f7] shadow-[0_24px_60px_rgba(0,0,0,0.72)] overflow-hidden"
         role="dialog"
         aria-modal="true"
         aria-labelledby="model-picker-title"
       >
         {/* Modal Header */}
-        <div className="flex items-start justify-between border-b border-white/[0.08] px-6 py-5 bg-[#0a111c]">
+        <div className="flex items-start justify-between border-b border-white/[0.08] px-6 py-4 bg-[#080c13]">
           <div>
             <div className="flex items-center gap-2 mb-1">
-              <span className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-[#12dce5] font-semibold">
+              <span className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#12dce5] font-semibold">
                 AI MODEL REGISTRY
               </span>
             </div>
-            <h2 id="model-picker-title" className="text-xl font-bold text-white tracking-tight">
+            <h2 id="model-picker-title" className="text-[16px] font-semibold text-[#f8fafc] tracking-tight">
               Change AI Model
             </h2>
-            <p className="text-[13px] text-slate-400 mt-1">
+            <p className="text-[12.5px] text-[#7c8ca1] mt-0.5">
               Select the active LLM engine for agent planning, code writing, and automated task execution.
             </p>
           </div>
           <button
             type="button"
-            className="flex items-center justify-center w-8 h-8 rounded-lg border border-slate-700/50 bg-slate-800/40 text-slate-400 hover:text-white hover:border-slate-600 transition cursor-pointer"
+            className="flex items-center justify-center w-7 h-7 rounded-md border border-white/[0.08] bg-[#0f1521] text-[#7c8ca1] hover:text-white hover:border-white/[0.2] transition cursor-pointer"
             onClick={onClose}
             aria-label="Close model picker"
           >
@@ -896,13 +895,13 @@ function ModelPicker({ current, onClose, onSave }) {
         </div>
 
         {/* Filter Pills */}
-        <div className="flex items-center gap-2 px-6 py-3 border-b border-white/[0.05] bg-[#070c14]">
+        <div className="flex items-center gap-1.5 px-6 py-2.5 border-b border-white/[0.06] bg-[#080c13]">
           <button
             type="button"
             className={`px-3 py-1 rounded-md text-xs font-medium transition cursor-pointer ${
               activeCategory === 'all'
-                ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/40'
-                : 'text-slate-400 hover:text-white border border-transparent'
+                ? 'bg-[#12dce5]/12 text-[#12dce5] border border-[#12dce5]/30'
+                : 'text-[#7c8ca1] hover:text-white border border-transparent'
             }`}
             onClick={() => setActiveCategory('all')}
           >
@@ -912,8 +911,8 @@ function ModelPicker({ current, onClose, onSave }) {
             type="button"
             className={`px-3 py-1 rounded-md text-xs font-medium transition cursor-pointer ${
               activeCategory === 'cloud'
-                ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/40'
-                : 'text-slate-400 hover:text-white border border-transparent'
+                ? 'bg-[#12dce5]/12 text-[#12dce5] border border-[#12dce5]/30'
+                : 'text-[#7c8ca1] hover:text-white border border-transparent'
             }`}
             onClick={() => setActiveCategory('cloud')}
           >
@@ -924,8 +923,8 @@ function ModelPicker({ current, onClose, onSave }) {
               type="button"
               className={`px-3 py-1 rounded-md text-xs font-medium transition cursor-pointer ${
                 activeCategory === 'local'
-                  ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/40'
-                  : 'text-slate-400 hover:text-white border border-transparent'
+                  ? 'bg-[#12dce5]/12 text-[#12dce5] border border-[#12dce5]/30'
+                  : 'text-[#7c8ca1] hover:text-white border border-transparent'
               }`}
               onClick={() => setActiveCategory('local')}
             >
@@ -936,7 +935,7 @@ function ModelPicker({ current, onClose, onSave }) {
 
         {/* Error Alert */}
         {error && (
-          <div className="mx-6 mt-4 p-3 rounded-lg border border-red-500/30 bg-red-950/20 text-red-400 text-xs flex items-center gap-2">
+          <div className="mx-6 mt-4 p-3 rounded-lg border border-[#ff8189]/30 bg-[#ff8189]/[0.07] text-[#ffb3b8] text-xs flex items-center gap-2">
             <AlertCircle size={15} />
             <span>{error}</span>
           </div>
@@ -945,12 +944,12 @@ function ModelPicker({ current, onClose, onSave }) {
         {/* Model Cards List */}
         <div className="flex-1 overflow-y-auto px-6 py-4 space-y-5">
           {loading ? (
-            <div className="flex flex-col items-center justify-center py-16 gap-3 text-slate-400">
-              <Loader2 size={24} className="animate-spin text-cyan-400" />
+            <div className="flex flex-col items-center justify-center py-16 gap-3 text-[#7c8ca1]">
+              <Loader2 size={22} className="animate-spin text-[#12dce5]" />
               <p className="text-xs">Fetching verified models from provider registry…</p>
             </div>
           ) : filteredProviders.length === 0 ? (
-            <div className="py-12 text-center text-slate-400 text-sm">
+            <div className="py-12 text-center text-[#7c8ca1] text-sm">
               No matching AI models found.
             </div>
           ) : (
@@ -959,20 +958,20 @@ function ModelPicker({ current, onClose, onSave }) {
               const isLocal = provider.type === 'local';
               return (
                 <div key={provider.key} className="space-y-2.5">
-                  <div className="flex items-center justify-between pb-1 border-b border-white/[0.04]">
+                  <div className="flex items-center justify-between pb-1.5 border-b border-white/[0.06]">
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                      <span className="font-mono text-[10.5px] font-semibold uppercase tracking-wider text-[#94a3b8]">
                         {provider.name || provider.key}
                       </span>
-                      <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full border ${
+                      <span className={`font-mono text-[10px] font-medium px-1.5 py-0.5 rounded border ${
                         isLocal
-                          ? 'border-emerald-500/30 bg-emerald-950/30 text-emerald-400'
-                          : 'border-cyan-500/30 bg-cyan-950/30 text-cyan-400'
+                          ? 'border-[#56e5a9]/25 bg-[#56e5a9]/10 text-[#56e5a9]'
+                          : 'border-[#12dce5]/25 bg-[#12dce5]/10 text-[#12dce5]'
                       }`}>
                         {isLocal ? 'Local / Private' : 'Cloud'}
                       </span>
                       {provider.byom && (
-                        <span className="font-mono text-[9.5px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded border border-cyan-500/30 bg-cyan-500/10 text-cyan-300">
+                        <span className="font-mono text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded border border-[#12dce5]/25 bg-[#12dce5]/10 text-[#12dce5]">
                           BYOM
                         </span>
                       )}
@@ -989,10 +988,10 @@ function ModelPicker({ current, onClose, onSave }) {
                       return (
                         <div
                           key={`${provider.key}-${model}`}
-                          className={`relative flex items-start gap-3.5 p-3.5 rounded-xl border cursor-pointer transition-all ${
+                          className={`relative flex items-start gap-3 p-3.5 rounded-lg border cursor-pointer transition ${
                             isSelected
-                              ? 'border-cyan-400/60 bg-[#091b29] shadow-[0_0_20px_rgba(18,220,229,0.12)]'
-                              : 'border-[#141f2d] bg-[#070c14] hover:border-slate-700 hover:bg-[#09111b]'
+                              ? 'border-[#12dce5]/60 bg-[#12dce5]/[0.05]'
+                              : 'border-white/[0.08] bg-[#080c13] hover:border-white/[0.18]'
                           }`}
                           onClick={() => setDraft({ provider: provider.key, model })}
                         >
@@ -1001,30 +1000,30 @@ function ModelPicker({ current, onClose, onSave }) {
                             <span
                               className={`flex items-center justify-center w-4 h-4 rounded-full border transition ${
                                 isSelected
-                                  ? 'border-cyan-400 bg-cyan-400 text-slate-950'
-                                  : 'border-slate-600 bg-transparent'
+                                  ? 'border-[#12dce5]'
+                                  : 'border-[#475569] bg-transparent'
                               }`}
                             >
-                              {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-slate-950" />}
+                              {isSelected && <span className="w-2 h-2 rounded-full bg-[#12dce5]" />}
                             </span>
                           </div>
 
                           {/* Content */}
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center justify-between gap-2 flex-wrap">
-                              <div className="flex items-center gap-2">
-                                <h3 className="text-sm font-semibold text-white tracking-tight">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <h3 className="text-[13.5px] font-semibold text-[#f8fafc] tracking-tight">
                                   {friendlyName}
                                 </h3>
-                                <code className="text-[10.5px] font-mono text-cyan-400/90 bg-cyan-950/30 px-1.5 py-0.5 rounded border border-cyan-800/30 truncate max-w-[200px] sm:max-w-none">
+                                <code className="text-[10.5px] font-mono text-[#94a3b8] bg-[#0f1521] px-1.5 py-0.5 rounded border border-white/[0.08] truncate max-w-[200px] sm:max-w-none">
                                   {model}
                                 </code>
                               </div>
-                              <span className={`text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-md border ${badge.color}`}>
+                              <span className={`text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded border ${badge.color}`}>
                                 {badge.label}
                               </span>
                             </div>
-                            <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                            <p className="text-[12px] text-[#7c8ca1] mt-1 leading-relaxed">
                               {desc}
                             </p>
                           </div>
@@ -1039,29 +1038,29 @@ function ModelPicker({ current, onClose, onSave }) {
         </div>
 
         {/* Modal Footer */}
-        <div className="flex items-center justify-between border-t border-white/[0.08] px-6 py-4 bg-[#0a111c]">
+        <div className="flex items-center justify-between border-t border-white/[0.08] px-6 py-4 bg-[#080c13]">
           <div className="min-w-0">
             {draft ? (
-              <p className="text-xs text-slate-300 truncate">
-                <span className="text-slate-500">Selected: </span>
+              <p className="text-xs text-[#cbd5e1] truncate">
+                <span className="text-[#64748b]">Selected: </span>
                 <span className="font-semibold text-white">{formatModelName(draft.model)}</span>
-                <span className="text-slate-500 font-mono text-[11px] ml-1.5">({draft.model})</span>
+                <span className="text-[#64748b] font-mono text-[11px] ml-1.5">({draft.model})</span>
               </p>
             ) : (
-              <p className="text-xs text-slate-500">No model chosen</p>
+              <p className="text-xs text-[#64748b]">No model chosen</p>
             )}
           </div>
           <div className="flex items-center gap-2.5 flex-shrink-0">
             <button
               type="button"
-              className="px-4 py-2 rounded-lg border border-slate-700/60 bg-transparent text-slate-300 hover:text-white hover:border-slate-600 text-xs font-semibold transition cursor-pointer"
+              className="btn-workspace btn-secondary"
               onClick={onClose}
             >
               Cancel
             </button>
             <button
               type="button"
-              className="px-4 py-2 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-slate-950 text-xs font-bold transition shadow-[0_0_15px_rgba(18,220,229,0.3)] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              className="btn-workspace btn-primary disabled:opacity-50 disabled:cursor-not-allowed"
               disabled={!draft}
               onClick={() => draft && onSave(draft)}
             >
@@ -1192,7 +1191,7 @@ function SessionDetail({ execution, liveStream = null, tab, onTab, onBack, onTwe
       </div>
 
       {running && (
-        <div className="mb-4 rounded-xl border border-[#12dce5]/20 bg-[#0a0f1a]/90 px-4 py-3">
+        <div className="mb-4 rounded-lg border border-[#12dce5]/25 bg-[#0f1521] px-4 py-3">
           <LivePipelineStrip
             stages={['Spec', 'Branch', 'Patch', 'Checks', 'Gate']}
             activeIndex={Math.min(4, Math.floor(((progressOf(execution) || 20) / 100) * 5))}
@@ -1761,52 +1760,49 @@ function TweakSession({ execution, onBack, onSubmit, busy, error }) {
 function AiAgentOverviewSkeleton() {
   return (
     <div className="flex min-h-[calc(100vh-4rem)] flex-col gap-5 p-6 lg:p-7" role="status" aria-label="Loading AI Agent overview">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end border-b border-white/[0.07] pb-5">
         <div className="space-y-2.5">
           <div className="h-3 w-28 animate-pulse rounded bg-white/[0.07]" />
-          <div className="h-8 w-56 animate-pulse rounded bg-white/[0.09]" />
+          <div className="h-6 w-52 animate-pulse rounded bg-white/[0.09]" />
           <div className="h-3.5 w-80 max-w-full animate-pulse rounded bg-white/[0.05]" />
         </div>
         <div className="flex flex-wrap gap-2.5">
-          <div className="h-9 w-20 animate-pulse rounded-lg bg-[#101d2c]" />
-          <div className="h-9 w-36 animate-pulse rounded-lg bg-[#101d2c]" />
-          <div className="h-9 w-40 animate-pulse rounded-lg bg-[#12dce5]/25" />
+          <div className="h-[34px] w-20 animate-pulse rounded-md bg-[#0f1521]" />
+          <div className="h-[34px] w-36 animate-pulse rounded-md bg-[#0f1521]" />
+          <div className="h-[34px] w-40 animate-pulse rounded-md bg-[#12dce5]/20" />
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-px overflow-hidden rounded-lg border border-white/[0.08] bg-white/[0.06] sm:grid-cols-2 xl:grid-cols-4">
         {[0, 1, 2, 3].map((item) => (
-          <div key={item} className="rounded-xl border border-white/[0.08] bg-[#101d2c]/85 px-4 py-3.5">
+          <div key={item} className="bg-[#0f1521] px-4 py-3.5">
             <div className="flex items-center justify-between">
               <div className="h-3 w-24 animate-pulse rounded bg-white/[0.07]" />
-              <div className="h-4 w-16 animate-pulse rounded-full bg-white/[0.06]" />
+              <div className="h-4 w-16 animate-pulse rounded bg-white/[0.06]" />
             </div>
-            <div className="mt-3 h-6 w-12 animate-pulse rounded bg-white/[0.09]" />
-            <div className="mt-2.5 h-2.5 w-28 animate-pulse rounded bg-white/[0.05]" />
+            <div className="mt-2.5 h-6 w-12 animate-pulse rounded bg-white/[0.09]" />
+            <div className="mt-2 h-2.5 w-28 animate-pulse rounded bg-white/[0.05]" />
           </div>
         ))}
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <div className="rounded-xl border border-white/[0.08] bg-[#101d2c]/85 p-5 lg:col-span-7 space-y-4">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 animate-pulse rounded-xl bg-[#12dce5]/15" />
-            <div className="space-y-2 flex-1">
-              <div className="h-4 w-48 animate-pulse rounded bg-white/[0.09]" />
-              <div className="h-3 w-72 max-w-full animate-pulse rounded bg-white/[0.05]" />
-            </div>
+        <div className="rounded-lg border border-white/[0.08] bg-[#0f1521] p-5 lg:col-span-7 space-y-4">
+          <div className="space-y-2">
+            <div className="h-4 w-48 animate-pulse rounded bg-white/[0.09]" />
+            <div className="h-3 w-72 max-w-full animate-pulse rounded bg-white/[0.05]" />
           </div>
-          <div className="h-20 animate-pulse rounded-lg border border-white/[0.06] bg-[#0a0d15]" />
-          <div className="h-14 animate-pulse rounded-lg border border-white/[0.06] bg-[#0a0d15]" />
+          <div className="h-20 animate-pulse rounded-md border border-white/[0.06] bg-[#080c13]" />
+          <div className="h-12 animate-pulse rounded-md border border-white/[0.06] bg-[#080c13]" />
         </div>
-        <div className="rounded-xl border border-white/[0.08] bg-[#101d2c]/85 p-5 lg:col-span-5 space-y-4">
+        <div className="rounded-lg border border-white/[0.08] bg-[#0f1521] p-5 lg:col-span-5 space-y-4">
           <div className="h-4 w-36 animate-pulse rounded bg-white/[0.08]" />
-          <div className="h-28 animate-pulse rounded-lg border border-white/[0.06] bg-[#0a0d15]" />
-          <div className="h-9 animate-pulse rounded-lg border border-white/[0.06] bg-[#0a0d15]" />
+          <div className="h-28 animate-pulse rounded-md border border-white/[0.06] bg-[#080c13]" />
+          <div className="h-9 animate-pulse rounded-md border border-white/[0.06] bg-[#080c13]" />
         </div>
       </div>
 
-      <div className="h-48 animate-pulse rounded-xl border border-white/[0.08] bg-[#101d2c]/70" />
+      <div className="h-48 animate-pulse rounded-lg border border-white/[0.08] bg-[#0f1521]" />
     </div>
   );
 }
@@ -2252,7 +2248,7 @@ function AiAgentsPage() {
 
   if (!hasHydrated && !isSessionView) {
     return (
-      <div className="min-h-screen bg-[#0f131c] p-6 lg:p-7 text-white">
+      <div className="min-h-screen bg-[#0b0f17] p-6 lg:p-7 text-white">
         <div className="mx-auto max-w-[1600px]">
           <AiAgentOverviewSkeleton />
         </div>
@@ -2264,26 +2260,48 @@ function AiAgentsPage() {
     if (sessionId) {
       if (!session && loadingSessions) {
         return (
-          <div className={s.page}>
-            <div className={s.stateBlock}><Loader2 size={22} className={s.spinner} /> Loading session…</div>
-          </div>
+          <>
+            <header className="workspace-header">
+              <div className="min-w-0">
+                <h1 className="workspace-title">AI Session</h1>
+                <p className="workspace-subtitle mt-0.5">Loading execution telemetry and file changes.</p>
+              </div>
+              <button type="button" onClick={() => router.push('/ai-agents')} className="btn-workspace btn-secondary shrink-0">
+                <ArrowLeft className="h-3.5 w-3.5" />
+                Back to sessions
+              </button>
+            </header>
+            <div className="mx-auto w-full max-w-[1260px] px-5 sm:px-6 py-5">
+              <div className="flex items-center justify-center gap-2.5 rounded-lg border border-white/[0.08] bg-[#0f1521] py-16 text-[13px] text-[#7c8ca1]">
+                <Loader2 size={18} className="animate-spin text-[#12dce5]" />
+                <span>Loading session…</span>
+              </div>
+            </div>
+          </>
         );
       }
       if (!session) {
         return (
-          <div className={s.page}>
-            <button type="button" className={s.backLink} onClick={() => router.push('/ai-agents')}>
-              <ArrowLeft size={18} /> Back to sessions
-            </button>
-            <div className={s.stateBlock}>
-              <AlertCircle size={24} />
-              <div>
-                <p style={{ margin: 0, color: '#dcebf1', fontWeight: 600 }}>Session not found</p>
-                <p style={{ margin: '6px 0 0' }}>It may belong to another workspace or no longer exist.</p>
+          <>
+            <header className="workspace-header">
+              <div className="min-w-0">
+                <h1 className="workspace-title">Session unavailable</h1>
+                <p className="workspace-subtitle mt-0.5">This run could not be loaded in the active workspace.</p>
+              </div>
+              <button type="button" onClick={() => router.push('/ai-agents')} className="btn-workspace btn-secondary shrink-0">
+                <ArrowLeft className="h-3.5 w-3.5" />
+                Back to sessions
+              </button>
+            </header>
+            <div className="mx-auto w-full max-w-[1260px] px-5 sm:px-6 py-5 space-y-3">
+              {loadError && <div role="alert" className="rounded-lg border border-[#ff8189]/30 bg-[#0f1521] px-4 py-3 text-[12.5px] text-[#ffb3b8]">{loadError}</div>}
+              <div className="flex flex-col items-center justify-center rounded-lg border border-white/[0.08] bg-[#0f1521] py-16 px-6 text-center">
+                <AlertCircle size={22} className="mb-2.5 text-[#7c8ca1]" />
+                <p className="text-[14px] font-semibold text-[#f8fafc]">Session not found</p>
+                <p className="mt-1 text-[12.5px] text-[#7c8ca1]">It may belong to another workspace or no longer exist.</p>
               </div>
             </div>
-            {loadError && <p className={s.alert}>{loadError}</p>}
-          </div>
+          </>
         );
       }
       return (
@@ -2407,42 +2425,35 @@ function AiAgentsPage() {
       : Math.max(0, Number((creditInfo?.remaining ?? (creditLimit - creditUsed)).toFixed(2)));
 
     return (
-      <div className="flex min-h-[calc(100vh-4rem)] flex-col gap-5 p-6 lg:p-7">
-        {/* Header */}
-        <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-          <div>
-            <p className="mb-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#12dce5]">
-              Build / AI Agent
-            </p>
-            <h1 className="text-[28px] sm:text-[32px] font-bold tracking-[-0.025em] leading-[1.15] text-white">
-              AI Agent Overview
-            </h1>
-            <p className="mt-1.5 flex items-center gap-2 text-[13px] text-[#9aaeba]">
+      <>
+        {/* Uniform Sticky Header */}
+        <header className="workspace-header">
+          <div className="min-w-0">
+            <h1 className="workspace-title">AI Agent</h1>
+            <p className="workspace-subtitle mt-0.5 flex items-center gap-2">
               <span className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${statusLine.dot}`} aria-hidden="true" />
               <span>{statusLine.text}</span>
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             {creditInfo && (
               <button
                 type="button"
                 onClick={() => router.push('/billing')}
                 title="View monthly AI credit usage and billing"
-                className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 font-mono text-[11px] font-semibold transition ${
+                className={`btn-workspace font-mono text-[11px] ${
                   creditLimit === 0 || (creditLimit > 0 && creditRemaining <= 0)
-                    ? 'border-[#ff8189]/35 bg-[#ff8189]/10 text-[#ffb3b8] hover:bg-[#ff8189]/20'
+                    ? 'border-[#ff8189]/35 bg-[#ff8189]/10 text-[#ffb3b8]'
                     : creditLimit > 0 && creditRemaining <= Math.max(1, creditLimit * 0.2)
-                      ? 'border-[#e5b84a]/35 bg-[#e5b84a]/10 text-[#f6d98e] hover:bg-[#e5b84a]/20'
-                      : 'border-[#12dce5]/30 bg-[#12dce5]/10 text-[#a4edf0] hover:bg-[#12dce5]/20'
+                      ? 'border-[#e5b84a]/35 bg-[#e5b84a]/10 text-[#f6d98e]'
+                      : 'btn-secondary'
                 }`}
               >
-                <span>
-                  {creditLimit === null
-                    ? 'Credits: Unlimited'
-                    : creditLimit === 0
-                      ? '0 credits · BYOM'
-                      : `${creditRemaining}/${creditLimit} credits left`}
-                </span>
+                {creditLimit === null
+                  ? 'Credits: Unlimited'
+                  : creditLimit === 0
+                    ? '0 credits · BYOM'
+                    : `${creditRemaining}/${creditLimit} credits`}
               </button>
             )}
             <button
@@ -2450,57 +2461,58 @@ function AiAgentsPage() {
               onClick={syncSessions}
               disabled={refreshing}
               title="Refresh agent sessions"
-              className="ov-btn-outline inline-flex items-center gap-2"
+              className="btn-workspace btn-secondary"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin text-[#12dce5]' : ''}`} />
               <span>{refreshing ? 'Syncing' : 'Sync'}</span>
             </button>
             <button
               type="button"
-              className="ov-btn-outline"
+              className="btn-workspace btn-secondary"
               onClick={() => setShowModelPicker(true)}
             >
-              <Settings2 className="h-3.5 w-3.5 text-[#a4edf0]" />
-              <span>Change AI Model</span>
+              <Settings2 className="h-3.5 w-3.5 text-[#94a3b8]" />
+              <span>Change Model</span>
             </button>
           </div>
         </header>
 
+        <div className="mx-auto w-full max-w-[1260px] flex flex-col gap-4 px-5 sm:px-6 py-5">
         {loadError && (
-          <div role="alert" className="rounded-xl border border-[#ec1414]/25 bg-[#101d2c]/90 px-4 py-3 text-[13px] text-[#ec8f8f]">
+          <div role="alert" className="rounded-lg border border-[#ff6b72]/30 bg-[#0f1521] px-4 py-3 text-[12.5px] text-[#ff9aa0]">
             {loadError}
           </div>
         )}
         {actionError && !sessionId && (
-          <div role="alert" className="rounded-xl border border-[#ec1414]/25 bg-[#101d2c]/90 px-4 py-3 text-[13px] text-[#ec8f8f]">
+          <div role="alert" className="rounded-lg border border-[#ff6b72]/30 bg-[#0f1521] px-4 py-3 text-[12.5px] text-[#ff9aa0]">
             {actionError}
           </div>
         )}
 
         {creditInfo && (creditLimit === 0 || (creditLimit > 0 && creditRemaining <= 0)) && (
-          <div className="flex flex-col justify-between gap-3 rounded-2xl border border-[#e5b84a]/30 bg-[#e5b84a]/[0.07] px-5 py-3.5 sm:flex-row sm:items-center">
-            <div className="text-xs">
-              <p className="font-semibold text-[#f6d98e]">
+          <div className="flex flex-col justify-between gap-3 rounded-lg border border-[#e5b84a]/25 bg-[#0f1521] px-4 py-3 sm:flex-row sm:items-center">
+            <div className="text-[12.5px]">
+              <p className="font-semibold text-[#f0cb75]">
                 {creditLimit === 0
                   ? 'Free plan includes 0 hosted AI credits'
                   : `All ${creditLimit} monthly hosted AI credits used`}
               </p>
-              <p className="mt-0.5 text-[#c7d5de]">
-                Connect your own API key (BYOM) to keep running AI agents, or upgrade your plan for hosted credits.
+              <p className="mt-0.5 text-[#94a3b8]">
+                Connect your own API key (BYOM) to keep running AI agents, or upgrade your plan.
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-2">
               <button
                 type="button"
                 onClick={() => setShowModelPicker(true)}
-                className="rounded-xl border border-white/[0.15] bg-white/[0.06] px-3.5 py-2 text-xs font-medium text-white transition hover:bg-white/[0.12]"
+                className="btn-workspace btn-secondary"
               >
                 Use BYOM Key
               </button>
               <button
                 type="button"
                 onClick={() => router.push('/billing')}
-                className="rounded-xl bg-[#12dce5] px-3.5 py-2 text-xs font-semibold text-[#06131a] transition hover:bg-[#3ee7ef]"
+                className="btn-workspace btn-primary"
               >
                 Upgrade Plan
               </button>
@@ -2508,73 +2520,55 @@ function AiAgentsPage() {
           </div>
         )}
 
-        {/* Overview KPI Strip */}
-        <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="AI Agent metrics">
+        {/* Unified 4-Column Hairline Telemetry Strip */}
+        <section className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-white/[0.06] rounded-lg border border-white/[0.08] bg-[#0f1521]" aria-label="AI Agent metrics">
           {kpis.map((stat) => (
-            <article
-              key={stat.label}
-              className="rounded-xl border border-white/[0.08] bg-[#101d2c]/90 px-4 py-3.5 shadow-[0_14px_34px_rgba(0,0,0,0.16)]"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-[12px] font-medium text-[#9aaeba]">{stat.label}</h2>
-                <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium ${stat.statusClass}`}>
-                  <span className={`h-1.5 w-1.5 rounded-full ${stat.dot}`} aria-hidden="true" />
-                  {stat.status}
-                </span>
-              </div>
-              <p className="mt-2 font-mono text-[22px] font-bold leading-none tabular-nums text-white">
+            <div key={stat.label} className="px-4 py-3">
+              <div className="text-[11px] font-medium text-[#64748b]">{stat.label}</div>
+              <div className="mt-1 font-mono text-[18px] font-semibold leading-none tabular-nums text-[#f8fafc]">
                 {stat.value}
-              </p>
-              <p className="mt-2 text-[11px] text-[#909cad]">{stat.hint}</p>
-            </article>
+              </div>
+              <div className="mt-1 text-[11px] text-[#64748b]">{stat.hint}</div>
+            </div>
           ))}
         </section>
 
-        {/* Agent Command Deck */}
-        <section className="grid grid-cols-1 gap-4 lg:grid-cols-12" aria-label="Agent configuration and status">
+        {/* Unified 12-Col Hairline Command Deck */}
+        <section className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-white/[0.06] rounded-lg border border-white/[0.08] bg-[#0f1521] overflow-hidden" aria-label="Agent configuration and status">
           {/* Left: Runtime & Execution Pipeline */}
-          <article className="flex flex-col justify-between rounded-xl border border-white/[0.08] bg-[#101d2c]/90 p-5 shadow-[0_14px_34px_rgba(0,0,0,0.16)] lg:col-span-7">
+          <div className="flex flex-col justify-between p-5 lg:col-span-7">
             <div>
               <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#12dce5]/25 bg-[#12dce5]/[0.08]">
-                    <AgentCoreGlyph className="h-5 w-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <h2 className="text-[15px] font-semibold tracking-tight text-white">
-                      Autonomous Engineering Agent
-                    </h2>
-                    <p className="mt-0.5 text-[12px] text-[#9aaeba]">
-                      Plans edits, writes code in isolation, runs validation checks, and opens diffs for approval.
-                    </p>
-                  </div>
+                <div className="min-w-0">
+                  <h2 className="text-[14px] font-semibold tracking-tight text-[#f8fafc]">
+                    Autonomous Engineering Agent
+                  </h2>
+                  <p className="mt-0.5 text-[12px] text-[#7c8ca1]">
+                    Plans edits, writes code in isolation, runs validation checks, and opens diffs for approval.
+                  </p>
                 </div>
-                <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
-                  stats.active > 0
-                    ? 'border-[#12dce5]/30 bg-[#12dce5]/10 text-[#12dce5]'
-                    : 'border-[#56e5a9]/25 bg-[#56e5a9]/10 text-[#56e5a9]'
-                }`}>
+                <span className="inline-flex shrink-0 items-center gap-1.5 font-mono text-[11px] text-[#94a3b8]">
                   <span className={`h-1.5 w-1.5 rounded-full ${stats.active > 0 ? 'bg-[#12dce5] animate-pulse' : 'bg-[#56e5a9]'}`} aria-hidden="true" />
-                  {stats.active > 0 ? 'Executing' : 'Active'}
+                  {stats.active > 0 ? 'Executing' : 'Ready'}
                 </span>
               </div>
 
               {spotlightSession ? (
-                <div className="mt-4 rounded-lg border border-white/[0.07] bg-[#0a0d15] p-3.5">
+                <div className="mt-4 rounded-md border border-white/[0.07] bg-[#080c13] p-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#12dce5]">
-                      {spotlightRunning ? 'Live execution' : spotlightReview ? 'Ready for your review' : 'Latest session'}
+                    <span className="font-mono text-[10.5px] font-semibold uppercase tracking-wider text-[#12dce5]">
+                      {spotlightRunning ? 'Live execution' : spotlightReview ? 'Ready for review' : 'Latest session'}
                     </span>
-                    <span className="font-mono text-[11px] text-[#748194]">
+                    <span className="font-mono text-[11px] text-[#64748b]">
                       {spotlightMeta?.label}
                     </span>
                   </div>
                   <div className="mt-2 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                     <div className="min-w-0">
-                      <p className="truncate text-[13px] font-semibold text-white">
+                      <p className="truncate text-[13px] font-medium text-[#f8fafc]">
                         {spotlightSession.taskTitle || 'Untitled session'}
                       </p>
-                      <p className="mt-0.5 inline-flex max-w-full items-center gap-1.5 truncate font-mono text-[11px] text-[#909cad]">
+                      <p className="mt-0.5 inline-flex max-w-full items-center gap-1.5 truncate font-mono text-[11px] text-[#7c8ca1]">
                         <GitBranch className="h-3 w-3 shrink-0 text-[#12dce5]" />
                         <span className="truncate">{spotlightSession.branch || 'Branch pending'}</span>
                       </p>
@@ -2582,7 +2576,7 @@ function AiAgentsPage() {
                     <button
                       type="button"
                       onClick={() => openSession(spotlightSession._id)}
-                      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#101d2c] px-3 py-1.5 text-[12px] font-medium text-[#a4edf0] transition hover:border-[#12dce5]/40 hover:text-white"
+                      className="btn-workspace btn-secondary shrink-0"
                     >
                       <span>{spotlightReview ? 'Review diff' : 'Inspect session'}</span>
                       <ArrowUpRight className="h-3.5 w-3.5" />
@@ -2601,91 +2595,80 @@ function AiAgentsPage() {
                         />
                       )}
                     </div>
-                    <span className="font-mono text-[11px] tabular-nums text-[#9aaeba]">
+                    <span className="font-mono text-[11px] tabular-nums text-[#94a3b8]">
                       {spotlightProgress === null ? 'Running' : `${spotlightProgress}%`}
                     </span>
                   </div>
                 </div>
               ) : (
-                <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <div className="mt-4 grid grid-cols-1 divide-y sm:divide-y-0 sm:divide-x divide-white/[0.06] overflow-hidden rounded-md border border-white/[0.07] bg-[#080c13] sm:grid-cols-3">
                   {[
-                    { step: '01', title: 'Plan & Scope', detail: 'Reads repo & linked specs' },
-                    { step: '02', title: 'Isolated Branch', detail: 'Edits code safely off main' },
-                    { step: '03', title: 'Diff & Spec Gate', detail: 'Validates before merge' },
+                    { step: '01', title: 'Plan & Scope', detail: 'Reads repo & specs' },
+                    { step: '02', title: 'Isolated Branch', detail: 'Edits safely off main' },
+                    { step: '03', title: 'Diff & Gate', detail: 'Validates before merge' },
                   ].map((stage) => (
-                    <div
-                      key={stage.step}
-                      className="rounded-lg border border-white/[0.06] bg-[#0a0d15] px-3 py-2.5"
-                    >
-                      <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#12dce5]">
-                        Step {stage.step}
+                    <div key={stage.step} className="px-3.5 py-2.5">
+                      <span className="font-mono text-[10.5px] font-semibold text-[#12dce5]">
+                        {stage.step}
                       </span>
-                      <p className="mt-1 text-[12px] font-semibold text-white">{stage.title}</p>
-                      <p className="mt-0.5 text-[11px] text-[#909cad]">{stage.detail}</p>
+                      <p className="mt-1 text-[12px] font-medium text-[#f8fafc]">{stage.title}</p>
+                      <p className="mt-0.5 text-[11px] text-[#64748b]">{stage.detail}</p>
                     </div>
                   ))}
                 </div>
               )}
             </div>
 
-            <div className="mt-4 grid grid-cols-1 divide-y divide-white/[0.06] overflow-hidden rounded-lg border border-white/[0.07] bg-[#0a0d15] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-              <div className="px-3.5 py-2.5">
-                <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-[#748194]">Workspace</p>
-                <p className="mt-1 flex items-center gap-1.5 truncate text-[12px] font-medium text-white">
-                  <BlueprintRepoGlyph className="h-3.5 w-3.5 shrink-0" />
-                  <span className="truncate">{selectedCompany?.name || 'Personal workspace'}</span>
+            <div className="mt-4 grid grid-cols-1 divide-y divide-white/[0.06] border-t border-white/[0.06] pt-3 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+              <div className="pr-3">
+                <p className="text-[10.5px] text-[#64748b]">Workspace</p>
+                <p className="mt-0.5 truncate text-[12px] font-medium text-[#e2e8f0]">
+                  {selectedCompany?.name || 'Personal workspace'}
                 </p>
               </div>
-              <div className="px-3.5 py-2.5">
-                <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-[#748194]">Files Changed</p>
-                <p className="mt-1 flex items-center gap-1.5 font-mono text-[12px] font-medium tabular-nums text-white">
-                  <FileCode2 className="h-3.5 w-3.5 shrink-0 text-[#54a4f2]" />
-                  <span>{totalFilesTouched} total</span>
+              <div className="sm:px-3">
+                <p className="text-[10.5px] text-[#64748b]">Files changed</p>
+                <p className="mt-0.5 font-mono text-[12px] font-medium tabular-nums text-[#e2e8f0]">
+                  {totalFilesTouched} total
                 </p>
               </div>
-              <div className="px-3.5 py-2.5">
-                <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-[#748194]">Merge Policy</p>
-                <p className="mt-1 flex items-center gap-1.5 text-[12px] font-medium text-[#56e5a9]">
-                  <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-                  <span>Manual approval</span>
-                </p>
+              <div className="sm:pl-3">
+                <p className="text-[10.5px] text-[#64748b]">Merge policy</p>
+                <p className="mt-0.5 text-[12px] font-medium text-[#56e5a9]">Manual approval</p>
               </div>
             </div>
-          </article>
+          </div>
 
           {/* Right: AI Model & Connected Workflow */}
-          <article className="flex flex-col justify-between rounded-xl border border-white/[0.08] bg-[#101d2c]/90 p-5 shadow-[0_14px_34px_rgba(0,0,0,0.16)] lg:col-span-5">
+          <div className="flex flex-col justify-between p-5 lg:col-span-5">
             <div>
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-[15px] font-semibold tracking-tight text-white">Current AI Model</h2>
-                  <p className="mt-0.5 text-[12px] text-[#9aaeba]">Active engine for new sessions.</p>
+                  <h2 className="text-[14px] font-semibold tracking-tight text-[#f8fafc]">Active Engine</h2>
+                  <p className="mt-0.5 text-[12px] text-[#7c8ca1]">Default model for new sessions</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setShowModelPicker(true)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-white/[0.1] bg-[#0a0d15] px-2.5 py-1 text-[11px] font-medium text-[#a4edf0] transition hover:border-[#12dce5]/40 hover:text-white"
+                  className="btn-workspace btn-secondary"
                 >
                   <Settings2 className="h-3 w-3" />
                   <span>Switch</span>
                 </button>
               </div>
 
-              <div className="mt-4 rounded-lg border border-white/[0.07] bg-[#0a0d15] p-4">
-                <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#12dce5]">
-                  {model?.provider ? `${model.provider} provider` : 'Default engine'}
+              <div className="mt-3.5 rounded-md border border-white/[0.07] bg-[#080c13] p-3.5">
+                <span className="font-mono text-[10.5px] uppercase tracking-wider text-[#64748b]">
+                  {model?.provider ? `${model.provider}` : 'Default provider'}
                 </span>
-                <p className="mt-1.5 truncate text-[19px] font-semibold tracking-tight text-white">
+                <p className="mt-1 truncate text-[16px] font-semibold tracking-tight text-[#f8fafc]">
                   {currentModelLabel}
                 </p>
-                <p className="mt-1 text-[12px] leading-relaxed text-[#909cad]">
-                  Used for planning, code generation, and validation on isolated session branches.
-                </p>
-                <div className="mt-3.5 flex flex-wrap gap-1.5">
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
                   {['Code generation', 'Multi-file diffs', 'Spec checks'].map((tag) => (
                     <span
                       key={tag}
-                      className="rounded-md border border-white/[0.08] bg-[#101d2c] px-2 py-0.5 font-mono text-[10.5px] text-[#a4edf0]"
+                      className="rounded border border-white/[0.07] bg-[#0f1521] px-2 py-0.5 font-mono text-[10.5px] text-[#94a3b8]"
                     >
                       {tag}
                     </span>
@@ -2694,10 +2677,7 @@ function AiAgentsPage() {
               </div>
             </div>
 
-            <div className="mt-4 border-t border-white/[0.06] pt-3.5">
-              <p className="mb-2 text-[10px] font-medium uppercase tracking-[0.12em] text-[#748194]">
-                Connected tools
-              </p>
+            <div className="mt-4 border-t border-white/[0.06] pt-3">
               <div className="grid grid-cols-3 gap-2">
                 {[
                   { label: 'Specs', href: '/specs' },
@@ -2708,18 +2688,18 @@ function AiAgentsPage() {
                     key={link.href}
                     type="button"
                     onClick={() => router.push(link.href)}
-                    className="inline-flex items-center justify-between rounded-lg border border-white/[0.08] bg-[#0a0d15] px-2.5 py-2 text-[12px] font-medium text-[#c7d2dd] transition hover:border-[#12dce5]/35 hover:text-white"
+                    className="inline-flex items-center justify-between rounded-md border border-white/[0.08] bg-[#080c13] px-2.5 py-1.5 text-[12px] font-medium text-[#cbd5e1] transition hover:border-white/[0.18] hover:text-white"
                   >
                     <span>{link.label}</span>
-                    <ArrowUpRight className="h-3 w-3 text-[#748194]" />
+                    <ArrowUpRight className="h-3 w-3 text-[#64748b]" />
                   </button>
                 ))}
               </div>
             </div>
-          </article>
+          </div>
         </section>
 
-        {/* AI Agent Sessions — existing session designs preserved */}
+        {/* AI Agent Sessions */}
         <section aria-label="AI Agent Sessions">
           {sessions.length > 0 ? (
             <>
@@ -2730,7 +2710,7 @@ function AiAgentsPage() {
                 </div>
                 <label className={s.searchBox}>
                   <Search size={15} />
-                  <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search session" aria-label="Search sessions" />
+                  <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search session" aria-label="Search sessions" />
                 </label>
               </div>
 
@@ -2752,45 +2732,28 @@ function AiAgentsPage() {
               </div>
             </>
           ) : (
-            <>
-              <div className={s.sectionHead}>
-                <div>
-                  <h2 className={s.sectionTitle}>AI Agent Sessions</h2>
-                  <p className={s.sectionCount}>Sessions appear here when tasks are delegated to AI agents.</p>
-                </div>
-              </div>
-
-              <div className={s.emptyCard}>
-                <div className="mb-3 flex justify-center">
-                  <BuildrsMascot
-                    variant="approval"
-                    size={88}
-                    showSpeech
-                    speechText="Staged on branch — ready for your sign-off ✓"
-                  />
-                </div>
-                <h2 className={s.emptyTitle}>No Active Agent Sessions</h2>
-                <p className={s.emptyText}>
-                  AI agent sessions are automatically created when you delegate tasks from the Tasks board.
-                  Delegate a task to have an agent plan, write code, and run checks.
-                </p>
-                <button type="button" className={s.buttonPrimary} onClick={() => router.push('/tasks')}>
-                  Go to Tasks
-                </button>
-              </div>
-            </>
+            <div className="rounded-lg border border-white/[0.08] bg-[#0f1521] px-6 py-10 text-center">
+              <h2 className="text-[15px] font-semibold text-[#f8fafc]">No agent sessions yet</h2>
+              <p className="mt-1.5 max-w-md mx-auto text-[12.5px] text-[#7c8ca1]">
+                Delegate a task from the Tasks board to have an agent plan changes, write code, and open a review diff.
+              </p>
+              <button type="button" className="btn-workspace btn-primary mt-4" onClick={() => router.push('/tasks')}>
+                Go to Tasks
+              </button>
+            </div>
           )}
         </section>
       </div>
+      </>
     );
   })();
 
   return (
     <AuthGuard>
       <Head><title>AI Agent - BuildrsHQ</title><link rel="icon" href="/buildrs.png" /></Head>
-      <div className="workspace-container min-h-screen bg-[#0f131c] text-white">
+      <div className="workspace-container min-h-screen bg-[#0b0f17] text-white">
         <Sidebar user={user} subscription={subscription} headerBranch="main" />
-        <main className="workspace-main min-w-0 bg-[#0f131c]">{body}</main>
+        <main className="workspace-main min-w-0 bg-[#0b0f17]">{body}</main>
       </div>
       {showModelPicker && (
         <ModelPicker current={model} onClose={() => setShowModelPicker(false)} onSave={saveModel} />

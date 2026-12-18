@@ -6,6 +6,7 @@ import AuthGuard from '../components/AuthGuard';
 import useAuthStore from '../store/authStore';
 import { apiFetch, normalizeCompanies, peekApiCache } from '../lib/api';
 import { subscribeRealtimeDomain } from '../lib/realtimeClient';
+import CustomSelect from '../components/CustomSelect';
 import {
   Video,
   Plus,
@@ -158,14 +159,9 @@ function CreateMeetingModal({ onClose, onCreated, companyId }) {
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4" onClick={onClose}>
       <div className="ws-modal w-full max-w-md" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between p-5 border-b border-[rgba(255,255,255,0.09)]">
-          <div className="flex items-center gap-2.5">
-            <span className="card-ico">
-              <Plus className="w-4 h-4" />
-            </span>
-            <h2 className="ws-modal-title">Schedule Meeting</h2>
-          </div>
+          <h2 className="ws-modal-title">Schedule Meeting</h2>
           <button type="button" onClick={onClose} className="text-muted hover:text-white">
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
@@ -215,18 +211,18 @@ function CreateMeetingModal({ onClose, onCreated, companyId }) {
 
           <div>
             <label className="ws-label">Duration (minutes)</label>
-            <select
-              name="duration"
-              value={form.duration}
-              onChange={handleChange}
-              className="ws-select"
-            >
-              <option value={15}>15 minutes</option>
-              <option value={30}>30 minutes</option>
-              <option value={45}>45 minutes</option>
-              <option value={60}>1 hour</option>
-              <option value={90}>1.5 hours</option>
-            </select>
+            <CustomSelect
+              ariaLabel="Meeting duration"
+              value={String(form.duration)}
+              onChange={(val) => setForm((prev) => ({ ...prev, duration: Number(val) }))}
+              options={[
+                { value: '15', label: '15 minutes' },
+                { value: '30', label: '30 minutes' },
+                { value: '45', label: '45 minutes' },
+                { value: '60', label: '1 hour' },
+                { value: '90', label: '1.5 hours' },
+              ]}
+            />
           </div>
 
           <div className="flex gap-3 pt-2">
@@ -372,19 +368,19 @@ export default function Meetings() {
             </div>
             <div className="flex items-center gap-3">
               {companies.length > 1 && (
-                <div className="mtg-scope">
-                  <span className="mtg-scope-ico"><Building2 className="w-4 h-4" /></span>
-                  <select
+                <div className="min-w-[175px]">
+                  <CustomSelect
+                    size="sm"
+                    align="right"
+                    icon={Building2}
+                    ariaLabel="Select company workspace"
                     value={selectedCompany?._id || ''}
-                    onChange={(e) => {
-                      const company = companies.find((c) => c._id === e.target.value);
+                    onChange={(val) => {
+                      const company = companies.find((c) => c._id === val);
                       setSelectedCompany(company || null);
                     }}
-                  >
-                    {companies.map((c) => (
-                      <option key={c._id} value={c._id}>{c.name}</option>
-                    ))}
-                  </select>
+                    options={companies.map((c) => ({ value: c._id, label: c.name }))}
+                  />
                 </div>
               )}
               <button

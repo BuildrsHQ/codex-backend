@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
-import { AlertTriangle, Check, CheckCircle2, CircleHelp, Loader2, Plus, Play, ShieldAlert, X } from 'lucide-react';
+import { AlertTriangle, Check, CheckCircle2, CircleHelp, FileCode2, Loader2, Plus, Play, ShieldAlert, X } from 'lucide-react';
 import Sidebar from '../components/Sidebar';
 import AuthGuard from '../components/AuthGuard';
 import useAuthStore from '../store/authStore';
 import { apiFetch, peekApiCache, projectApi } from '../lib/api';
 import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 import PageHeader from '../components/PageHeader';
-import BuildrsMascot from '../components/BuildrsMascot';
-import { EmptySchematic, SpecContractGlyph } from '../components/DashboardIcons';
+import CustomSelect from '../components/CustomSelect';
+import { SpecContractGlyph } from '../components/DashboardIcons';
 import { LiveSignalWave } from '../components/LiveTelemetry';
 
 const CHECK_TYPES = ['code_pattern', 'test_name', 'file_exists', 'ast_import', 'route', 'contract_test', 'ai_review', 'manual'];
@@ -59,9 +59,9 @@ function SpecsDetailSkeleton() {
           <div className="h-3 w-56 animate-pulse rounded bg-white/[0.05]" />
         </div>
         <div className="flex items-center gap-2">
-          <div className="h-8 w-16 animate-pulse rounded-lg bg-[#0a0d15]" />
-          <div className="h-8 w-8 animate-pulse rounded-lg bg-[#0a0d15]" />
-          <div className="h-8 w-32 animate-pulse rounded-lg bg-[#12dce5]/25" />
+          <div className="h-8 w-16 animate-pulse rounded-md bg-[#080c13]" />
+          <div className="h-8 w-8 animate-pulse rounded-md bg-[#080c13]" />
+          <div className="h-8 w-32 animate-pulse rounded-md bg-[#12dce5]/20" />
         </div>
       </div>
 
@@ -502,12 +502,15 @@ export default function SpecsPage() {
                                 {form.requirements.length > 1 && <button type="button" className="specs-remove-rule" onClick={() => setForm({ ...form, requirements: form.requirements.filter((_, itemIndex) => itemIndex !== index) })} aria-label={`Remove rule ${index + 1}`}><X /></button>}
                               </div>
                             </label>
-                            <label className="specs-editor-field">
+                            <div className="specs-editor-field">
                               <span>Category</span>
-                              <select className="ws-select" value={requirement.category} onChange={(event) => updateRequirement(index, 'category', event.target.value)}>
-                                {RULE_CATEGORIES.map((category) => <option key={category} value={category}>{category}</option>)}
-                              </select>
-                            </label>
+                              <CustomSelect
+                                ariaLabel="Rule category"
+                                value={requirement.category}
+                                onChange={(val) => updateRequirement(index, 'category', val)}
+                                options={RULE_CATEGORIES.map((category) => ({ value: category, label: category }))}
+                              />
+                            </div>
                             <label className="specs-editor-field">
                               <span>Requirements</span>
                               <textarea className="ws-input" rows={3} maxLength={150} value={requirement.text} onChange={(event) => updateRequirement(index, 'text', event.target.value)} placeholder="State what the code must or must not do..." />
@@ -516,23 +519,31 @@ export default function SpecsPage() {
                             <details className="specs-rule-options">
                               <summary>Verification settings</summary>
                               <div className="specs-rule-options-fields">
-                                <label className="specs-editor-field">
+                                <div className="specs-editor-field">
                                   <span>Check type</span>
-                                  <select className="ws-select" value={requirement.checkType} onChange={(event) => updateRequirement(index, 'checkType', event.target.value)}>
-                                    {CHECK_TYPES.map((type) => <option key={type} value={type}>{type.replace(/_/g, ' ')}</option>)}
-                                  </select>
-                                </label>
+                                  <CustomSelect
+                                    ariaLabel="Check type"
+                                    value={requirement.checkType}
+                                    onChange={(val) => updateRequirement(index, 'checkType', val)}
+                                    options={CHECK_TYPES.map((type) => ({ value: type, label: type.replace(/_/g, ' ') }))}
+                                  />
+                                </div>
                                 {CHECK_VALUE_TYPES.includes(requirement.checkType) && <label className="specs-editor-field">
                                   <span>{checkValueLabel(requirement.checkType)}</span>
                                   <input className="ws-input" value={requirement.checkValue} onChange={(event) => updateRequirement(index, 'checkValue', event.target.value)} placeholder={checkValuePlaceholder(requirement.checkType)} />
                                 </label>}
-                                <label className="specs-editor-field">
+                                <div className="specs-editor-field">
                                   <span>Severity</span>
-                                  <select className="ws-select" value={requirement.severity} onChange={(event) => updateRequirement(index, 'severity', event.target.value)}>
-                                    <option value="blocking">Blocking</option>
-                                    <option value="warning">Warning</option>
-                                  </select>
-                                </label>
+                                  <CustomSelect
+                                    ariaLabel="Severity"
+                                    value={requirement.severity}
+                                    onChange={(val) => updateRequirement(index, 'severity', val)}
+                                    options={[
+                                      { value: 'blocking', label: 'Blocking' },
+                                      { value: 'warning', label: 'Warning' },
+                                    ]}
+                                  />
+                                </div>
                               </div>
                             </details>
                           </div>
@@ -594,10 +605,18 @@ export default function SpecsPage() {
             title="Specifications"
             description="Define and validate executable contracts for project architecture, dependencies, and verification."
             actions={projects.length > 0 && (
-              <div className="specs-project-select">
-                <select className="ws-select" value={projectId} onChange={(event) => setProjectId(event.target.value)} aria-label="Project">
-                  {projects.map((project) => <option key={project.id || project._id} value={project.id || project._id}>{project.name}</option>)}
-                </select>
+              <div className="specs-project-select min-w-[190px]">
+                <CustomSelect
+                  size="sm"
+                  align="right"
+                  ariaLabel="Project"
+                  value={projectId}
+                  onChange={(val) => setProjectId(val)}
+                  options={projects.map((project) => ({
+                    value: String(project.id || project._id),
+                    label: project.name,
+                  }))}
+                />
               </div>
             )}
           />
@@ -605,35 +624,34 @@ export default function SpecsPage() {
             {notice && <div className="std-alert std-alert-error">{notice}</div>}
             {loadError && <div className="std-alert std-alert-error">{loadError}</div>}
             {loadingProjects ? <SpecsWorkspaceSkeleton /> : !projects.length ? (
-              <div className="specs-empty-card">
-                <EmptySchematic variant="projects" className="h-14 w-14 mb-4" />
-                <p className="dash-empty-title">No projects yet</p>
-                <p className="dash-empty-sub mb-5">Specs belong to a project. Create a project to start writing executable contracts — no workspace needed.</p>
-                <button className="ov-btn-primary" type="button" onClick={() => router.push('/projects')}><Plus className="w-3.5 h-3.5 stroke-[2.2]" /> Create a project</button>
+              <div className="rounded-lg border border-white/[0.08] bg-[#0f1521] px-6 py-12 text-center">
+                <p className="text-[16px] font-semibold text-[#f8fafc]">No projects yet</p>
+                <p className="mt-1.5 max-w-md mx-auto text-[13px] text-[#7c8ca1]">
+                  Specs belong to a project. Create a project to start writing executable contracts.
+                </p>
+                <button className="btn-workspace btn-primary mt-4" type="button" onClick={() => router.push('/projects')}>
+                  <Plus className="w-3.5 h-3.5" /> Create project
+                </button>
               </div>
             ) : (
               <div className="specs-workspace">
                 <section className="specs-library" aria-label="Specifications">
                   <div className="specs-library-heading">
-                    <div className="flex items-center gap-2.5">
-                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#9a4ff8]/30 bg-[#9a4ff8]/10">
-                        <SpecContractGlyph className="h-4 w-4" />
-                      </div>
-                      <div>
-                        <h2>Specifications</h2>
-                        <p>{loading ? 'Syncing contracts…' : `${specs.length} executable contract${specs.length === 1 ? '' : 's'}`}</p>
-                      </div>
+                    <div>
+                      <h2>Specifications</h2>
+                      <p>{loading ? 'Syncing contracts…' : `${specs.length} contract${specs.length === 1 ? '' : 's'}`}</p>
                     </div>
-                    <button type="button" className="ov-btn-primary" onClick={() => openEditor()} disabled={!projectId}>
-                      <Plus className="w-3.5 h-3.5 stroke-[2.2]" /><span>New Spec</span>
+                    <button type="button" className="btn-workspace btn-primary" onClick={() => openEditor()} disabled={!projectId}>
+                      <Plus className="w-3.5 h-3.5" /><span>New Spec</span>
                     </button>
                   </div>
                   {loading ? <SpecsLibraryListSkeleton /> : specs.length === 0 ? (
                     <div className="specs-empty">
-                      <BuildrsMascot variant="approval" size={76} className="mb-2" />
                       <p>No specs in this project</p>
-                      <span>Create a scoped contract with requirements agents can check against code.</span>
-                      <button className="ov-btn-primary" type="button" onClick={() => openEditor()}><Plus className="w-3.5 h-3.5 stroke-[2.2]" /> Create first spec</button>
+                      <span>Create a scoped contract with requirements agents can verify against code.</span>
+                      <button className="btn-workspace btn-primary mt-3" type="button" onClick={() => openEditor()}>
+                        <Plus className="w-3.5 h-3.5" /> Create first spec
+                      </button>
                     </div>
                   ) : (
                     <div className="specs-library-list">
@@ -731,7 +749,7 @@ export default function SpecsPage() {
                                 </div>
                               </article>
                             );
-                          }) : <div className="specs-empty"><EmptySchematic variant="specs" className="w-12 h-12" /><p>No requirements defined</p><span>Edit this spec to add executable requirements.</span></div>}
+                          }) : <div className="specs-empty"><FileCode2 className="w-5 h-5 text-[#64748b] mb-2" /><p>No requirements defined</p><span>Edit this spec to add executable requirements.</span></div>}
                         </div>
                         {(selectedSpec.architecturalRules?.length > 0 || selectedSpec.forbiddenImports?.length > 0 || selectedSpec.constraints?.length > 0 || selectedSpec.verificationCommand) && (
                           <div className="specs-extra-details">
@@ -744,7 +762,7 @@ export default function SpecsPage() {
                       </>
                     );
                   })() : (
-                    <div className="specs-empty specs-detail-empty"><EmptySchematic variant="specs" className="w-12 h-12" /><p>Select a specification</p><span>Choose a contract from your library to inspect its rules and validation status.</span></div>
+                    <div className="specs-empty specs-detail-empty"><FileCode2 className="w-5 h-5 text-[#64748b] mb-2" /><p>Select a specification</p><span>Choose a contract from your library to inspect its rules and validation status.</span></div>
                   )}
                 </section>
               </div>
@@ -759,7 +777,7 @@ export default function SpecsPage() {
               <span className="specs-success-icon"><Check /></span>
               <p className="specs-success-eyebrow">Specification created</p>
               <h2 id="specs-success-title">Specification Created Successfully</h2>
-              <div className="mt-4 w-full rounded-lg border border-white/[0.08] bg-[#0a0d15] px-4 py-3 text-left">
+              <div className="mt-4 w-full rounded-md border border-white/[0.08] bg-[#080c13] px-4 py-3 text-left">
                 <div className="flex items-center justify-between gap-2">
                   <span className="truncate text-[13px] font-semibold text-white">{successSpec.title || 'Untitled Specification'}</span>
                   {successSpec.specId && <span className="font-mono text-[11px] text-[#12dce5]">{successSpec.specId}</span>}

@@ -1,0 +1,1063 @@
+/* ==========================================================================
+   BuildrsHQ Authenticated Workspace — Comprehensive Anti-Slop Design System
+   Applies strictly to authenticated .workspace-container / .workspace-main
+   screens. Preserves BuildrsHQ palette (#080c13 / #0b0f17 / #0f1521 / #12dce5)
+   while enforcing Linear/Vercel-grade hairlines, spacing, typography & controls.
+   ========================================================================== */
+
+/* ---- 1. Shell, Global Header, Sidebar & Surface Stepping ---------------- */
+.workspace-container {
+  background-color: #0b0f17 !important;
+  color: #e2e8f0;
+  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+}
+
+.workspace-container .workspace-global-header,
+.workspace-container .ail-global-header {
+  background-color: #080c13 !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07) !important;
+  box-shadow: none !important;
+}
+
+.workspace-container .ail-branch-selector,
+.workspace-container .ail-global-search,
+.workspace-container .ail-global-search-trigger {
+  height: 32px !important;
+  background-color: #0f1521 !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  border-radius: 6px !important;
+  font-size: 12px !important;
+  color: #cbd5e1 !important;
+  box-shadow: none !important;
+}
+
+.workspace-container .ail-branch-selector:hover,
+.workspace-container .ail-global-search:focus-within,
+.workspace-container .ail-global-search-trigger:hover {
+  border-color: rgba(255, 255, 255, 0.2) !important;
+  color: #ffffff !important;
+}
+
+.workspace-container .ail-branch-menu,
+.workspace-container .tsk-custom-dropdown-menu {
+  background-color: #0f1521 !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-radius: 8px !important;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65) !important;
+}
+
+.workspace-container .sidebar,
+.workspace-container .workspace-sidebar {
+  background-color: #080c13 !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.07) !important;
+  box-shadow: none !important;
+}
+
+.workspace-container .sidebar-nav-section {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10.5px !important;
+  letter-spacing: 0.08em !important;
+  color: #64748b !important;
+}
+
+.workspace-container .sidebar-nav-item {
+  height: 32px;
+  border-radius: 6px !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  color: #8b9bb0;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.workspace-container .sidebar-nav-item:hover {
+  background-color: rgba(255, 255, 255, 0.04) !important;
+  color: #f1f5f9 !important;
+}
+
+.workspace-container .sidebar-nav-item.active {
+  background-color: rgba(255, 255, 255, 0.08) !important;
+  color: #f8fafc !important;
+  font-weight: 550 !important;
+  box-shadow: none !important;
+}
+
+.workspace-container .sidebar-user {
+  border-top: 1px solid rgba(255, 255, 255, 0.06) !important;
+  background-color: #080c13 !important;
+}
+
+.workspace-container .sidebar-user-card {
+  background-color: #0f1521 !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+}
+
+.workspace-container .sidebar-user-card:hover {
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  background-color: #131c2b !important;
+}
+
+.workspace-container .sidebar-tier-badge {
+  border-radius: 4px !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace !important;
+  font-size: 10px !important;
+  letter-spacing: 0.04em !important;
+}
+
+.workspace-main {
+  background-color: #0b0f17 !important;
+  color: #e2e8f0;
+}
+
+.workspace-main .workspace-content,
+.workspace-main .workspace-body,
+.workspace-main .projects-content,
+.workspace-main .dash-content,
+.workspace-main .set-content,
+.workspace-main .bill-content,
+.workspace-main .int-content,
+.workspace-main .tm-content,
+.workspace-main .aud-content,
+.workspace-main .ntf-content,
+.workspace-main .notif-page,
+.workspace-main .sup-content,
+.workspace-main .std-content {
+  max-width: 1260px;
+  width: 100%;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* ---- 2. Unified Sticky Page Headers & Typography Scale ------------------ */
+.workspace-main > .workspace-header,
+.workspace-main .workspace-header.dash-header,
+.workspace-main .ws-page-head,
+.workspace-main .tsk-page-header,
+.workspace-main .figma-page-heading,
+.workspace-main .set-page-head,
+.workspace-main .notif-head,
+.workspace-main .deploy-detail-head,
+.workspace-main .tsk-create-heading {
+  min-height: 64px;
+  padding: 0.9rem 1.5rem !important;
+  background: rgba(11, 15, 23, 0.94) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: none !important;
+}
+
+.workspace-main .notif-head,
+.workspace-main .set-page-head {
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+  background: transparent !important;
+  backdrop-filter: none;
+}
+
+.workspace-main .workspace-header h1,
+.workspace-main .workspace-title,
+.workspace-main .ws-page-title,
+.workspace-main .dash-title,
+.workspace-main .set-title,
+.workspace-main .notif-title,
+.workspace-main .figma-page-heading h1,
+.workspace-main .tsk-page-header h1,
+.workspace-main .tsk-create-heading h1,
+.workspace-main .deploy-title,
+.workspace-main header h1 {
+  font-size: 20px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.02em !important;
+  line-height: 1.25 !important;
+  color: #f8fafc !important;
+  margin: 0;
+}
+
+.workspace-main .workspace-header p,
+.workspace-main .workspace-subtitle,
+.workspace-main .ws-page-desc,
+.workspace-main .dash-subtitle,
+.workspace-main .set-subtitle,
+.workspace-main .notif-subtitle,
+.workspace-main .figma-subtitle,
+.workspace-main .deploy-subtitle,
+.workspace-main .tsk-create-heading p {
+  font-size: 12.5px !important;
+  color: #7c8ca1 !important;
+  line-height: 1.45;
+}
+
+.workspace-main .dash-crumb,
+.workspace-main .notif-crumb,
+.workspace-main .tsk-create-breadcrumb,
+.workspace-main .blp-eyebrow,
+.workspace-main .notif-empty-eyebrow {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace !important;
+  font-size: 10.5px !important;
+  letter-spacing: 0.08em !important;
+  text-transform: uppercase !important;
+  color: #64748b !important;
+}
+
+.workspace-main h2 {
+  letter-spacing: -0.015em;
+  color: #f1f5f9;
+}
+
+.workspace-main h3 {
+  letter-spacing: -0.01em;
+  color: #e2e8f0;
+}
+
+/* ---- 3. Unified Button System (34px height, 6px radius, zero bevel) ----- */
+.workspace-main .btn-workspace,
+.workspace-main .ov-btn-primary,
+.workspace-main .ov-btn-secondary,
+.workspace-main .ov-btn-outline,
+.workspace-main .btn-outline,
+.workspace-main .btn-gradient,
+.workspace-main .btn-header,
+.workspace-main .cta-button,
+.workspace-main .join-btn,
+.workspace-main .figma-connect-top,
+.workspace-main .figma-refresh,
+.workspace-main .flib-refresh,
+.workspace-main .deploy-btn-primary,
+.workspace-main .deploy-btn-outline,
+.workspace-main .set-btn,
+.workspace-main .supc-btn,
+.workspace-main .tsk-create-submit,
+.workspace-main .tsk-create-cancel,
+.workspace-main .tsk-edit-button,
+.workspace-main .tsk-review-pr,
+.workspace-main .tsk-stop-agent,
+.workspace-main .notif-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  height: 34px !important;
+  min-height: 34px !important;
+  padding: 0 0.85rem !important;
+  border-radius: 6px !important;
+  font-size: 12.5px !important;
+  font-weight: 550 !important;
+  letter-spacing: -0.01em !important;
+  line-height: 1 !important;
+  box-shadow: none !important;
+  transform: none !important;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease !important;
+  white-space: nowrap;
+}
+
+.workspace-main .btn-workspace.btn-primary,
+.workspace-main .ov-btn-primary,
+.workspace-main .btn-gradient,
+.workspace-main .cta-button,
+.workspace-main .join-btn,
+.workspace-main .figma-connect-top,
+.workspace-main .deploy-btn-primary,
+.workspace-main .set-btn-primary,
+.workspace-main .supc-btn-primary,
+.workspace-main .tsk-create-submit {
+  background: #12dce5 !important;
+  border: 1px solid rgba(18, 220, 229, 0.75) !important;
+  color: #070a12 !important;
+  font-weight: 600 !important;
+}
+
+.workspace-main .btn-workspace.btn-primary:hover:not(:disabled),
+.workspace-main .ov-btn-primary:hover:not(:disabled),
+.workspace-main .btn-gradient:hover:not(:disabled),
+.workspace-main .cta-button:hover:not(:disabled),
+.workspace-main .join-btn:hover:not(:disabled),
+.workspace-main .figma-connect-top:hover:not(:disabled),
+.workspace-main .deploy-btn-primary:hover:not(:disabled),
+.workspace-main .set-btn-primary:hover:not(:disabled),
+.workspace-main .supc-btn-primary:hover:not(:disabled),
+.workspace-main .tsk-create-submit:hover:not(:disabled) {
+  background: #3ef2fa !important;
+  border-color: #3ef2fa !important;
+  color: #070a12 !important;
+}
+
+.workspace-main .btn-workspace.btn-secondary,
+.workspace-main .ov-btn-secondary,
+.workspace-main .ov-btn-outline,
+.workspace-main .btn-outline,
+.workspace-main .btn-header,
+.workspace-main .figma-refresh,
+.workspace-main .flib-refresh,
+.workspace-main .deploy-btn-outline,
+.workspace-main .set-btn-secondary,
+.workspace-main .set-btn-ghost,
+.workspace-main .supc-btn-secondary,
+.workspace-main .tsk-create-cancel,
+.workspace-main .tsk-edit-button,
+.workspace-main .tsk-review-pr,
+.workspace-main .notif-action-btn {
+  background: #121926 !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  color: #cbd5e1 !important;
+}
+
+.workspace-main .btn-workspace.btn-secondary:hover:not(:disabled),
+.workspace-main .ov-btn-secondary:hover:not(:disabled),
+.workspace-main .ov-btn-outline:hover:not(:disabled),
+.workspace-main .btn-outline:hover:not(:disabled),
+.workspace-main .btn-header:hover:not(:disabled),
+.workspace-main .figma-refresh:hover:not(:disabled),
+.workspace-main .flib-refresh:hover:not(:disabled),
+.workspace-main .deploy-btn-outline:hover:not(:disabled),
+.workspace-main .set-btn-secondary:hover:not(:disabled),
+.workspace-main .set-btn-ghost:hover:not(:disabled),
+.workspace-main .supc-btn-secondary:hover:not(:disabled),
+.workspace-main .tsk-create-cancel:hover:not(:disabled),
+.workspace-main .tsk-edit-button:hover:not(:disabled),
+.workspace-main .tsk-review-pr:hover:not(:disabled),
+.workspace-main .notif-action-btn:hover:not(:disabled) {
+  background: #192233 !important;
+  border-color: rgba(255, 255, 255, 0.2) !important;
+  color: #ffffff !important;
+}
+
+.workspace-main .btn-workspace.btn-danger,
+.workspace-main .deploy-btn-danger,
+.workspace-main .set-btn-danger,
+.workspace-main .tsk-stop-agent,
+.workspace-main .notif-action-danger {
+  background: rgba(239, 68, 68, 0.12) !important;
+  border: 1px solid rgba(239, 68, 68, 0.3) !important;
+  color: #fca5a5 !important;
+}
+
+.workspace-main .btn-workspace.btn-danger:hover:not(:disabled),
+.workspace-main .deploy-btn-danger:hover:not(:disabled),
+.workspace-main .set-btn-danger:hover:not(:disabled),
+.workspace-main .tsk-stop-agent:hover:not(:disabled),
+.workspace-main .notif-action-danger:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.2) !important;
+  border-color: rgba(239, 68, 68, 0.5) !important;
+  color: #fecaca !important;
+}
+
+.workspace-main .tsk-back-link,
+.workspace-main .tsk-create-back,
+.workspace-main .deploy-back,
+.workspace-main .tm-back {
+  width: 32px !important;
+  height: 32px !important;
+  border-radius: 6px !important;
+  background: #0f1521 !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  color: #cbd5e1 !important;
+}
+
+/* ---- 4. Global Card, Telemetry Strip, Glow & Surface Normalization -------- */
+.workspace-main [class*='shadow-[0_14px_34px'],
+.workspace-main [class*='shadow-[0_12px_32px'] {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03) !important;
+}
+
+.workspace-main [class*='bg-[#101d2c]'],
+.workspace-main [class*='bg-[#182130]'],
+.workspace-main [class*='bg-[#0d1119]'] {
+  background-color: #0f1521 !important;
+}
+
+.workspace-main .rounded-2xl:not([role='dialog'] *),
+.workspace-main .rounded-xl:not([role='dialog'] *) {
+  border-radius: 8px !important;
+}
+
+/* Strip glowing gradients & neon left borders from legacy KPI strips */
+.workspace-main .dash-kpi {
+  background: #0f1521 !important;
+  border: 0 !important;
+  border-left: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  transform: none !important;
+  padding: 0.9rem 1.15rem !important;
+}
+
+.workspace-main .dash-kpi::after {
+  display: none !important;
+}
+
+.workspace-main .dash-kpi-value {
+  font-size: 20px !important;
+  font-weight: 600 !important;
+  font-variant-numeric: tabular-nums !important;
+  color: #f8fafc !important;
+}
+
+.workspace-main .dash-kpi-eyebrow {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace !important;
+  font-size: 10.5px !important;
+  color: #64748b !important;
+}
+
+/* Hairline Telemetry Strips (Tasks + Deploy + Specs) */
+.workspace-main .tsk-kpis,
+.workspace-main .deploy-kpis,
+.workspace-main .specs-stats {
+  display: grid !important;
+  gap: 0 !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 8px !important;
+  background-color: #0f1521 !important;
+  overflow: hidden;
+}
+
+.workspace-main .tsk-kpi,
+.workspace-main .deploy-kpi,
+.workspace-main .specs-stats > div {
+  border: 0 !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.06) !important;
+  border-radius: 0 !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+}
+
+.workspace-main .tsk-kpi:last-child,
+.workspace-main .deploy-kpi:last-child,
+.workspace-main .specs-stats > div:last-child {
+  border-right: 0 !important;
+}
+
+.workspace-main .tsk-kpi.tsk-kpi-active {
+  background-color: rgba(18, 220, 229, 0.06) !important;
+  box-shadow: inset 0 -2px 0 #12dce5 !important;
+}
+
+.workspace-main .deploy-kpi-value {
+  font-size: 20px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.02em;
+}
+
+/* Unified Workspace Surface Panels */
+.workspace-main .card,
+.workspace-main .section-card,
+.workspace-main .stat-card,
+.workspace-main .workspace-card,
+.workspace-main .dash-card,
+.workspace-main .proj-card,
+.workspace-main .tsk-lane,
+.workspace-main .tsk-card,
+.workspace-main .tsk-detail-panel,
+.workspace-main .tsk-create-panel,
+.workspace-main .tsk-readiness,
+.workspace-main .tsk-empty-state,
+.workspace-main .specs-library,
+.workspace-main .specs-detail,
+.workspace-main .specs-empty-card,
+.workspace-main .bill-card,
+.workspace-main .bill-plan-card,
+.workspace-main .bill-usage-card,
+.workspace-main .bill-banner,
+.workspace-main .blp-current,
+.workspace-main .blp-plan,
+.workspace-main .blp-manage,
+.workspace-main .blp-empty,
+.workspace-main .blp-table,
+.workspace-main .set-card,
+.workspace-main .set-section,
+.workspace-main .int-card,
+.workspace-main .ntf-card,
+.workspace-main .notif-empty-card,
+.workspace-main .notif-row-card,
+.workspace-main .notif-page-row,
+.workspace-main .sup-card,
+.workspace-main .supc-card,
+.workspace-main .supc-hero,
+.workspace-main .supc-path,
+.workspace-main .supc-thread-meta-card,
+.workspace-main .aud-card,
+.workspace-main .tm-card,
+.workspace-main .tm-hero,
+.workspace-main .mtg-card,
+.workspace-main .dbgr-panel,
+.workspace-main .dbgr-card,
+.workspace-main .mrr-card,
+.workspace-main .msg-panel,
+.workspace-main .std-comp,
+.workspace-main .std-entry,
+.workspace-main .deploy-card,
+.workspace-main .figma-panel,
+.workspace-main .empty-state {
+  background: #0f1521 !important;
+  background-color: #0f1521 !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+}
+
+.workspace-main .proj-card:hover,
+.workspace-main .int-card:hover,
+.workspace-main .tsk-card:hover,
+.workspace-main .tm-card:hover,
+.workspace-main .mtg-card:hover,
+.workspace-main .blp-plan:hover,
+.workspace-main .supc-topic:hover,
+.workspace-main .notif-row-card:hover {
+  border-color: rgba(255, 255, 255, 0.16) !important;
+}
+
+.workspace-main .blp-plan.is-current {
+  border-color: rgba(18, 220, 229, 0.5) !important;
+  background-color: rgba(18, 220, 229, 0.04) !important;
+}
+
+.workspace-main .workspace-card-header,
+.workspace-main .set-card-head {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
+}
+
+/* Strip chunky nested subcards inside Settings, Tasks & Support */
+.workspace-main .set-profile-banner,
+.workspace-main .set-model-card,
+.workspace-main .set-plan-box,
+.workspace-main .set-security-row,
+.workspace-main .tsk-create-context-card,
+.workspace-main .tsk-card-meta,
+.workspace-main .tsk-linked-card,
+.workspace-main .specs-scope,
+.workspace-main .specs-requirement,
+.workspace-main .supc-topic,
+.workspace-main .supc-reply-box,
+.workspace-main .deploy-release-row {
+  background: #080c13 !important;
+  background-color: #080c13 !important;
+  border: 1px solid rgba(255, 255, 255, 0.07) !important;
+  border-radius: 6px !important;
+  box-shadow: none !important;
+}
+
+.workspace-main .set-avatar {
+  width: 52px !important;
+  height: 52px !important;
+}
+
+.workspace-main .set-profile-name {
+  font-size: 16px !important;
+  font-weight: 600 !important;
+  color: #f8fafc !important;
+}
+
+.workspace-main .set-profile-email {
+  font-size: 12.5px !important;
+  color: #7c8ca1 !important;
+}
+
+.workspace-main .set-card-title,
+.workspace-main .blp-current-title,
+.workspace-main .blp-section-title,
+.workspace-main .dbgr-panel-title {
+  font-size: 15px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.015em !important;
+  color: #f8fafc !important;
+}
+
+.workspace-main .blp-current-price,
+.workspace-main .blp-plan-price {
+  font-size: 24px !important;
+  font-weight: 650 !important;
+  font-variant-numeric: tabular-nums !important;
+  letter-spacing: -0.025em !important;
+}
+
+/* Flatten Kanban card interior noise */
+.workspace-main .tsk-card {
+  padding: 0.75rem 0.85rem !important;
+  background: #080c13 !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+.workspace-main .tsk-card:hover,
+.workspace-main .tsk-card.is-expanded {
+  background: #0c121d !important;
+  border-color: rgba(18, 220, 229, 0.35) !important;
+}
+
+.workspace-main .tsk-card-title {
+  font-size: 13.5px !important;
+  font-weight: 550 !important;
+  color: #f8fafc !important;
+}
+
+.workspace-main .tsk-card-description {
+  font-size: 12px !important;
+  color: #7c8ca1 !important;
+}
+
+.workspace-main .tsk-card-meta {
+  border-radius: 6px !important;
+  padding: 0.35rem 0.5rem !important;
+}
+
+.workspace-main .tsk-linked-card-icon.is-purple {
+  background: rgba(18, 220, 229, 0.1) !important;
+  border-color: rgba(18, 220, 229, 0.25) !important;
+  color: #12dce5 !important;
+}
+
+/* Clean editorial modals */
+.workspace-container .ws-modal,
+.workspace-container .modal-content,
+.workspace-container .modal-card,
+.workspace-main .figma-code-panel,
+.workspace-main .figma-inspect-modal,
+.workspace-main .set-modal,
+.workspace-main .bill-modal,
+.workspace-main .dbgr-modal,
+.workspace-main .tsk-delegate-modal,
+.workspace-main .tsk-created-modal,
+.workspace-main .specs-success-dialog,
+.workspace-main [role='dialog'] > div {
+  background-color: #0e1420 !important;
+  border: 1px solid rgba(255, 255, 255, 0.11) !important;
+  border-radius: 8px !important;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72) !important;
+}
+
+/* ---- 5. Toolbars, Tabs, Pills, Spec Lists & Tables ---------------------- */
+.workspace-main .tsk-board-toolbar,
+.workspace-main .set-tabs,
+.workspace-main .bill-tabs,
+.workspace-main .deploy-tabs,
+.workspace-main .set-page-head,
+.workspace-main .notif-toolbar {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07) !important;
+}
+
+.workspace-main .tsk-tab,
+.workspace-main .set-tab,
+.workspace-main .bill-tab,
+.workspace-main .deploy-tab,
+.workspace-main .notif-filter-btn,
+.workspace-main .bill-interval-btn {
+  border-radius: 6px !important;
+  font-size: 12.5px !important;
+}
+
+.workspace-main .bill-interval {
+  background: #080c13 !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  border-radius: 6px !important;
+}
+
+.workspace-main .dash-pill,
+.workspace-main .badge-count,
+.workspace-main .tsk-workspace-chip,
+.workspace-main .std-chip,
+.workspace-main .supc-badge,
+.workspace-main .blp-tag {
+  background: #080c13 !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  border-radius: 5px !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace !important;
+  font-size: 10.5px !important;
+  color: #94a3b8 !important;
+}
+
+.workspace-main .specs-library-item {
+  border-radius: 6px !important;
+  border: 1px solid rgba(255, 255, 255, 0.06) !important;
+  background-color: #080c13 !important;
+}
+
+.workspace-main .specs-library-item.is-selected {
+  border-color: rgba(18, 220, 229, 0.45) !important;
+  background-color: rgba(18, 220, 229, 0.06) !important;
+}
+
+.workspace-main .std-alert {
+  border-radius: 6px !important;
+  font-size: 12.5px !important;
+}
+
+.workspace-main .ed-statusbar {
+  background-color: #080c13 !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.07) !important;
+}
+
+.workspace-main table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.workspace-main table thead th {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #64748b;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 0.65rem 0.9rem;
+  text-align: left;
+}
+
+.workspace-main table tbody td {
+  padding: 0.7rem 0.9rem;
+  font-size: 12.5px;
+  color: #cbd5e1;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  font-variant-numeric: tabular-nums;
+}
+
+.workspace-main table tbody tr:hover {
+  background-color: rgba(255, 255, 255, 0.025);
+}
+
+/* ---- 6. Unified Workspace Inputs, Selects & Dropdowns ------------------- */
+.workspace-main input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='search']):not(.xterm-helper-textarea):not(.ed-search-input):not(.ed-palette-input),
+.workspace-main select,
+.workspace-main textarea:not(.xterm-helper-textarea),
+.workspace-main .ws-select,
+.workspace-main .ws-input,
+.workspace-main .ws-textarea,
+.workspace-main .set-input,
+.workspace-main .supc-reply-textarea,
+.workspace-main .std-textarea,
+.workspace-main .tsk-custom-dropdown-btn {
+  background-color: #080c13 !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border-radius: 6px !important;
+  color: #e2e8f0 !important;
+  font-size: 13px;
+}
+
+.workspace-main .ail-global-search input,
+.workspace-main .ed-project-search input,
+.workspace-main .ed-search-input,
+.workspace-main .ed-palette-input {
+  background-color: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+.workspace-main input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='search']):not(.xterm-helper-textarea):not(.ed-search-input):not(.ed-palette-input):focus,
+.workspace-main select:focus,
+.workspace-main textarea:focus,
+.workspace-main .ws-select:focus,
+.workspace-main .ws-input:focus,
+.workspace-main .ws-textarea:focus,
+.workspace-main .set-input:focus {
+  border-color: rgba(18, 220, 229, 0.55) !important;
+  outline: none;
+}
+
+/* ---- 7. Consistent Tabular Numbers for Metrics & Timestamps ------------- */
+.workspace-main .stat-value,
+.workspace-main .tabular-nums,
+.workspace-main .audit-time,
+.workspace-main .notif-time,
+.workspace-main .blp-table-row {
+  font-variant-numeric: tabular-nums;
+}
+
+
+/* ==========================================================================
+   Final Unslop Pass — Dark Chrome, Editor, Meeting Room, Messaging, Notifications,
+   Support, Debug Room Buttons, Tier Tags, & Blur-Orb Elimination
+   ========================================================================== */
+
+.workspace-container,
+.mrr-page {
+  color-scheme: dark;
+  accent-color: #12dce5;
+}
+
+.workspace-container :is(button, a, input, textarea, select, [tabindex]):focus-visible,
+.mrr-page :is(button, a, input, textarea, select, [tabindex]):focus-visible {
+  outline: 2px solid rgba(18, 220, 229, 0.45);
+  outline-offset: 2px;
+}
+
+/* Remove blurred glow orbs & purple gradient badges */
+.dash-kpi::after,
+.mrr-tile::after,
+.mrr-lobby-card::after {
+  display: none !important;
+}
+
+.co-ico,
+.std-avatar,
+.tm-icon,
+.tm-hero-icon,
+.src-empty-ico {
+  background: rgba(18, 220, 229, 0.08) !important;
+  border: 1px solid rgba(18, 220, 229, 0.2) !important;
+  color: #12dce5 !important;
+  border-radius: 8px !important;
+}
+
+.std-avatar {
+  border-radius: 999px !important;
+}
+
+.tsk-linked-card-icon.is-purple,
+.ed-stat-card.is-purple {
+  border-color: rgba(18, 220, 229, 0.24) !important;
+}
+
+.tsk-linked-card-icon.is-purple {
+  background: rgba(18, 220, 229, 0.08) !important;
+  color: #12dce5 !important;
+}
+
+/* Flatten glowing sidebar tier tags */
+.sidebar-tier-pro,
+.sidebar-tier-pro_plus,
+.sidebar-tier-team_standard,
+.sidebar-tier-team_premium,
+.sidebar-tier-enterprise,
+.sidebar-tier-trial {
+  box-shadow: none !important;
+  border-radius: 6px !important;
+}
+
+.sidebar-tier-pro,
+.sidebar-tier-pro_plus {
+  background: rgba(86, 229, 169, 0.1) !important;
+  color: #56e5a9 !important;
+  border-color: rgba(86, 229, 169, 0.26) !important;
+}
+
+.sidebar-tier-team_standard,
+.sidebar-tier-team_premium,
+.sidebar-tier-enterprise {
+  background: rgba(18, 220, 229, 0.1) !important;
+  color: #12dce5 !important;
+  border-color: rgba(18, 220, 229, 0.26) !important;
+}
+
+.sidebar-tier-trial {
+  background: rgba(229, 184, 74, 0.1) !important;
+  color: #e5b84a !important;
+  border-color: rgba(229, 184, 74, 0.28) !important;
+}
+
+/* Debug Room action buttons */
+.dbgr-btn {
+  border-radius: 7px !important;
+  box-shadow: none !important;
+}
+
+.dbgr-btn-primary {
+  background: #12dce5 !important;
+  color: #061519 !important;
+  border-color: #12dce5 !important;
+}
+
+.dbgr-btn-primary:hover:not(:disabled) {
+  background: #3beaf2 !important;
+  border-color: #3beaf2 !important;
+}
+
+.dbgr-btn-outline {
+  background: #0f1521 !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+  color: #dee2f6 !important;
+}
+
+.dbgr-btn-outline:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.2) !important;
+  background: #151c2b !important;
+}
+
+/* Meeting Room (live room & lobby) */
+.mrr-page {
+  background: #080c13 !important;
+}
+
+.mrr-topbar {
+  background: #0b0f17 !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+
+.mrr-lobby-card,
+.mrr-tile {
+  background: #0f1521 !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+}
+
+.mrr-lobby-row {
+  background: #080c13 !important;
+  border-radius: 8px !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+.mrr-join {
+  background: #12dce5 !important;
+  color: #061519 !important;
+  border: 1px solid #12dce5 !important;
+  border-radius: 7px !important;
+  box-shadow: none !important;
+}
+
+.mrr-join:hover:not(:disabled) {
+  background: #3beaf2 !important;
+  border-color: #3beaf2 !important;
+}
+
+.mrr-leave {
+  border-radius: 7px !important;
+  border-color: rgba(255, 129, 137, 0.32) !important;
+  background: rgba(255, 129, 137, 0.1) !important;
+  color: #ff8189 !important;
+}
+
+/* Team Messaging */
+.msg-shell {
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 10px !important;
+  background: #0f1521 !important;
+}
+
+.msg-rail {
+  background: #0b0f17 !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+
+.msg-conv {
+  background: #0f1521 !important;
+}
+
+.msg-channel {
+  border-radius: 6px !important;
+}
+
+.msg-channel.is-active {
+  background: rgba(18, 220, 229, 0.08) !important;
+  border-color: rgba(18, 220, 229, 0.24) !important;
+}
+
+.msg-field {
+  background: #080c13 !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+  border-radius: 8px !important;
+}
+
+.msg-field input {
+  border: 0 !important;
+  background: transparent !important;
+}
+
+/* Notifications Drawer & Page */
+.notif-panel {
+  background: #0f1521 !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border-radius: 10px !important;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5) !important;
+}
+
+.notif-empty-card,
+.notif-prefs-card {
+  background: #0f1521 !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 10px !important;
+}
+
+.notif-open-btn,
+.notif-load-more-btn {
+  border-radius: 7px !important;
+  background: #0f1521 !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+}
+
+.notif-open-btn:hover,
+.notif-load-more-btn:hover:not(:disabled) {
+  border-color: rgba(18, 220, 229, 0.4) !important;
+  background: rgba(18, 220, 229, 0.08) !important;
+}
+
+/* Support Hero */
+.supc-hero {
+  background: #0f1521 !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 10px !important;
+}
+
+/* Code Editor Chrome (replace VS Code grays & #101d2c navy tint) */
+.ed-topbar,
+.ed-tabs,
+.ed-tabsbar {
+  background: #0b0f17 !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow: none !important;
+}
+
+.ed-tabhead {
+  background: #0f1521 !important;
+  border-right-color: rgba(255, 255, 255, 0.06) !important;
+}
+
+.ed-sidebar {
+  background: #0b0f17 !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+
+.ed-sidebar-head {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+
+.ed-main.is-welcome,
+.ed-main.is-welcome .ed-tabsbar,
+.ed-workspace-main .ed-statusbar.is-welcome-empty {
+  background: #080c13 !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+.ed-welcome-explorer > button,
+.ed-editor-welcome-actions > button {
+  background: #0f1521 !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border-radius: 7px !important;
+}
+
+.ed-welcome-explorer > button:hover,
+.ed-editor-welcome-actions > button:not(.is-primary):hover {
+  background: #151c2b !important;
+  border-color: rgba(255, 255, 255, 0.2) !important;
+}
+
+.ed-editor-welcome-actions > button.is-primary {
+  background: #12dce5 !important;
+  border-color: #12dce5 !important;
+  color: #061519 !important;
+}
+
+.ed-stat-card {
+  background: #0f1521 !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 10px !important;
+}
+
+/* Remove remaining inset left accent strips in AI Pair & code file active rows */
+.ail-session.is-active {
+  box-shadow: none !important;
+  border-color: rgba(18, 220, 229, 0.32) !important;
+}
+
+.ail-summary {
+  border-left: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+
+.src-file.is-active {
+  box-shadow: none !important;
+}
+
+.ed-tree-row,
+.ed-tree-row.is-selected,
+.notif-row {
+  border-left: 0 !important;
+}

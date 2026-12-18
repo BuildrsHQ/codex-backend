@@ -1,4 +1,5 @@
 import { ChevronDown } from 'lucide-react';
+import CustomSelect from './CustomSelect';
 
 /* Advanced deploy options shared by every deploy form in the editor. The
  * fields map 1:1 onto the POST /api/deployments body (see
@@ -55,7 +56,7 @@ const fieldStyle = {
 
 export default function DeployAdvancedSettings({ value, onChange }) {
   const set = (key) => (e) => onChange({ ...value, [key]: e.target.value });
-  const setNum = (key) => (e) => onChange({ ...value, [key]: Number(e.target.value) });
+  const setNum = (key) => (val) => onChange({ ...value, [key]: Number(val) });
   const minReplicas = Number(value.minReplicas);
 
   return (
@@ -92,27 +93,43 @@ export default function DeployAdvancedSettings({ value, onChange }) {
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
           <div>
             <span style={labelStyle}>Min replicas</span>
-            <select className="ws-input" style={fieldStyle} value={value.minReplicas} onChange={setNum('minReplicas')}>
-              {REPLICA_OPTIONS.map((n) => <option key={n} value={n}>{n}</option>)}
-            </select>
+            <CustomSelect
+              size="sm"
+              ariaLabel="Min replicas"
+              value={String(value.minReplicas)}
+              onChange={setNum('minReplicas')}
+              options={REPLICA_OPTIONS.map((n) => ({ value: String(n), label: String(n) }))}
+            />
           </div>
           <div>
             <span style={labelStyle}>Max replicas</span>
-            <select className="ws-input" style={fieldStyle} value={value.maxReplicas} onChange={setNum('maxReplicas')}>
-              {REPLICA_OPTIONS.filter((n) => n >= minReplicas).map((n) => <option key={n} value={n}>{n}</option>)}
-            </select>
+            <CustomSelect
+              size="sm"
+              ariaLabel="Max replicas"
+              value={String(value.maxReplicas)}
+              onChange={setNum('maxReplicas')}
+              options={REPLICA_OPTIONS.filter((n) => n >= minReplicas).map((n) => ({ value: String(n), label: String(n) }))}
+            />
           </div>
           <div>
             <span style={labelStyle}>Memory limit</span>
-            <select className="ws-input" style={fieldStyle} value={value.memoryMb} onChange={setNum('memoryMb')}>
-              {MEMORY_OPTIONS.map((m) => <option key={m} value={m}>{m} MB</option>)}
-            </select>
+            <CustomSelect
+              size="sm"
+              ariaLabel="Memory limit"
+              value={String(value.memoryMb)}
+              onChange={setNum('memoryMb')}
+              options={MEMORY_OPTIONS.map((m) => ({ value: String(m), label: `${m} MB` }))}
+            />
           </div>
           <div>
             <span style={labelStyle}>CPU limit</span>
-            <select className="ws-input" style={fieldStyle} value={value.cpus} onChange={setNum('cpus')}>
-              {CPU_OPTIONS.map((c) => <option key={c} value={c}>{c} CPU</option>)}
-            </select>
+            <CustomSelect
+              size="sm"
+              ariaLabel="CPU limit"
+              value={String(value.cpus)}
+              onChange={setNum('cpus')}
+              options={CPU_OPTIONS.map((c) => ({ value: String(c), label: `${c} CPU` }))}
+            />
           </div>
         </div>
 

@@ -829,7 +829,7 @@ function SupportTicketDetail({ ticketId, onBack, user }) {
                       href={att.url || '#'}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="supc-summary-file text-[12px] bg-[#05080d] border border-[#1a3345] px-2.5 py-1.5 rounded-md hover:border-[#12dce5] transition-colors"
+                      className="supc-summary-file text-[12px] bg-[#080c13] border border-white/[0.08] px-2.5 py-1.5 rounded-md hover:border-[#12dce5]/50 transition-colors"
                     >
                       <FileText className="h-3.5 w-3.5 text-[#12dce5]" />
                       <span className="text-[#c7d2dd]">{att.name}</span>
@@ -866,7 +866,7 @@ function SupportTicketDetail({ ticketId, onBack, user }) {
                 </div>
               </form>
             ) : (
-              <div className="supc-reply-box py-3 text-center text-[#9aaeba] text-[12px] bg-[#05080d] rounded-lg border border-[#1a3345]">
+              <div className="supc-reply-box py-3 text-center text-[#7c8ca1] text-[12px] bg-[#080c13] rounded-md border border-white/[0.08]">
                 This ticket has been marked as {statusMeta.label.toLowerCase()}. If you need further assistance, please open a new request.
               </div>
             )}

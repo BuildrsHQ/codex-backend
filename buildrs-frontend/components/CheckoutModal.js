@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { X, CreditCard, Loader2, Zap, ShieldCheck, Calendar, CheckCircle2 } from 'lucide-react';
 import { apiFetch, billingApi } from '../lib/api';
 import { PLANS, planById } from '../lib/plans';
+import CustomSelect from './CustomSelect';
 
 const PAYMENT_PROVIDERS = [
   {
@@ -328,41 +329,38 @@ export default function CheckoutModal({ planId, interval: initialInterval, state
 
           <div className="chk-field">
             <label className="chk-label" htmlFor="chk-plan">Choose Plan</label>
-            <select
+            <CustomSelect
               id="chk-plan"
-              className="chk-select"
+              ariaLabel="Choose Plan"
               value={selectedPlan}
-              onChange={(e) => setSelectedPlan(e.target.value)}
+              onChange={(val) => setSelectedPlan(val)}
               disabled={busy}
-            >
-              {PLANS.map((option) => {
+              options={PLANS.map((option) => {
                 const optPrice = resolveGatewayPricing(option, interval, activeProvider, regionalPricing);
-                return (
-                  <option key={option.id} value={option.id}>
-                    {option.name}
-                    {option.contactSales
-                      ? ' — Custom'
-                      : ` — ${formatCurrency(optPrice.amount, optPrice.currency)}${
-                          option.perSeat ? '/seat' : ''
-                        }/${interval === 'yearly' ? 'yr' : 'mo'}`}
-                  </option>
-                );
+                return {
+                  value: option.id,
+                  label: option.name,
+                  hint: option.contactSales
+                    ? 'Custom'
+                    : `${formatCurrency(optPrice.amount, optPrice.currency)}${option.perSeat ? '/seat' : ''}/${interval === 'yearly' ? 'yr' : 'mo'}`,
+                };
               })}
-            </select>
+            />
           </div>
 
           <div className="chk-field">
             <label className="chk-label" htmlFor="chk-duration">Duration</label>
-            <select
+            <CustomSelect
               id="chk-duration"
-              className="chk-select"
+              ariaLabel="Duration"
               value={interval}
-              onChange={(e) => setInterval(e.target.value)}
+              onChange={(val) => setInterval(val)}
               disabled={busy}
-            >
-              <option value="monthly">1 month</option>
-              <option value="yearly">1 year</option>
-            </select>
+              options={[
+                { value: 'monthly', label: '1 month' },
+                { value: 'yearly', label: '1 year' },
+              ]}
+            />
           </div>
 
           {!isEnterprise && (

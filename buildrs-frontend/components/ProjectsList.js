@@ -30,7 +30,7 @@ export default function ProjectsList({ projects, onViewAll }) {
         <button
           type="button"
           onClick={onViewAll}
-          className="mt-4 px-4 py-2 bg-blue-500 text-white rounded-lg text-sm no-underline font-medium"
+          className="btn-workspace btn-primary mt-4"
         >
           Create Your First Project
         </button>
@@ -42,8 +42,8 @@ export default function ProjectsList({ projects, onViewAll }) {
     <div>
       {projects.map((project, idx) => {
         const status = STATUS_STYLES[project.status] || STATUS_STYLES.active;
-        const iconColor = project.type === 'github' ? '#e2e8f0' : project.type === 'local' ? '#12dce5' : '#8a38f5';
-        const iconBg = project.type === 'github' ? 'rgba(255,255,255,0.06)' : project.type === 'local' ? 'rgba(18,220,229,0.10)' : 'rgba(138,56,245,0.12)';
+        const iconColor = project.type === 'github' ? '#e2e8f0' : project.type === 'local' ? '#12dce5' : '#56e5a9';
+        const iconBg = project.type === 'github' ? 'rgba(255,255,255,0.06)' : project.type === 'local' ? 'rgba(18,220,229,0.10)' : 'rgba(86,229,169,0.10)';
         const progress = project.stats?.progress || 0;
         const metaParts = [];
 

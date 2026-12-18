@@ -7,6 +7,7 @@ import '../styles/marketing.css';
 import '../styles/onboarding.css';
 import '../styles/dashboard-onboarding.css';
 import '../styles/auth.css';
+import '../styles/workspace-unslop.css';
 import { Inter, Roboto_Mono } from 'next/font/google';
 import ErrorBoundary from '../components/ErrorBoundary';
 import { ToastContainer } from '../components/Toast';

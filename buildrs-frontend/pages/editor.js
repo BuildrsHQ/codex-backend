@@ -24,6 +24,7 @@ import MonacoEditor from '@monaco-editor/react';
 import { io } from 'socket.io-client';
 import useToastStore from '../store/toastStore';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import CustomSelect from '../components/CustomSelect';
 import DeploymentLogsModal from '../components/DeploymentLogsModal';
 import DeployAdvancedSettings, { DEPLOY_ADVANCED_DEFAULTS, deployAdvancedPayload } from '../components/DeployAdvancedSettings';
 import { getLanguageGlyph } from '../components/FileLanguageIcon';
@@ -4402,33 +4403,34 @@ export default function Editor() {
     }
 
     return (
-      <select
-        className={`${className} ed-assistant-model-select`}
-        value={selectedAiModel ? JSON.stringify({
-          provider: selectedAiModel.provider,
-          model: selectedAiModel.model,
-        }) : ''}
-        onChange={handleAiModelChange}
-        aria-label={label}
-        disabled={aiModelsLoading || aiLoading}
-      >
-        {!selectedAiModel && <option value="" disabled>Choose a model</option>}
-        {aiModelProviders.map((provider) => {
-          const models = getProviderModels(provider);
-          return models.length ? (
-            <optgroup key={provider.key} label={provider.name}>
-              {models.map((model) => (
-                <option
-                  key={`${provider.key}:${model}`}
-                  value={JSON.stringify({ provider: provider.key, model })}
-                >
-                  {model}
-                </option>
-              ))}
-            </optgroup>
-          ) : null;
-        })}
-      </select>
+      <div className={`${className} min-w-[160px]`}>
+        <CustomSelect
+          size="sm"
+          ariaLabel={label}
+          placeholder="Choose a model"
+          disabled={aiModelsLoading || aiLoading}
+          value={
+            selectedAiModel
+              ? JSON.stringify({ provider: selectedAiModel.provider, model: selectedAiModel.model })
+              : ''
+          }
+          onChange={(val) => handleAiModelChange({ target: { value: val } })}
+          options={aiModelProviders
+            .map((provider) => {
+              const models = getProviderModels(provider);
+              return models.length
+                ? {
+                    group: provider.name,
+                    options: models.map((model) => ({
+                      value: JSON.stringify({ provider: provider.key, model }),
+                      label: model,
+                    })),
+                  }
+                : null;
+            })
+            .filter(Boolean)}
+        />
+      </div>
     );
   }
 
@@ -5064,26 +5066,22 @@ export default function Editor() {
                                       </div>
                                     )}
                                   </div>
-                                  <select
-                                    aria-label={`Access for ${row.name}`}
-                                    value={row.permission || ''}
-                                    disabled={!fileAccess?.canManage || sharingBusy === row.id}
-                                    onChange={(e) => updateFileCollaborator(row.id, e.target.value)}
-                                    style={{
-                                      background: '#0a0d15',
-                                      color: '#c7d2dd',
-                                      border: '1px solid rgba(255,255,255,0.12)',
-                                      borderRadius: 6,
-                                      fontSize: '0.66rem',
-                                      padding: '0.2rem 0.25rem',
-                                      maxWidth: 96,
-                                    }}
-                                  >
-                                    <option value="">No access</option>
-                                    <option value="read">Can view</option>
-                                    <option value="write">Can edit</option>
-                                    {row.permission === 'admin' && <option value="admin">Can manage</option>}
-                                  </select>
+                                  <div className="w-[106px] shrink-0">
+                                    <CustomSelect
+                                      size="sm"
+                                      align="right"
+                                      ariaLabel={`Access for ${row.name}`}
+                                      value={row.permission || ''}
+                                      disabled={!fileAccess?.canManage || sharingBusy === row.id}
+                                      onChange={(val) => updateFileCollaborator(row.id, val)}
+                                      options={[
+                                        { value: '', label: 'No access' },
+                                        { value: 'read', label: 'Can view' },
+                                        { value: 'write', label: 'Can edit' },
+                                        ...(row.permission === 'admin' ? [{ value: 'admin', label: 'Can manage' }] : []),
+                                      ]}
+                                    />
+                                  </div>
                                 </div>
                               ))
                             )}
@@ -5867,19 +5865,17 @@ export default function Editor() {
                                         {figmaFramesLoading ? (
                                           <div className="ed-stat text-xs" style={{ color: '#9aaeba' }}>Loading frames…</div>
                                         ) : figmaFrames.length > 0 ? (
-                                          <select
-                                            className="ws-input"
-                                            style={{ fontSize: '0.72rem', padding: '0.35rem 0.5rem', background: '#0a0d15' }}
+                                          <CustomSelect
+                                            size="sm"
+                                            ariaLabel="Select Figma frame"
                                             value={selectedFigmaNodeId}
-                                            onChange={(e) => setSelectedFigmaNodeId(e.target.value)}
-                                            aria-label="Select Figma frame"
-                                          >
-                                            {figmaFrames.map((frame) => (
-                                              <option key={frame.id} value={frame.id}>
-                                                {frame.pageName ? `${frame.pageName} · ` : ''}{frame.name}
-                                              </option>
-                                            ))}
-                                          </select>
+                                            onChange={(val) => setSelectedFigmaNodeId(val)}
+                                            options={figmaFrames.map((frame) => ({
+                                              value: String(frame.id),
+                                              label: frame.name,
+                                              hint: frame.pageName || undefined,
+                                            }))}
+                                          />
                                         ) : null}
                                         <div style={{ flex: 1, minHeight: 0, overflow: 'auto', background: '#0a0d15', border: '1px solid rgba(255,255,255,0.09)', borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                                           {selectedFigmaFile.thumbnail_url ? (

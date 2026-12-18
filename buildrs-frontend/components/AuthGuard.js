@@ -5,7 +5,6 @@ import useAuthStore from '../store/authStore';
 import { useAuth } from '../hooks/useAuth';
 import { isDemoTourActive, subscriptionApi, SOCKET_URL } from '../lib/api';
 import { connectRealtime, disconnectRealtime, dispatchDomainSync } from '../lib/realtimeClient';
-import BuildrsMascot from './BuildrsMascot';
 import { LiveSignalWave } from './LiveTelemetry';
 
 export default function AuthGuard({ children }) {
@@ -111,11 +110,10 @@ export default function AuthGuard({ children }) {
 
   if (!hasHydrated || (!token && !demoTour)) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-[#060a10] text-white gap-4">
-        <BuildrsMascot variant="companion" size={64} interactive={false} />
-        <div className="flex items-center gap-2.5 rounded-full border border-white/[0.08] bg-[#0b121e] px-4 py-1.5">
+      <div className="min-h-screen flex flex-col items-center justify-center bg-[#080c13] text-white gap-3">
+        <div className="flex items-center gap-2.5 rounded-md border border-white/[0.08] bg-[#0f1521] px-4 py-2">
           <LiveSignalWave />
-          <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#94a3b8]">
+          <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#94a3b8]">
             Initializing Workspace
           </span>
         </div>

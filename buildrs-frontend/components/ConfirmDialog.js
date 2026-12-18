@@ -17,26 +17,28 @@ export function ConfirmDialog({ isOpen, onClose, onConfirm, title, message, conf
 
   return (
     <div className={`fixed inset-0 z-[9999] flex items-center justify-center p-4 transition-opacity ${isOpen ? 'opacity-100' : 'opacity-0'}`} onClick={onClose}>
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
+      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" />
       <div
-        className={`relative bg-navy-light border border-gray-700 rounded-xl w-full max-w-md shadow-2xl transform transition-all ${isOpen ? 'scale-100 opacity-100' : 'scale-95 opacity-0'}`}
+        role="dialog"
+        aria-modal="true"
+        className={`relative bg-[#0e1420] border border-white/[0.11] rounded-lg w-full max-w-md shadow-[0_24px_60px_rgba(0,0,0,0.72)] transform transition-all ${isOpen ? 'scale-100 opacity-100' : 'scale-95 opacity-0'}`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="p-6">
-          <div className="flex items-start gap-4">
-            <div className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 ${variant === 'danger' ? 'bg-red-500/20' : 'bg-yellow-500/20'}`}>
-              <AlertTriangle className={`w-5 h-5 ${variant === 'danger' ? 'text-red-400' : 'text-yellow-400'}`} />
+          <div className="flex items-start gap-3.5">
+            <div className={`w-9 h-9 rounded-md border flex items-center justify-center flex-shrink-0 ${variant === 'danger' ? 'border-[#ff8189]/30 bg-[#ff8189]/10' : 'border-[#e5b84a]/30 bg-[#e5b84a]/10'}`}>
+              <AlertTriangle className={`w-4 h-4 ${variant === 'danger' ? 'text-[#ff8189]' : 'text-[#e5b84a]'}`} />
             </div>
-            <div className="flex-1">
-              <h3 className="text-lg font-semibold text-white mb-1">{title}</h3>
-              <p className="text-sm text-gray-400">{message}</p>
+            <div className="flex-1 min-w-0">
+              <h3 className="text-[15px] font-semibold text-[#f8fafc] mb-1">{title}</h3>
+              <p className="text-[13px] text-[#94a3b8] leading-relaxed">{message}</p>
             </div>
-            <button type="button" onClick={onClose} className="text-gray-400 hover:text-white p-1">
-              <X className="w-5 h-5" />
+            <button type="button" onClick={onClose} className="text-[#7c8ca1] hover:text-white p-1">
+              <X className="w-4 h-4" />
             </button>
           </div>
-          <div className="flex gap-3 justify-end mt-6">
-            <button type="button" onClick={onClose} className="px-4 py-2 bg-navy border border-gray-600 rounded-lg text-white text-sm font-medium hover:bg-navy-light transition-colors">
+          <div className="flex gap-2.5 justify-end mt-5 pt-4 border-t border-white/[0.07]">
+            <button type="button" onClick={onClose} className="btn-workspace btn-secondary">
               {cancelText}
             </button>
             <button
@@ -45,7 +47,7 @@ export function ConfirmDialog({ isOpen, onClose, onConfirm, title, message, conf
                 onConfirm();
                 onClose();
               }}
-              className={`px-4 py-2 rounded-lg text-white text-sm font-medium transition-colors ${variant === 'danger' ? 'bg-red-600 hover:bg-red-700' : 'bg-blue-600 hover:bg-blue-700'}`}
+              className={`btn-workspace ${variant === 'danger' ? 'btn-danger' : 'btn-primary'}`}
             >
               {confirmText}
             </button>

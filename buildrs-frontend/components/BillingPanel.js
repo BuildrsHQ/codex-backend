@@ -566,18 +566,18 @@ export default function BillingPanel({ router, toast }) {
 
       {/* Monthly AI Credits & Burn */}
       {creditsUsage && (
-        <section className="rounded-2xl border border-white/[0.08] bg-[#131926]/90 p-5" aria-label="Monthly AI credit usage">
+        <section className="rounded-lg border border-white/[0.08] bg-[#0f1521] p-4" aria-label="Monthly AI credit usage">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className="blp-eyebrow">Monthly AI Credits</p>
-              <h2 className="mt-1 text-base font-semibold text-white">
+              <h2 className="mt-1 text-[15px] font-semibold tracking-tight text-[#f8fafc] tabular-nums">
                 {creditLimit === null
                   ? 'Unlimited AI Credits'
                   : creditLimit === 0
                     ? '0 Cloud Credits (Free / BYOM)'
                     : `${creditRemaining} of ${creditLimit} credits remaining`}
               </h2>
-              <p className="mt-1 text-xs text-[#8fa3b0]">
+              <p className="mt-1 text-[12px] text-[#7c8ca1] tabular-nums">
                 {creditLimit === null
                   ? `Burned this month: ${creditUsed} credits`
                   : creditLimit === 0
@@ -586,13 +586,13 @@ export default function BillingPanel({ router, toast }) {
               </p>
             </div>
             {creditLimit !== null && creditLimit > 0 && creditRemaining <= 0 && (
-              <span className="rounded-full border border-[#ff8189]/35 bg-[#ff8189]/10 px-3 py-1 text-xs font-medium text-[#ffb3b8]">
+              <span className="rounded border border-[#ff8189]/35 bg-[#ff8189]/10 px-2.5 py-1 font-mono text-[11px] font-medium text-[#ffb3b8]">
                 Quota exhausted — upgrade or use BYOM
               </span>
             )}
           </div>
           {creditLimit !== null && creditLimit > 0 && (
-            <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/[0.07]">
+            <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.07]">
               <div
                 className={`h-full rounded-full transition-all duration-300 ${
                   creditRemaining <= 0 ? 'bg-[#ff8189]' : creditRemaining <= creditLimit * 0.2 ? 'bg-[#e5b84a]' : 'bg-[#12dce5]'
@@ -606,29 +606,29 @@ export default function BillingPanel({ router, toast }) {
 
       {/* Storage Usage */}
       {storageUsage && (
-        <section className="rounded-2xl border border-white/[0.08] bg-[#131926]/90 p-5" aria-label="Workspace storage usage">
+        <section className="rounded-lg border border-white/[0.08] bg-[#0f1521] p-4" aria-label="Workspace storage usage">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className="blp-eyebrow">Workspace Storage</p>
-              <h2 className="mt-1 text-base font-semibold text-white">
+              <h2 className="mt-1 text-[15px] font-semibold tracking-tight text-[#f8fafc] tabular-nums">
                 {storageLimitMB === null || storageLimitMB === undefined
                   ? `${storageUsedMB} MB used · Unlimited`
                   : `${storageUsedMB} MB / ${storageLimitMB} MB used`}
               </h2>
-              <p className="mt-1 text-xs text-[#8fa3b0]">
+              <p className="mt-1 text-[12px] text-[#7c8ca1] tabular-nums">
                 {storageLimitMB === null || storageLimitMB === undefined
                   ? 'Unlimited workspace file and deployment storage on your plan.'
                   : `${Math.max(0, Number((storageLimitMB - storageUsedMB).toFixed(2)))} MB remaining (${storageUsedPct}% used)`}
               </p>
             </div>
             {storageLimitMB > 0 && storageUsedMB >= storageLimitMB && (
-              <span className="rounded-full border border-[#ff8189]/35 bg-[#ff8189]/10 px-3 py-1 text-xs font-medium text-[#ffb3b8]">
+              <span className="rounded border border-[#ff8189]/35 bg-[#ff8189]/10 px-2.5 py-1 font-mono text-[11px] font-medium text-[#ffb3b8]">
                 Storage full — upgrade plan
               </span>
             )}
           </div>
           {storageLimitMB > 0 && (
-            <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/[0.07]">
+            <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.07]">
               <div
                 className={`h-full rounded-full transition-all duration-300 ${
                   storageUsedPct >= 95 ? 'bg-[#ff8189]' : storageUsedPct >= 80 ? 'bg-[#e5b84a]' : 'bg-[#56e5a9]'

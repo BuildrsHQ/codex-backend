@@ -4,7 +4,7 @@ import { CheckSquare, CheckCircle2, Users, Github, Figma, Clock, MessageSquare, 
 const ICON_STYLES = {
   task: { bg: 'rgba(18,220,229,0.12)', color: '#12dce5', Icon: CheckSquare },
   completed: { bg: 'rgba(3,186,3,0.12)', color: '#03ba03', Icon: CheckCircle2 },
-  team: { bg: 'rgba(138,56,245,0.12)', color: '#8a38f5', Icon: Users },
+  team: { bg: 'rgba(18,220,229,0.12)', color: '#12dce5', Icon: Users },
   integration: { bg: 'rgba(229,184,74,0.12)', color: '#e5b84a', Icon: Clock },
   github: { bg: 'rgba(255,255,255,0.06)', color: '#e2e8f0', Icon: Github },
   discord: { bg: 'rgba(88,101,242,0.15)', color: '#8492f6', Icon: Users },
@@ -80,7 +80,7 @@ export default function ActivityFeed({ activity }) {
         <p className="dash-empty-sub">Connect integrations to see your activity here</p>
         <Link
           href="/settings#integrations"
-          className="inline-block mt-4 px-4 py-2 bg-blue-500 text-white rounded-lg text-sm no-underline"
+          className="btn-workspace btn-primary mt-4 no-underline"
         >
           Connect Integrations
         </Link>

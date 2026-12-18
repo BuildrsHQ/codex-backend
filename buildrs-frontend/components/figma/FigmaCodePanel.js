@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Check, Code2, Copy, Loader2, X } from 'lucide-react';
 import { figmaApi } from '../../lib/api';
 import { figmaHelper } from '../../lib/figmaHelper';
+import CustomSelect from '../CustomSelect';
 
 const TARGETS = [
   { value: 'react', label: 'React' },
@@ -96,12 +97,17 @@ export default function FigmaCodePanel({ fileKey, frame, onClose }) {
         </header>
 
         <div className="figma-code-controls">
-          <label>
+          <div className="flex flex-col gap-1">
             <span>Output</span>
-            <select value={target} onChange={(event) => setTarget(event.target.value)} disabled={loading}>
-              {TARGETS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </select>
-          </label>
+            <CustomSelect
+              size="sm"
+              ariaLabel="Output target"
+              value={target}
+              onChange={(val) => setTarget(val)}
+              disabled={loading}
+              options={TARGETS}
+            />
+          </div>
           <label className="is-wide">
             <span>Extra instructions (optional)</span>
             <input

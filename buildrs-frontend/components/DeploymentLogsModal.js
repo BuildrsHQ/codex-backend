@@ -6,7 +6,6 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import useDeploymentRealtime, { applyDeploymentPatch } from '../lib/useDeploymentRealtime';
-import BuildrsMascot from './BuildrsMascot';
 
 const POLL_MS = 2000;
 const TERMINAL = ['success', 'failed', 'stopped'];
@@ -239,17 +238,14 @@ export function DeploymentLogsModal({ deploymentId, onClose, onUpdate }) {
       className="fixed inset-0 z-[9999] flex items-center justify-center p-4"
       onClick={onClose}
     >
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
+      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" />
       <div
-        className="relative bg-navy-light border border-gray-700 rounded-xl w-full max-w-3xl shadow-2xl flex flex-col"
+        className="relative bg-[#0e1420] border border-white/[0.11] rounded-lg w-full max-w-3xl shadow-2xl flex flex-col"
         style={{ maxHeight: '85vh' }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', padding: '0.9rem 1.1rem', borderBottom: '1px solid var(--figma-border-strong)' }}>
-          {inFlight && (
-            <BuildrsMascot variant="deploy" size={28} interactive={false} />
-          )}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', padding: '0.9rem 1.1rem', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
           <span
             className="pill pill-mono"
             style={
@@ -361,15 +357,10 @@ export function DeploymentLogsModal({ deploymentId, onClose, onUpdate }) {
             {(healActive || healDone || healNeedsEnv || healFailed) && (
               <div style={{
                 display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between',
-                gap: '0.5rem', padding: '0.45rem 0.65rem', borderRadius: 6,
-                background: 'rgba(10,13,21,0.65)', border: '1px solid var(--figma-border-strong)',
+                gap: '0.5rem', padding: '0.5rem 0.75rem', borderRadius: 6,
+                background: '#080c13', border: '1px solid rgba(255,255,255,0.08)',
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', minWidth: 0, flex: 1 }}>
-                  <BuildrsMascot
-                    variant={healDone ? 'approval' : healActive ? 'selfheal' : 'companion'}
-                    size={28}
-                    interactive={false}
-                  />
                   {healActive && <RefreshCw className="w-3.5 h-3.5 animate-spin" style={{ color: '#e5b84a', flexShrink: 0 }} />}
                   {healDone && <CheckCircle2 className="w-3.5 h-3.5" style={{ color: '#56e5a9', flexShrink: 0 }} />}
                   {(healNeedsEnv || healFailed) && <AlertTriangle className="w-3.5 h-3.5" style={{ color: '#e5b84a', flexShrink: 0 }} />}

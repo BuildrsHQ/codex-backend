@@ -2022,8 +2022,8 @@ a.figma-refresh {
   width: 0;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #08d9dc 0%, #06d7de 72%, #258cff 100%);
-  box-shadow: 0 0 12px rgba(8, 217, 220, 0.2);
+  background: #12dce5;
+  box-shadow: none;
   animation: figma-progress-fill 2.4s ease-out forwards;
 }
 

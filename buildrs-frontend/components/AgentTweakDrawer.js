@@ -89,22 +89,20 @@ export default function AgentTweakDrawer({
         aria-hidden="true"
       />
 
-      <aside className="relative z-10 flex h-full w-full max-w-lg flex-col border-l border-white/[0.09] bg-[#0d121c] text-white shadow-2xl">
+      <aside className="relative z-10 flex h-full w-full max-w-lg flex-col border-l border-white/[0.09] bg-[#0e1420] text-white shadow-2xl">
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-white/[0.08] px-6 py-5">
+        <div className="flex items-start justify-between gap-3 border-b border-white/[0.08] px-6 py-4">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#12dce5]/30 bg-[#12dce5]/10 text-[#12dce5]">
-                <Wrench size={14} />
-              </span>
-              <h2 id="tweak-drawer-title" className="text-base font-semibold tracking-tight text-white">
+              <Wrench size={14} className="text-[#12dce5]" />
+              <h2 id="tweak-drawer-title" className="text-[15px] font-semibold tracking-tight text-[#f8fafc]">
                 Request a Tweak
               </h2>
-              <span className="rounded-full border border-white/[0.1] bg-white/[0.04] px-2 py-0.5 text-[11px] font-medium text-[#9aaeba]">
+              <span className="rounded border border-white/[0.1] bg-[#080c13] px-2 py-0.5 font-mono text-[10.5px] font-medium text-[#94a3b8]">
                 Round {roundNumber}
               </span>
             </div>
-            <p className="mt-1 truncate text-xs text-[#8fa3b0]">
+            <p className="mt-1 truncate text-xs text-[#7c8ca1]">
               {execution.branch || 'Isolated branch'} · {execution.taskTitle || 'Untitled session'}
             </p>
           </div>
@@ -113,9 +111,9 @@ export default function AgentTweakDrawer({
             onClick={() => { if (!busy) onClose?.(); }}
             disabled={busy}
             aria-label="Close tweak drawer"
-            className="rounded-lg p-1.5 text-[#8fa3b0] transition hover:bg-white/[0.06] hover:text-white disabled:opacity-40"
+            className="rounded-md p-1.5 text-[#7c8ca1] transition hover:bg-white/[0.06] hover:text-white disabled:opacity-40"
           >
-            <X size={18} />
+            <X size={16} />
           </button>
         </div>
 
@@ -123,13 +121,13 @@ export default function AgentTweakDrawer({
         <form onSubmit={handleSubmit} className="flex flex-1 flex-col overflow-y-auto px-6 py-5">
           <div className="flex-1 space-y-5">
             {!reviewable && (
-              <div className="rounded-xl border border-[#e5b84a]/30 bg-[#e5b84a]/10 px-4 py-3 text-xs text-[#f6d98e]">
+              <div className="rounded-md border border-[#e5b84a]/30 bg-[#e5b84a]/10 px-4 py-3 text-xs text-[#f6d98e]">
                 Tweaks can only be requested while a session is awaiting review or failed.
               </div>
             )}
 
             {failedChecks.length > 0 && (
-              <div className="rounded-xl border border-[#ff8189]/30 bg-[#ff8189]/[0.07] p-3.5">
+              <div className="rounded-md border border-[#ff8189]/30 bg-[#ff8189]/[0.07] p-3.5">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-start gap-2.5">
                     <AlertTriangle size={15} className="mt-0.5 shrink-0 text-[#ff8189]" />
@@ -146,7 +144,7 @@ export default function AgentTweakDrawer({
                     type="button"
                     onClick={handleAttachFailingCheck}
                     disabled={!reviewable || busy}
-                    className="shrink-0 rounded-lg border border-[#ff8189]/35 bg-[#ff8189]/15 px-2.5 py-1 text-[11px] font-medium text-[#ffd0d3] transition hover:bg-[#ff8189]/25 disabled:opacity-40"
+                    className="shrink-0 rounded border border-[#ff8189]/35 bg-[#ff8189]/15 px-2.5 py-1 text-[11px] font-medium text-[#ffd0d3] transition hover:bg-[#ff8189]/25 disabled:opacity-40"
                   >
                     + Attach details
                   </button>
@@ -155,7 +153,7 @@ export default function AgentTweakDrawer({
             )}
 
             {followUps.length > 0 && (
-              <div className="rounded-xl border border-white/[0.08] bg-white/[0.02]">
+              <div className="rounded-md border border-white/[0.08] bg-[#080c13]">
                 <button
                   type="button"
                   onClick={() => setShowPrior((v) => !v)}
@@ -227,7 +225,7 @@ export default function AgentTweakDrawer({
                   }
                 }}
                 placeholder="Describe the exact adjustment, edge case, or fix you want on this branch..."
-                className="w-full resize-y rounded-xl border border-white/[0.1] bg-[#131926] px-3.5 py-3 text-sm leading-relaxed text-white placeholder-[#5e7280] outline-none transition focus:border-[#12dce5]/50 focus:ring-2 focus:ring-[#12dce5]/15 disabled:opacity-50"
+                className="w-full resize-y rounded-md border border-white/[0.1] bg-[#080c13] px-3.5 py-3 text-[13px] leading-relaxed text-[#f8fafc] placeholder-[#64748b] outline-none transition focus:border-[#12dce5]/60 disabled:opacity-50"
               />
               <div className="mt-2 flex items-center justify-between gap-2">
                 {!instruction.trim() ? (
@@ -238,7 +236,7 @@ export default function AgentTweakDrawer({
                         type="button"
                         disabled={!reviewable || busy}
                         onClick={starter.action}
-                        className="inline-flex items-center gap-1 rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-1 text-[11px] text-[#9aaeba] transition hover:border-white/[0.18] hover:text-white disabled:opacity-40"
+                        className="inline-flex items-center gap-1 rounded border border-white/[0.08] bg-[#080c13] px-2 py-1 text-[11px] text-[#94a3b8] transition hover:border-white/[0.18] hover:text-white disabled:opacity-40"
                       >
                         <Sparkles size={10} className="text-[#12dce5]" />
                         {starter.label}
@@ -246,16 +244,16 @@ export default function AgentTweakDrawer({
                     ))}
                   </div>
                 ) : (
-                  <span className="text-[11px] text-[#6d808d]">⌘ + Enter to submit</span>
+                  <span className="text-[11px] text-[#64748b]">⌘ + Enter to submit</span>
                 )}
-                <span className="ml-auto shrink-0 font-mono text-[11px] text-[#6d808d]">
+                <span className="ml-auto shrink-0 font-mono text-[11px] text-[#64748b] tabular-nums">
                   {instruction.length} / {MAX_LEN}
                 </span>
               </div>
             </div>
 
             {error && (
-              <div className="rounded-xl border border-[#ff8189]/35 bg-[#ff8189]/10 px-3.5 py-2.5 text-xs text-[#ffb3b8]">
+              <div className="rounded-md border border-[#ff8189]/35 bg-[#ff8189]/10 px-3.5 py-2.5 text-xs text-[#ffb3b8]">
                 {error}
               </div>
             )}
@@ -263,22 +261,22 @@ export default function AgentTweakDrawer({
 
           {/* Footer */}
           <div className="mt-6 border-t border-white/[0.08] pt-4">
-            <p className="mb-3 text-[11px] text-[#7f93a1]">
-              Updates <code className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[#c7d5de]">{execution.branch || 'the agent branch'}</code> in place and re-runs validation checks.
+            <p className="mb-3 text-[11.5px] text-[#7c8ca1]">
+              Updates <code className="rounded bg-[#080c13] border border-white/[0.08] px-1.5 py-0.5 text-[#cbd5e1]">{execution.branch || 'the agent branch'}</code> in place and re-runs validation checks.
             </p>
             <div className="flex items-center justify-end gap-2.5">
               <button
                 type="button"
                 onClick={() => { if (!busy) onClose?.(); }}
                 disabled={busy}
-                className="rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 py-2 text-xs font-medium text-[#c7d5de] transition hover:bg-white/[0.08] hover:text-white disabled:opacity-40"
+                className="btn-workspace btn-secondary disabled:opacity-40"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={!reviewable || busy || !instruction.trim()}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#12dce5] px-4 py-2 text-xs font-semibold text-[#06131a] transition hover:bg-[#3ee7ef] disabled:cursor-not-allowed disabled:opacity-40"
+                className="btn-workspace btn-primary disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {busy ? <Loader2 size={14} className="animate-spin" /> : <Wrench size={14} />}
                 {busy ? 'Submitting…' : 'Run Tweak'}

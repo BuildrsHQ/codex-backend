@@ -152,7 +152,7 @@ export default function NotificationBell({ placement = 'down', look, navigationL
         type="button"
         className={
           look === 'header'
-            ? 'relative w-11 h-11 rounded-full bg-[#101d2c] border border-white/15 flex items-center justify-center hover:border-white/30 transition'
+            ? 'relative h-8 w-8 rounded-md bg-[#0f1521] border border-white/[0.09] flex items-center justify-center text-[#94a3b8] hover:border-white/[0.2] hover:text-white transition'
             : 'notif-bell-btn'
         }
         onClick={() => setOpen((v) => !v)}
@@ -160,12 +160,12 @@ export default function NotificationBell({ placement = 'down', look, navigationL
         aria-expanded={open}
         title={connected ? 'Notifications (live)' : 'Notifications (reconnecting…)'}
       >
-        <Bell size={18} className={look === 'header' ? 'text-zinc-200' : undefined} />
+        <Bell size={15} className={look === 'header' ? 'text-current' : undefined} />
         {count > 0 && (
           <span
             className={
               look === 'header'
-                ? 'absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-red-500 text-white text-[10px] font-semibold flex items-center justify-center'
+                ? 'absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#ff5d6c] text-white font-mono text-[10px] font-semibold flex items-center justify-center tabular-nums'
                 : 'notif-badge'
             }
           >

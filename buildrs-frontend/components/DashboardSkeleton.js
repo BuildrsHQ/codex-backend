@@ -6,7 +6,7 @@ function Bar({ className = '' }) {
 
 function Card({ children, className = '' }) {
   return (
-    <div className={`bg-[#101d2c] border border-white/10 rounded-2xl p-6 shadow-xl ${className}`}>
+    <div className={`bg-[#0f1521] border border-white/[0.08] rounded-lg p-5 ${className}`}>
       {children}
     </div>
   );
@@ -48,7 +48,7 @@ export default function DashboardSkeleton() {
         </div>
         <div className="space-y-3">
           {[0, 1, 2].map((i) => (
-            <div key={i} className="bg-[#182130] border border-white/5 rounded-xl p-4 flex items-center gap-3.5">
+            <div key={i} className="bg-[#080c13] border border-white/[0.07] rounded-md p-4 flex items-center gap-3.5">
               <Bar className="w-8 h-8 rounded-lg shrink-0" />
               <div className="space-y-2 flex-1">
                 <Bar className="h-3 w-32" />
@@ -70,13 +70,13 @@ export default function DashboardSkeleton() {
           </div>
           <Bar className="h-6 w-16 rounded-full" />
         </div>
-        <div className="bg-[#182130] border border-white/10 rounded-xl p-5 mb-4 space-y-3">
+        <div className="bg-[#080c13] border border-white/[0.07] rounded-md p-5 mb-4 space-y-3">
           <Bar className="h-4 w-32" />
           <Bar className="h-5 w-48" />
           <Bar className="h-2 w-full rounded-full" />
           <Bar className="h-3 w-56" />
         </div>
-        <Bar className="h-32 w-full rounded-xl" />
+        <Bar className="h-32 w-full rounded-md" />
       </Card>
 
       {/* Sprint + activity */}

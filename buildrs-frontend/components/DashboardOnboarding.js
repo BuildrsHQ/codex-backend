@@ -312,20 +312,31 @@ export default function DashboardOnboarding({ user }) {
   };
 
   return (
-    <div className="dash-onb">
-      <p className="dash-onb-crumb">
-        Workspace <span>→</span> Overview
+    <div className="dash-onb min-h-screen bg-[#0b0f17] text-[#e2e8f0] flex flex-col">
+      <header className="workspace-header">
+        <div className="min-w-0">
+          <h1 className="workspace-title">
+            {greeting()}, {firstName}.
+          </h1>
+          <p className="workspace-subtitle mt-0.5">
+            {phase === 'wizard'
+              ? 'Personalize your workspace collaboration, stack focus, and optional BYOM keys.'
+              : 'Set up your workspace to begin building, planning specs, and shipping.'}
+          </p>
+        </div>
         {phase === 'wizard' && (
-          <>
-            <span>→</span> Create workspace
-          </>
+          <button
+            type="button"
+            onClick={() => { setError(''); setPhase('welcome'); }}
+            disabled={saving}
+            className="btn-workspace btn-secondary shrink-0"
+          >
+            Cancel
+          </button>
         )}
-      </p>
-      <h1 className="dash-onb-hello">
-        {greeting()}, {firstName}.
-      </h1>
-      <p className="dash-onb-lead">Set up your workspace to begin</p>
+      </header>
 
+      <div className="mx-auto w-full max-w-[960px] flex-1 flex flex-col px-5 sm:px-6 py-6">
       {phase === 'welcome' ? (
         <section className="dash-onb-card dash-onb-welcome">
           <div className="mb-3 flex justify-center">
@@ -339,25 +350,26 @@ export default function DashboardOnboarding({ user }) {
           <p className="dash-onb-kicker">Welcome to BuildrsHQ</p>
           <h2>Set up your workspace</h2>
           <p>Tell us about yourself and how you build, we&apos;ll shape your workspace around it.</p>
-          <button type="button" className="ov-btn-primary dash-onb-cta" onClick={() => { setPhase('wizard'); setStep(1); }}>
+          <button type="button" className="btn-workspace btn-primary mt-1" onClick={() => { setPhase('wizard'); setStep(1); }}>
             Set up Workspace
           </button>
         </section>
       ) : (
-        <section className="dash-onb-card">
-          <ol className="dash-onb-steps">
+        <div className="flex flex-col gap-4">
+          <ol className="dash-onb-steps" aria-label="Onboarding steps">
             {STEPS.map((label, index) => {
               const number = index + 1;
               const state = number < step ? 'done' : number === step ? 'active' : 'todo';
               return (
                 <li key={label} className={`dash-onb-step is-${state}`} aria-current={state === 'active' ? 'step' : undefined}>
-                  <span className="dash-onb-step-dot">{state === 'done' ? <Check size={12} /> : number}</span>
+                  <span className="dash-onb-step-dot">{state === 'done' ? '✓' : `0${number}`}</span>
                   <span>{label}</span>
-                  {number < STEPS.length && <span className="dash-onb-step-line" aria-hidden="true" />}
                 </li>
               );
             })}
           </ol>
+
+          <section className="dash-onb-card">
 
           {step === 1 && (
             <div className="dash-onb-body">
@@ -495,23 +507,25 @@ export default function DashboardOnboarding({ user }) {
           <div className="dash-onb-actions">
             <span>About 2 minutes. Built around you.</span>
             <div>
-              <button type="button" className="dash-onb-btn" onClick={step === 4 ? () => { setError(''); setPhase('welcome'); } : goBack} disabled={saving}>
+              <button type="button" className="btn-workspace btn-secondary" onClick={step === 4 ? () => { setError(''); setPhase('welcome'); } : goBack} disabled={saving}>
                 {step === 4 ? 'Cancel' : 'Back'}
               </button>
               {step < 4 ? (
-                <button type="button" className="ov-btn-primary dash-onb-cta" onClick={goNext} disabled={!stepValid}>
+                <button type="button" className="btn-workspace btn-primary" onClick={goNext} disabled={!stepValid}>
                   Next
                 </button>
               ) : (
-                <button type="button" className="ov-btn-primary dash-onb-cta" onClick={finish} disabled={saving}>
+                <button type="button" className="btn-workspace btn-primary" onClick={finish} disabled={saving}>
                   {saving && <Loader2 size={14} className="dash-onb-spin" />}
-                  {saving ? 'Creating workspace' : 'Create Workspace'}
+                  {saving ? 'Creating workspace…' : 'Create Workspace'}
                 </button>
               )}
             </div>
           </div>
         </section>
+        </div>
       )}
+      </div>
     </div>
   );
 }
@@ -563,7 +577,7 @@ function ProviderRow({ item, state, onToggle, onChange, onTest, onAdd }) {
                 <button type="button" className="dash-onb-icon-btn" aria-label={state.showKey ? 'Hide API key' : 'Show API key'} onClick={() => onChange({ showKey: !state.showKey })}>
                   {state.showKey ? <EyeOff size={14} /> : <Eye size={14} />}
                 </button>
-                <button type="button" className="ov-btn-primary dash-onb-cta" onClick={onTest} disabled={Boolean(state.busy)}>
+                <button type="button" className="btn-workspace btn-primary shrink-0" onClick={onTest} disabled={Boolean(state.busy)}>
                   {state.busy === 'test' && <Loader2 size={14} className="dash-onb-spin" />}
                   Test and Fetch models
                 </button>
@@ -572,7 +586,7 @@ function ProviderRow({ item, state, onToggle, onChange, onTest, onAdd }) {
           )}
           {item.id === 'custom' && (
             <>
-              <label className="dash-onb-label">Basic URL</label>
+              <label className="dash-onb-label">Base URL</label>
               <input className="dash-onb-input" value={state.endpoint} placeholder="https://api.yourhost.com/v1" onChange={(e) => onChange({ endpoint: e.target.value, status: 'idle', notice: '' })} />
               <label className="dash-onb-label">API Key</label>
               <div className="dash-onb-key-row">
@@ -587,7 +601,7 @@ function ProviderRow({ item, state, onToggle, onChange, onTest, onAdd }) {
                 <button type="button" className="dash-onb-icon-btn" aria-label={state.showKey ? 'Hide API key' : 'Show API key'} onClick={() => onChange({ showKey: !state.showKey })}>
                   {state.showKey ? <EyeOff size={14} /> : <Eye size={14} />}
                 </button>
-                <button type="button" className="ov-btn-primary dash-onb-cta" onClick={onTest} disabled={Boolean(state.busy)}>
+                <button type="button" className="btn-workspace btn-primary shrink-0" onClick={onTest} disabled={Boolean(state.busy)}>
                   {state.busy === 'test' && <Loader2 size={14} className="dash-onb-spin" />}
                   Test and Fetch models
                 </button>
@@ -605,7 +619,7 @@ function ProviderRow({ item, state, onToggle, onChange, onTest, onAdd }) {
           <label className="dash-onb-label">Custom Model IDs</label>
           <div className="dash-onb-key-row">
             <input className="dash-onb-input" value={state.customDraft} placeholder="Add model ID" onChange={(e) => onChange({ customDraft: e.target.value, error: '' })} />
-            <button type="button" className="ov-btn-primary dash-onb-cta" onClick={onAdd}>Add</button>
+            <button type="button" className="btn-workspace btn-secondary shrink-0" onClick={onAdd}>Add</button>
           </div>
           {state.customModels.length > 0 && (
             <div className="dash-onb-chips">
@@ -642,7 +656,7 @@ function LocalRow({ item, state, onToggle, onChange, onDetect, onTunnel, onAdd }
           <label className="dash-onb-label">Endpoint URL</label>
           <div className="dash-onb-key-row">
             <input className="dash-onb-input" value={state.endpoint} onChange={(e) => onChange({ endpoint: e.target.value, status: 'idle', notice: '' })} />
-            <button type="button" className="ov-btn-primary dash-onb-cta" onClick={onDetect} disabled={Boolean(state.busy)}>
+            <button type="button" className="btn-workspace btn-primary shrink-0" onClick={onDetect} disabled={Boolean(state.busy)}>
               {state.busy === 'detect' && <Loader2 size={14} className="dash-onb-spin" />}
               Detect Models
             </button>
@@ -661,12 +675,12 @@ function LocalRow({ item, state, onToggle, onChange, onDetect, onTunnel, onAdd }
           <label className="dash-onb-label">Custom Model IDs</label>
           <div className="dash-onb-key-row">
             <input className="dash-onb-input" value={state.customDraft} placeholder="Add model ID" onChange={(e) => onChange({ customDraft: e.target.value, error: '' })} />
-            <button type="button" className="ov-btn-primary dash-onb-cta" onClick={onAdd}>Add</button>
+            <button type="button" className="btn-workspace btn-secondary shrink-0" onClick={onAdd}>Add</button>
           </div>
           <label className="dash-onb-label">Tunnel URL for background agents (optional)</label>
           <div className="dash-onb-key-row">
             <input className="dash-onb-input" value={state.tunnel} placeholder="https://your-tunnel.example" onChange={(e) => onChange({ tunnel: e.target.value, tunnelOk: false })} />
-            <button type="button" className="ov-btn-primary dash-onb-cta" onClick={onTunnel} disabled={Boolean(state.busy)}>
+            <button type="button" className="btn-workspace btn-secondary shrink-0" onClick={onTunnel} disabled={Boolean(state.busy)}>
               {state.busy === 'tunnel' && <Loader2 size={14} className="dash-onb-spin" />}
               Test Tunnel
             </button>

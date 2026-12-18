@@ -28,11 +28,11 @@ export default function IntegrationsHub({ integrations }) {
       {integrations.map((integration) => (
         <div
           key={integration.platform}
-          className="integration-card p-4 rounded-xl border border-white/[0.08] bg-[#101d2c]/80 hover:border-white/20 cursor-pointer transition"
+          className="integration-card p-4 rounded-lg border border-white/[0.08] bg-[#0f1521] hover:border-white/[0.16] cursor-pointer transition"
           onClick={() => router.push('/integrations')}
         >
-          <div className="w-12 h-12 mb-3 flex items-center justify-center rounded-xl bg-white/[0.04] p-2 border border-white/[0.06]">
-            <IntegrationAppLogo provider={integration.platform} className="w-7 h-7" />
+          <div className="w-10 h-10 mb-3 flex items-center justify-center rounded-md bg-[#080c13] p-2 border border-white/[0.08]">
+            <IntegrationAppLogo provider={integration.platform} className="w-6 h-6" />
           </div>
           <div className="font-semibold text-sm mb-1 text-white">{integration.name}</div>
           <span className={`badge ${integration.connected ? 'badge-green' : 'badge-gray'} px-2 py-0.5 rounded text-[11px]`}>

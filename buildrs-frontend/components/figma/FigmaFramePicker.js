@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { Loader2, X } from 'lucide-react';
 import { figmaApi } from '../../lib/api';
 import { figmaHelper } from '../../lib/figmaHelper';
+import CustomSelect from '../CustomSelect';
 
 export const EMPTY_FIGMA_LINK = { fileKey: '', fileName: '', nodeId: '', nodeName: '' };
 
@@ -82,41 +83,60 @@ export default function FigmaFramePicker({ value = EMPTY_FIGMA_LINK, onChange, d
   const missingCurrent = value.fileKey && !(files || []).some((file) => file.key === value.fileKey);
   const knownFrame = pages.some((page) => page.frames.some((frame) => frame.id === value.nodeId));
 
+  const fileOptions = [
+    {
+      value: '',
+      label: files === null ? 'Loading Figma files…' : files.length ? 'No Figma design' : 'No Figma files yet',
+    },
+    ...(missingCurrent ? [{ value: value.fileKey, label: value.fileName || value.fileKey }] : []),
+    ...(files || []).map((file) => ({ value: file.key, label: file.name || file.key })),
+  ];
+
+  const frameOptions = [
+    {
+      value: '',
+      label: framesLoading ? 'Loading frames…' : 'Whole file (no specific frame)',
+    },
+    ...(value.nodeId && !knownFrame && !framesLoading
+      ? [{ value: value.nodeId, label: value.nodeName || value.nodeId }]
+      : []),
+    ...pages
+      .filter((page) => page.frames.length)
+      .map((page) => ({
+        group: page.name,
+        options: page.frames.map((frame) => ({ value: frame.id, label: frame.name })),
+      })),
+  ];
+
   return (
     <div className={`tsk-figma-picker ${className}`}>
-      <select
-        className="tsk-figma-input"
+      <CustomSelect
+        size="sm"
+        ariaLabel="Figma file"
         value={value.fileKey || ''}
-        onChange={(event) => selectFile(event.target.value)}
+        onChange={(val) => selectFile(val)}
         disabled={disabled || files === null}
-        aria-label="Figma file"
-      >
-        <option value="">{files === null ? 'Loading Figma files…' : files.length ? 'No Figma design' : 'No Figma files yet'}</option>
-        {missingCurrent ? <option value={value.fileKey}>{value.fileName || value.fileKey}</option> : null}
-        {(files || []).map((file) => <option key={file.key} value={file.key}>{file.name || file.key}</option>)}
-      </select>
+        options={fileOptions}
+      />
 
       {value.fileKey ? (
         <div className="tsk-figma-picker-row">
-          <select
-            className="tsk-figma-input"
+          <CustomSelect
+            size="sm"
+            ariaLabel="Figma frame"
             value={value.nodeId || ''}
-            onChange={(event) => selectFrame(event.target.value)}
+            onChange={(val) => selectFrame(val)}
             disabled={disabled || framesLoading}
-            aria-label="Figma frame"
-          >
-            <option value="">{framesLoading ? 'Loading frames…' : 'Whole file (no specific frame)'}</option>
-            {value.nodeId && !knownFrame && !framesLoading ? (
-              <option value={value.nodeId}>{value.nodeName || value.nodeId}</option>
-            ) : null}
-            {pages.filter((page) => page.frames.length).map((page) => (
-              <optgroup key={page.id} label={page.name}>
-                {page.frames.map((frame) => <option key={frame.id} value={frame.id}>{frame.name}</option>)}
-              </optgroup>
-            ))}
-          </select>
+            options={frameOptions}
+          />
           {framesLoading ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : null}
-          <button type="button" className="tsk-figma-clear" onClick={() => onChange(EMPTY_FIGMA_LINK)} disabled={disabled} aria-label="Remove Figma design">
+          <button
+            type="button"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-white/[0.1] bg-[#080c13] text-[#7c8ca1] transition hover:border-white/[0.2] hover:text-white disabled:opacity-50"
+            onClick={() => onChange(EMPTY_FIGMA_LINK)}
+            disabled={disabled}
+            aria-label="Remove Figma design"
+          >
             <X className="w-3.5 h-3.5" />
           </button>
         </div>

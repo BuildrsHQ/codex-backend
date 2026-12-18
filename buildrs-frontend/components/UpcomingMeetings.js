@@ -38,7 +38,7 @@ export default function UpcomingMeetings({ meetings = [] }) {
         <button
           type="button"
           onClick={() => router.push('/meetings')}
-          className="inline-flex items-center gap-1.5 mt-4 px-4 py-2 bg-blue-500 text-white rounded-lg text-sm no-underline font-medium"
+          className="btn-workspace btn-primary mt-4"
         >
           Schedule Meeting
         </button>

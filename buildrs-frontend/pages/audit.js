@@ -7,6 +7,7 @@ import { apiFetch, companyApi, normalizeCompanies, peekApiCache } from '../lib/a
 import { subscribeRealtimeDomain } from '../lib/realtimeClient';
 import { getAvatarUrl, handleAvatarError } from '../lib/utils';
 import { ShieldCheck, History, User, Filter } from 'lucide-react';
+import CustomSelect from '../components/CustomSelect';
 
 const CATEGORY_LABELS = {
   auth: 'Auth',
@@ -156,28 +157,34 @@ export default function AuditLogs() {
                 <span className="dot" />
                 {companies.find((c) => c._id === selectedCompany)?.name || 'Select workspace'}
               </span>
-              <select
-                className="ws-select"
-                style={{ width: 'auto', minWidth: 170 }}
-                value={selectedCompany}
-                onChange={(e) => setSelectedCompany(e.target.value)}
-              >
-                <option value="">Select workspace</option>
-                {companies.map((c) => (
-                  <option key={c._id} value={c._id}>{c.name}</option>
-                ))}
-              </select>
-              <select
-                className="ws-select"
-                style={{ width: 'auto', minWidth: 135 }}
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-              >
-                <option value="">All categories</option>
-                {Object.entries(CATEGORY_LABELS).map(([key, label]) => (
-                  <option key={key} value={key}>{label}</option>
-                ))}
-              </select>
+              <div className="min-w-[170px]">
+                <CustomSelect
+                  size="sm"
+                  align="right"
+                  ariaLabel="Filter by workspace"
+                  value={selectedCompany}
+                  placeholder="Select workspace"
+                  onChange={(val) => setSelectedCompany(val)}
+                  options={[
+                    { value: '', label: 'Select workspace' },
+                    ...companies.map((c) => ({ value: c._id, label: c.name })),
+                  ]}
+                />
+              </div>
+              <div className="min-w-[140px]">
+                <CustomSelect
+                  size="sm"
+                  align="right"
+                  ariaLabel="Filter by category"
+                  value={category}
+                  placeholder="All categories"
+                  onChange={(val) => setCategory(val)}
+                  options={[
+                    { value: '', label: 'All categories' },
+                    ...Object.entries(CATEGORY_LABELS).map(([key, label]) => ({ value: key, label })),
+                  ]}
+                />
+              </div>
             </div>
           </header>
 
