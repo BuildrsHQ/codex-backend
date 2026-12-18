@@ -371,6 +371,9 @@ async function getStorageUsageBytes({ userId, companyId, isTeam = false } = {}) 
     try {
         const CodeFile = require('../models/CodeFile');
         const mongoose = require('mongoose');
+        // No live connection: don't buffer an aggregate for 10s (unit tests,
+        // boot, or a disconnected DB) — report 0 usage instead.
+        if (mongoose.connection.readyState !== 1) return 0;
         const match = isTeam && companyId
             ? { company: companyId }
             : mongoose.Types.ObjectId.isValid(String(userId || ''))
