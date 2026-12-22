@@ -238,7 +238,7 @@ export default function CreateDeploymentWizard({
   };
 
   return (
-    <div className="min-h-screen bg-[#0b0f17] text-[#e2e8f0] flex flex-col">
+    <div className="min-h-full flex-1 bg-[#0b0f17] text-[#e2e8f0] flex flex-col">
       {/* Uniform Sticky Header */}
       <header className="workspace-header">
         <div className="min-w-0">
@@ -267,7 +267,7 @@ export default function CreateDeploymentWizard({
         )}
       </header>
 
-      <div className="mx-auto w-full max-w-[1040px] flex-1 flex flex-col px-5 sm:px-6 py-5">
+      <div className="w-full flex-1 flex flex-col px-5 sm:px-6 py-5">
         {/* Hairline 3-Step Segmented Stepper */}
         <div className="mb-5 grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-white/[0.06] rounded-lg border border-white/[0.08] bg-[#0f1521] overflow-hidden">
           {CREATE_STEPS.map((item) => {

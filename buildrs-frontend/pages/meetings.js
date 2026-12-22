@@ -156,7 +156,7 @@ function CreateMeetingModal({ onClose, onCreated, companyId }) {
   };
 
   return (
-    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4" onClick={onClose}>
+    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[9999] p-4" onClick={onClose}>
       <div className="ws-modal w-full max-w-md" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between p-5 border-b border-[rgba(255,255,255,0.09)]">
           <h2 className="ws-modal-title">Schedule Meeting</h2>

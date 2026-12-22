@@ -31,7 +31,7 @@ function ConfirmModal({ open, title, body, confirmLabel, cancelLabel = 'Cancel',
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4" role="dialog" aria-modal="true">
       <div className="fixed inset-0 bg-black/65 backdrop-blur-[2px]" onClick={() => { if (!busy) onCancel?.(); }} aria-hidden="true" />
       <div className="relative z-10 w-full max-w-md rounded-lg border border-white/[0.11] bg-[#0e1420] p-6 text-white shadow-[0_24px_60px_rgba(0,0,0,0.72)]">
         <h3 className="text-[15px] font-semibold text-[#f8fafc]">{title}</h3>
@@ -507,7 +507,7 @@ export default function AgentSessionDetail({
         </div>
       </header>
 
-      <div className="mx-auto w-full max-w-[1260px] flex flex-col gap-4 px-5 sm:px-6 py-5">
+      <div className="w-full flex flex-col gap-4 px-5 sm:px-6 py-5">
 
       {/* Live Pipeline Strip while running */}
       {running && (

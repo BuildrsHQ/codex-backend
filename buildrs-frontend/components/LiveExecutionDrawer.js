@@ -106,7 +106,7 @@ export default function LiveExecutionDrawer({ taskId, isOpen, onClose, execution
   ];
 
   return (
-    <div className={`fixed right-0 top-0 h-full w-full max-w-lg bg-[#1d263b] border-l border-figma-border-strong shadow-2xl z-50 transform transition-transform duration-300 ${isOpen ? 'translate-x-0' : 'translate-x-full'}`}>
+    <div className={`fixed right-0 top-0 h-full w-full max-w-lg bg-[#1d263b] border-l border-figma-border-strong shadow-2xl z-[9999] transform transition-transform duration-300 ${isOpen ? 'translate-x-0' : 'translate-x-full'}`}>
       <div className="flex items-center justify-between p-4 border-b border-figma-border-strong">
         <div className="flex items-center gap-2.5">
           <LiveSignalWave className="w-5 h-5" />

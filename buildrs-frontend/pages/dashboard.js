@@ -100,7 +100,14 @@ export default function Dashboard() {
 
     (projects || []).forEach((p) => {
       if (`${p.name} ${p.description || ''}`.toLowerCase().includes(q)) {
-        matches.push({ key: `p-${p.name}`, label: p.name, sub: 'Project', href: '/workspace', Icon: FolderKanban });
+        const pid = p._id || p.id;
+        matches.push({
+          key: `p-${pid || p.name}`,
+          label: p.name,
+          sub: 'Project',
+          href: pid ? `/projects?id=${encodeURIComponent(pid)}` : '/projects',
+          Icon: FolderKanban,
+        });
       }
     });
     (tasks || []).forEach((t = {}) => {
@@ -214,7 +221,6 @@ export default function Dashboard() {
           subscription={subscription}
           headerBranch={ws?.branch || 'main'}
           navLocked={needsOnboarding}
-          onWorkspaceClick={needsOnboarding ? undefined : () => router.push('/workspace')}
           searchContent={(
             <form onSubmit={handleSearch} className="ail-global-search">
               <Search className="h-4 w-4 text-[#9aaeba]" />
@@ -266,6 +272,11 @@ export default function Dashboard() {
                 loadOverview({ forceRefresh: true });
                 loadProjects({ forceRefresh: true });
               }}
+            />
+          ) : isCreatingProject ? (
+            <CreateProjectWizard
+              onClose={() => setIsCreatingProject(false)}
+              onCreated={handleProjectCreated}
             />
           ) : (
             <>
@@ -326,7 +337,7 @@ export default function Dashboard() {
                 </div>
               </header>
 
-              <div className="mx-auto w-full max-w-[1260px] px-5 sm:px-6 py-5 space-y-4">
+              <div className="w-full px-5 sm:px-6 py-5 space-y-4">
 
               {/* Main Content States */}
               {loading && !overview ? (
@@ -451,13 +462,6 @@ export default function Dashboard() {
           )}
         </main>
       </div>
-
-      {isCreatingProject && (
-        <CreateProjectWizard
-          onClose={() => setIsCreatingProject(false)}
-          onCreated={handleProjectCreated}
-        />
-      )}
     </AuthGuard>
   );
 }

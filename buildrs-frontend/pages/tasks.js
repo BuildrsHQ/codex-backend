@@ -442,7 +442,7 @@ export default function Tasks() {
   if (!hasHydrated) {
     return (
       <div className="min-h-screen bg-[#0b0f17] p-6 lg:p-7 text-white">
-        <div className="mx-auto max-w-[1680px] space-y-5">
+        <div className="w-full space-y-5">
           <div className="flex items-end justify-between gap-4 border-b border-white/[0.07] pb-5">
             <div className="space-y-2.5">
               <div className="h-3 w-28 animate-pulse rounded bg-white/[0.06]" />

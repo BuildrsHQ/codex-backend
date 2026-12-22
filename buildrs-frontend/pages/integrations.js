@@ -153,7 +153,7 @@ function ManagementModal({
   }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
       <div
         className="relative w-full max-w-[620px] rounded-lg border border-white/[0.11] bg-[#0e1420] shadow-[0_24px_60px_rgba(0,0,0,0.72)] overflow-hidden flex flex-col max-h-[90vh]"
         onClick={(e) => e.stopPropagation()}

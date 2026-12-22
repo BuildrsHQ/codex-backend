@@ -6244,7 +6244,7 @@ export default function Editor() {
           )}
 
           {aboutOpen && (
-            <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4" onClick={() => setAboutOpen(false)}>
+            <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[9999] p-4" onClick={() => setAboutOpen(false)}>
               <div className="ws-modal w-full max-w-md" onClick={(e) => e.stopPropagation()}>
                 <div className="flex items-center justify-between p-5 border-b border-[rgba(255,255,255,0.09)]">
                   <div className="flex items-center gap-2.5">
@@ -6334,7 +6334,7 @@ export default function Editor() {
           )}
 
           {diffOpen && (
-            <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+            <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[9999] p-4">
               <div className="ws-modal w-full max-w-3xl" style={{ display: 'flex', flexDirection: 'column', maxHeight: '82vh' }}>
                 <div className="flex items-center justify-between p-5 border-b border-[rgba(255,255,255,0.09)]">
                   <div className="flex items-center gap-2.5">
@@ -6394,7 +6394,7 @@ export default function Editor() {
           )}
 
           {prOpen && (
-            <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+            <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[9999] p-4">
               <div className="ws-modal w-full max-w-lg">
                 <div className="flex items-center justify-between p-5 border-b border-[rgba(255,255,255,0.09)]">
                   <div className="flex items-center gap-2.5">
@@ -6447,7 +6447,7 @@ export default function Editor() {
           )}
 
           {codegenOpen && (
-            <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+            <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[9999] p-4">
               <div className="ws-modal w-full max-w-2xl" style={{ display: 'flex', flexDirection: 'column', maxHeight: '86vh' }}>
                 <div className="flex items-center justify-between p-5 border-b border-[rgba(255,255,255,0.09)]">
                   <div className="flex items-center gap-2.5">

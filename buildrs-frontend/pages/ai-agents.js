@@ -859,7 +859,7 @@ function ModelPicker({ current, onClose, onSave }) {
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4 backdrop-blur-md"
+      className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/75 p-4 backdrop-blur-md"
       role="presentation"
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
@@ -2249,7 +2249,7 @@ function AiAgentsPage() {
   if (!hasHydrated && !isSessionView) {
     return (
       <div className="min-h-screen bg-[#0b0f17] p-6 lg:p-7 text-white">
-        <div className="mx-auto max-w-[1600px]">
+        <div className="w-full">
           <AiAgentOverviewSkeleton />
         </div>
       </div>
@@ -2271,7 +2271,7 @@ function AiAgentsPage() {
                 Back to sessions
               </button>
             </header>
-            <div className="mx-auto w-full max-w-[1260px] px-5 sm:px-6 py-5">
+            <div className="w-full px-5 sm:px-6 py-5">
               <div className="flex items-center justify-center gap-2.5 rounded-lg border border-white/[0.08] bg-[#0f1521] py-16 text-[13px] text-[#7c8ca1]">
                 <Loader2 size={18} className="animate-spin text-[#12dce5]" />
                 <span>Loading session…</span>
@@ -2293,7 +2293,7 @@ function AiAgentsPage() {
                 Back to sessions
               </button>
             </header>
-            <div className="mx-auto w-full max-w-[1260px] px-5 sm:px-6 py-5 space-y-3">
+            <div className="w-full px-5 sm:px-6 py-5 space-y-3">
               {loadError && <div role="alert" className="rounded-lg border border-[#ff8189]/30 bg-[#0f1521] px-4 py-3 text-[12.5px] text-[#ffb3b8]">{loadError}</div>}
               <div className="flex flex-col items-center justify-center rounded-lg border border-white/[0.08] bg-[#0f1521] py-16 px-6 text-center">
                 <AlertCircle size={22} className="mb-2.5 text-[#7c8ca1]" />
@@ -2477,7 +2477,7 @@ function AiAgentsPage() {
           </div>
         </header>
 
-        <div className="mx-auto w-full max-w-[1260px] flex flex-col gap-4 px-5 sm:px-6 py-5">
+        <div className="w-full flex flex-col gap-4 px-5 sm:px-6 py-5">
         {loadError && (
           <div role="alert" className="rounded-lg border border-[#ff6b72]/30 bg-[#0f1521] px-4 py-3 text-[12.5px] text-[#ff9aa0]">
             {loadError}

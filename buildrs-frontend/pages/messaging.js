@@ -441,7 +441,7 @@ export default function Messaging() {
 
       {/* Create Channel Modal */}
       {showCreateModal && (
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[9999] p-4">
           <div className="ws-modal w-full max-w-md">
             <div className="flex items-center justify-between p-5 border-b border-[rgba(255,255,255,0.09)]">
               <div className="flex items-center gap-2.5">

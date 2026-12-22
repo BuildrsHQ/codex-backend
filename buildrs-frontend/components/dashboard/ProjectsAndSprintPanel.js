@@ -58,58 +58,79 @@ export default function ProjectsAndSprintPanel({
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-px overflow-hidden rounded-md border border-white/[0.07] bg-white/[0.07]">
-            {visibleProjects.map((project) => (
-              <div
-                key={project._id || project.id || project.name}
-                className="group bg-[#090d16] p-3.5 flex flex-col justify-between gap-3 transition hover:bg-[#0d1320]"
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center justify-between gap-2">
+            {visibleProjects.map((project) => {
+              const projectId = project._id || project.id;
+              const projectHref = projectId ? `/projects?id=${encodeURIComponent(projectId)}` : '/projects';
+              const editorHref = projectId ? `/editor?projectId=${encodeURIComponent(projectId)}` : '/editor';
+              const deployHref = projectId ? `/deploy?projectId=${encodeURIComponent(projectId)}` : '/deploy';
+              return (
+                <div
+                  key={projectId || project.name}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => onNavigate(projectHref)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onNavigate(projectHref);
+                    }
+                  }}
+                  aria-label={`Open ${project.name} project`}
+                  className="group cursor-pointer bg-[#090d16] p-3.5 flex flex-col justify-between gap-3 transition hover:bg-[#0d1320] focus:outline-none focus-visible:ring-1 focus-visible:ring-[#12dce5]/60"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[13px] font-medium text-[#f1f5f9] group-hover:text-white truncate text-left">
+                        {project.name}
+                      </span>
+                      <span className="inline-flex items-center gap-1 font-mono text-[10.5px] text-[#64748b] shrink-0">
+                        <GitBranch className="h-2.5 w-2.5" />
+                        {project.branch || 'main'}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[12px] text-[#7c8ca1] line-clamp-1">
+                      {project.description || 'Workspace repository'}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-3 text-[11.5px] text-[#64748b]">
                     <button
                       type="button"
-                      onClick={() => onNavigate('/workspace')}
-                      className="text-[13px] font-medium text-[#f1f5f9] hover:text-white truncate text-left"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onNavigate(editorHref);
+                      }}
+                      className="hover:text-[#e2e8f0] transition"
                     >
-                      {project.name}
+                      Editor
                     </button>
-                    <span className="inline-flex items-center gap-1 font-mono text-[10.5px] text-[#64748b] shrink-0">
-                      <GitBranch className="h-2.5 w-2.5" />
-                      {project.branch || 'main'}
-                    </span>
+                    <span className="text-white/[0.12]">·</span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onNavigate('/ai-agents');
+                      }}
+                      className="hover:text-[#e2e8f0] transition"
+                    >
+                      Agent
+                    </button>
+                    <span className="text-white/[0.12]">·</span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onNavigate(deployHref);
+                      }}
+                      className="hover:text-[#e2e8f0] transition"
+                    >
+                      Deploy
+                    </button>
+                    <ArrowUpRight className="ml-auto h-3.5 w-3.5 opacity-0 group-hover:opacity-100 text-[#94a3b8] transition" />
                   </div>
-                  <p className="mt-1 text-[12px] text-[#7c8ca1] line-clamp-1">
-                    {project.description || 'Workspace repository'}
-                  </p>
                 </div>
-
-                <div className="flex items-center gap-3 text-[11.5px] text-[#64748b]">
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('/editor')}
-                    className="hover:text-[#e2e8f0] transition"
-                  >
-                    Editor
-                  </button>
-                  <span className="text-white/[0.12]">·</span>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('/ai-agents')}
-                    className="hover:text-[#e2e8f0] transition"
-                  >
-                    Agent
-                  </button>
-                  <span className="text-white/[0.12]">·</span>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('/deploy')}
-                    className="hover:text-[#e2e8f0] transition"
-                  >
-                    Deploy
-                  </button>
-                  <ArrowUpRight className="ml-auto h-3.5 w-3.5 opacity-0 group-hover:opacity-100 text-[#94a3b8] transition" />
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>

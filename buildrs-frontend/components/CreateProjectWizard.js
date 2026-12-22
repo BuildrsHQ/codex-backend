@@ -347,7 +347,7 @@ export default function CreateProjectWizard({
   }[provisioningStatus] || provisioningStatus;
 
   return (
-    <div className="min-h-screen bg-[#0b0f17] text-[#e2e8f0] flex flex-col">
+    <div className="min-h-full flex-1 bg-[#0b0f17] text-[#e2e8f0] flex flex-col">
       {/* Uniform Sticky Header */}
       <header className="workspace-header">
         <div>
@@ -363,7 +363,7 @@ export default function CreateProjectWizard({
         )}
       </header>
 
-      <div className="mx-auto w-full max-w-[1040px] flex-1 flex flex-col px-5 sm:px-6 py-5">
+      <div className="w-full flex-1 flex flex-col px-5 sm:px-6 py-5">
       {/* Hairline Segmented Stepper */}
       <div className="mb-5 grid grid-cols-2 sm:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-white/[0.06] rounded-lg border border-white/[0.08] bg-[#0f1521] overflow-hidden">
         {STEPS.map((step) => {
@@ -913,7 +913,7 @@ export default function CreateProjectWizard({
 
       {/* Configuration confirmation */}
       {showConfigurationReady && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4" role="dialog" aria-modal="true">
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4" role="dialog" aria-modal="true">
           <div className="w-full max-w-lg rounded-lg border border-white/[0.1] bg-[#0e1420] p-5 shadow-2xl">
             <div className="flex items-center justify-between mb-4 pb-3 border-b border-white/[0.07]">
               <div className="flex items-center gap-2.5">

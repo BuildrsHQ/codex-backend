@@ -115,6 +115,7 @@
 .workspace-main .projects-content,
 .workspace-main .dash-content,
 .workspace-main .set-content,
+.workspace-main .set-page,
 .workspace-main .bill-content,
 .workspace-main .int-content,
 .workspace-main .tm-content,
@@ -122,11 +123,36 @@
 .workspace-main .ntf-content,
 .workspace-main .notif-page,
 .workspace-main .sup-content,
-.workspace-main .std-content {
-  max-width: 1260px;
-  width: 100%;
-  margin-left: auto;
-  margin-right: auto;
+.workspace-main .supc-content,
+.workspace-main .std-content,
+.workspace-main .tsk-content,
+.workspace-main .tsk-detail-content,
+.workspace-main .tsk-create-screen,
+.workspace-main .mtg-content,
+.workspace-main .src-content,
+.workspace-main .ail-content,
+.workspace-main .specs-page-heading,
+.workspace-main .specs-content,
+.workspace-main .specs-editor-page,
+.workspace-main .gitpr-page,
+.workspace-main .dbgr-content,
+.workspace-main .figma-page-heading,
+.workspace-main .figma-panel,
+.workspace-main .figma-error,
+.workspace-main .figma-files-view {
+  max-width: none !important;
+  width: 100% !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+}
+
+.workspace-main .figma-panel.is-connected {
+  align-items: stretch;
+  justify-content: flex-start;
+}
+
+.workspace-main .figma-panel.is-connected > .figma-panel-loading {
+  margin: auto;
 }
 
 /* ---- 2. Unified Sticky Page Headers & Typography Scale ------------------ */
@@ -1054,6 +1080,28 @@
 
 .src-file.is-active {
   box-shadow: none !important;
+}
+
+/* Always stack workspace modals & drawers above the fixed top header (z-index: 60) and sidebar (z-index: 40) */
+.ws-overlay,
+.deploy-modal-backdrop,
+.tsk-delegate-overlay,
+.tsk-created-overlay,
+.figma-overlay,
+.gitpr-modal-backdrop,
+.dbgr-modal-backdrop,
+.chk-backdrop,
+.pay-backdrop,
+.set-modal-backdrop,
+.pfp-overlay,
+.ail-model-backdrop,
+.specs-success-overlay,
+.int-modal-overlay {
+  z-index: 9999 !important;
+}
+
+.workspace-global-header .notif-panel {
+  z-index: 120 !important;
 }
 
 .ed-tree-row,

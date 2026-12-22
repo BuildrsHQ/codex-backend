@@ -312,7 +312,7 @@ export default function DashboardOnboarding({ user }) {
   };
 
   return (
-    <div className="dash-onb min-h-screen bg-[#0b0f17] text-[#e2e8f0] flex flex-col">
+    <div className="dash-onb min-h-full flex-1 bg-[#0b0f17] text-[#e2e8f0] flex flex-col">
       <header className="workspace-header">
         <div className="min-w-0">
           <h1 className="workspace-title">
@@ -336,7 +336,7 @@ export default function DashboardOnboarding({ user }) {
         )}
       </header>
 
-      <div className="mx-auto w-full max-w-[960px] flex-1 flex flex-col px-5 sm:px-6 py-6">
+      <div className="w-full flex-1 flex flex-col px-5 sm:px-6 py-6">
       {phase === 'welcome' ? (
         <section className="dash-onb-card dash-onb-welcome">
           <div className="mb-3 flex justify-center">

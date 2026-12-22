@@ -82,7 +82,7 @@ export default function AgentTweakDrawer({
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-labelledby="tweak-drawer-title">
+    <div className="fixed inset-0 z-[9999] flex justify-end" role="dialog" aria-modal="true" aria-labelledby="tweak-drawer-title">
       <div
         className="fixed inset-0 bg-black/60 backdrop-blur-[2px] transition-opacity"
         onClick={() => { if (!busy) onClose?.(); }}

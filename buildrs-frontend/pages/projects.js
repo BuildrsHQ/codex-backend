@@ -301,10 +301,25 @@ export default function Projects() {
     router.replace('/projects', undefined, { shallow: true });
   }, [router, requestedCreateSource]);
 
+  const requestedProjectId = router.isReady
+    ? (typeof router.query.id === 'string'
+      ? router.query.id
+      : (typeof router.query.projectId === 'string' ? router.query.projectId : null))
+    : null;
+  const prevRequestedProjectIdRef = useRef(null);
+  useEffect(() => {
+    if (requestedProjectId) {
+      setSelectedProjectId(requestedProjectId);
+    } else if (prevRequestedProjectIdRef.current) {
+      setSelectedProjectId(null);
+    }
+    prevRequestedProjectIdRef.current = requestedProjectId;
+  }, [requestedProjectId]);
+
   if (!hasHydrated) {
     return (
       <div className="min-h-screen bg-[#0b0f17] p-6 lg:p-7 text-white">
-        <div className="mx-auto max-w-[1260px] space-y-5">
+        <div className="w-full space-y-5">
           <div className="h-14 w-64 animate-pulse rounded-md bg-white/[0.04]" />
           <div className="h-16 animate-pulse rounded-lg border border-white/[0.08] bg-[#0f1521]" />
           <ProjectsGridSkeleton />
@@ -329,6 +344,9 @@ export default function Projects() {
               projectId={selectedProjectId}
               onBack={() => {
                 setSelectedProjectId(null);
+                if (router.query.id || router.query.projectId) {
+                  router.replace('/projects', undefined, { shallow: true });
+                }
                 loadProjects({ silent: true });
               }}
               onCreateTask={() => router.push({ pathname: '/tasks', query: { action: 'new', projectId: selectedProjectId } })}

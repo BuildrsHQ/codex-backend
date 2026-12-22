@@ -235,7 +235,7 @@ export default function CreateTaskWizard({
       : 'Select specifications…';
 
   return (
-    <div className="min-h-screen bg-[#0b0f17] text-[#e2e8f0] flex flex-col">
+    <div className="min-h-full flex-1 bg-[#0b0f17] text-[#e2e8f0] flex flex-col">
       {/* Uniform Sticky Header */}
       <header className="workspace-header">
         <div className="min-w-0">
@@ -272,7 +272,7 @@ export default function CreateTaskWizard({
         )}
       </header>
 
-      <div className="mx-auto w-full max-w-[1160px] flex-1 px-5 sm:px-6 py-5">
+      <div className="w-full flex-1 px-5 sm:px-6 py-5">
         <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px] gap-5 items-start">
           {/* Primary Form Column */}
           <section className="rounded-lg border border-white/[0.08] bg-[#0f1521] p-5 sm:p-6 min-w-0">
