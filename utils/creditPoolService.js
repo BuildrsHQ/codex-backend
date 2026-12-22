@@ -455,7 +455,8 @@ class CreditPoolService {
 
             const activeJobs = await AgentExecution.countDocuments({
                 companyId,
-                status: { $in: ['running', 'awaiting_approval'] }
+                status: { $in: ['running', 'awaiting_approval'] },
+                'metadata.startedFrom': { $ne: 'deployment-self-heal' }
             });
             const maxJobs = subscription.getMaxConcurrentAgentJobs();
 
@@ -475,7 +476,8 @@ class CreditPoolService {
 
         const activeJobs = await AgentExecution.countDocuments({
             userId,
-            status: { $in: ['running', 'awaiting_approval'] }
+            status: { $in: ['running', 'awaiting_approval'] },
+            'metadata.startedFrom': { $ne: 'deployment-self-heal' }
         });
         const maxJobs = subscription.getMaxConcurrentAgentJobs();
 

@@ -43,10 +43,15 @@ function buildResearchBrief(goal, context) {
 
 class AgentOrchestrator {
     constructor(io = null) {
-        const configuredIterations = Number.parseInt(process.env.AGENT_MAX_ITERATIONS || '15', 10);
-        this.maxIterations = Number.isFinite(configuredIterations)
-            ? Math.max(1, Math.min(configuredIterations, 30))
-            : 15;
+        const rawMaxIterations = String(process.env.AGENT_MAX_ITERATIONS || '').trim().toLowerCase();
+        if (rawMaxIterations === '0' || rawMaxIterations === 'unlimited') {
+            this.maxIterations = Infinity;
+        } else {
+            const configuredIterations = Number.parseInt(rawMaxIterations || '40', 10);
+            this.maxIterations = Number.isFinite(configuredIterations) && configuredIterations > 0
+                ? Math.max(1, Math.min(configuredIterations, 200))
+                : 40;
+        }
         const configuredRuntime = Number.parseInt(process.env.AGENT_MAX_RUNTIME_MS || '1500000', 10);
         this.maxRuntimeMs = Number.isFinite(configuredRuntime)
             ? Math.max(60000, Math.min(configuredRuntime, 1800000))
@@ -564,25 +569,68 @@ class AgentOrchestrator {
                         return { success: false, error: 'oldText is required' };
                     }
                     const content = String(file.content || '');
+                    const replacement = typeof params.newText === 'string' ? params.newText : '';
+                    let updated = null;
+                    let replacedCount = 0;
+
                     const first = content.indexOf(oldText);
-                    if (first === -1) {
-                        return {
-                            success: false,
-                            error: 'oldText was not found in the file. Call read_file and copy the exact text, including whitespace.'
-                        };
-                    }
-                    const occurrences = content.split(oldText).length - 1;
-                    if (occurrences > 1 && params.replaceAll !== true) {
-                        return {
-                            success: false,
-                            error: `oldText occurs ${occurrences} times. Provide more surrounding context or set replaceAll=true.`
-                        };
+                    if (first !== -1) {
+                        const occurrences = content.split(oldText).length - 1;
+                        if (occurrences > 1 && params.replaceAll !== true) {
+                            return {
+                                success: false,
+                                error: `oldText occurs ${occurrences} times. Provide more surrounding context or set replaceAll=true.`
+                            };
+                        }
+                        replacedCount = params.replaceAll === true ? occurrences : 1;
+                        updated = params.replaceAll === true
+                            ? content.split(oldText).join(replacement)
+                            : content.slice(0, first) + replacement + content.slice(first + oldText.length);
+                    } else {
+                        // Retry with normalized LF line endings if the file uses CRLF (or vice versa).
+                        const usesCRLF = content.includes('\r\n');
+                        const normContent = content.replace(/\r\n/g, '\n');
+                        const normOld = oldText.replace(/\r\n/g, '\n');
+                        const normReplacement = replacement.replace(/\r\n/g, '\n');
+                        const normFirst = normOld ? normContent.indexOf(normOld) : -1;
+                        if (normFirst !== -1) {
+                            const normOccurrences = normContent.split(normOld).length - 1;
+                            if (normOccurrences > 1 && params.replaceAll !== true) {
+                                return {
+                                    success: false,
+                                    error: `oldText occurs ${normOccurrences} times. Provide more surrounding context or set replaceAll=true.`
+                                };
+                            }
+                            replacedCount = params.replaceAll === true ? normOccurrences : 1;
+                            const nextNorm = params.replaceAll === true
+                                ? normContent.split(normOld).join(normReplacement)
+                                : normContent.slice(0, normFirst) + normReplacement + normContent.slice(normFirst + normOld.length);
+                            updated = usesCRLF ? nextNorm.replace(/\n/g, '\r\n') : nextNorm;
+                        }
                     }
 
-                    const replacement = typeof params.newText === 'string' ? params.newText : '';
-                    const updated = params.replaceAll === true
-                        ? content.split(oldText).join(replacement)
-                        : content.slice(0, first) + replacement + content.slice(first + oldText.length);
+                    if (updated === null) {
+                        const anchor = oldText.split(/\r?\n/).map((l) => l.trim()).find((l) => l.length >= 4) || '';
+                        const anchorToken = anchor.slice(0, 40).toLowerCase();
+                        const lines = content.split(/\r?\n/);
+                        const candidateLines = [];
+                        if (anchorToken) {
+                            for (let idx = 0; idx < lines.length && candidateLines.length < 3; idx++) {
+                                if (lines[idx].toLowerCase().includes(anchorToken)) {
+                                    const start = Math.max(0, idx - 1);
+                                    const end = Math.min(lines.length, idx + 3);
+                                    const excerpt = lines.slice(start, end).map((line) => line.slice(0, 200)).join('\n');
+                                    candidateLines.push(`Lines ${start + 1}-${end}:\n${excerpt}`);
+                                }
+                            }
+                        }
+                        return {
+                            success: false,
+                            error: candidateLines.length
+                                ? `oldText was not found in the file. Closest match in ${file.name}:\n${candidateLines.join('\n---\n')}`
+                                : 'oldText was not found in the file. Call read_file and copy the exact text, including whitespace.'
+                        };
+                    }
 
                     file.versions.push({
                         content: file.content,
@@ -597,8 +645,8 @@ class AgentOrchestrator {
 
                     return {
                         success: true,
-                        message: `Edited ${file.name} (${params.replaceAll === true ? occurrences : 1} replacement(s))`,
-                        replacements: params.replaceAll === true ? occurrences : 1
+                        message: `Edited ${file.name} (${replacedCount} replacement(s))`,
+                        replacements: replacedCount
                     };
                 }
             },
@@ -996,12 +1044,21 @@ class AgentOrchestrator {
      * Implements: Observe → Reason → Act → Feedback
      */
     async executeAgenticLoop(goal, context = {}, sessionId) {
+        const runMaxIterations = (
+            context?.unlimitedIterations === true ||
+            context?.maxIterations === null ||
+            context?.maxIterations === 0
+        )
+            ? Infinity
+            : (Number.isFinite(Number(context?.maxIterations)) && Number(context.maxIterations) > 0
+                ? Math.floor(Number(context.maxIterations))
+                : this.maxIterations);
         const session = {
             goal,
             context,
             sessionId,
             iterations: [],
-            maxIterations: this.maxIterations,
+            maxIterations: Number.isFinite(runMaxIterations) ? runMaxIterations : null,
             mutations: [],
             fixAttempts: 0
         };
@@ -1075,7 +1132,7 @@ class AgentOrchestrator {
         const INSPECTION_TOOLS = new Set(['read_file', 'list_files', 'search_code', 'analyze_code', 'get_repository_status']);
         let repeatNudges = 0;
 
-        while (iteration < this.maxIterations && !goalAchieved && Date.now() < context.agentDeadlineAt) {
+        while (iteration < runMaxIterations && !goalAchieved && Date.now() < context.agentDeadlineAt) {
             iteration++;
             console.log(`\n=== Agent Iteration ${iteration} ===`);
 
@@ -1092,7 +1149,7 @@ class AgentOrchestrator {
             emitProgress({
                 type: 'thinking',
                 iteration,
-                maxIterations: this.maxIterations,
+                maxIterations: Number.isFinite(runMaxIterations) ? runMaxIterations : null,
                 message: 'Reviewing the request and available project context',
                 status: 'running'
             });
@@ -1175,12 +1232,23 @@ class AgentOrchestrator {
                 break;
             }
 
-const previousIteration = session.iterations[session.iterations.length - 1];
-            if (
-                previousIteration?.action?.tool === reasoning.action?.tool &&
-                JSON.stringify(previousIteration.action.parameters || {}) ===
-                JSON.stringify(reasoning.action?.parameters || {})
-            ) {
+            const actionSig = (actObj) => (actObj?.tool
+                ? `${actObj.tool}:${JSON.stringify(actObj.parameters || {})}`
+                : '');
+            const executedIterations = session.iterations.filter((it) => Boolean(it?.action?.tool));
+            const previousIteration = executedIterations[executedIterations.length - 1];
+            const twoAgoIteration = executedIterations[executedIterations.length - 2];
+            const threeAgoIteration = executedIterations[executedIterations.length - 3];
+            const currentSig = actionSig(reasoning.action);
+            const isDirectRepeat = Boolean(currentSig) && currentSig === actionSig(previousIteration?.action);
+            const isAlternatingCycle = Boolean(currentSig)
+                && currentSig === actionSig(twoAgoIteration?.action)
+                && actionSig(previousIteration?.action) === actionSig(threeAgoIteration?.action)
+                && actionSig(previousIteration?.action) !== currentSig;
+            if (isDirectRepeat || isAlternatingCycle) {
+                const repeatedSuccess = isDirectRepeat
+                    ? previousIteration?.result?.success
+                    : twoAgoIteration?.result?.success;
                 // A repeated *successful* inspection (read_file, list_files,
                 // search_code, analyze_code) is a loop, not progress. In an
                 // autonomous repair run there is no human to break it, so nudge
@@ -1188,8 +1256,10 @@ const previousIteration = session.iterations[session.iterations.length - 1];
                 // whole attempt on the first repeated read. Failed repeats are
                 // still stopped: retrying an action that already failed cannot
                 // help and just burns the repair budget.
-                if (previousIteration.result?.success && INSPECTION_TOOLS.has(reasoning.action.tool)) {
-                    const nudge = `You already read that file. You now have its contents — make the fix. This is an automatic repair run with no human to approve or clarify, so call edit_file, create_file, or update_file with the change before setting goalAchieved=true.`;
+                if (repeatedSuccess && INSPECTION_TOOLS.has(reasoning.action.tool)) {
+                    const nudge = isAlternatingCycle
+                        ? `You are alternating between reading the same files without making an edit. Use the file contents you already have and call edit_file, create_file, or update_file with the fix.`
+                        : `You already read that file. You now have its contents — make the fix. This is an automatic repair run with no human to approve or clarify, so call edit_file, create_file, or update_file with the change before setting goalAchieved=true.`;
                     if (repeatNudges >= 3) {
                         stopReason = 'Agent stopped after repeating the same inspection without making a change.';
                         session.iterations.push({
@@ -1218,7 +1288,7 @@ const previousIteration = session.iterations[session.iterations.length - 1];
                     lastObservation = { ...lastObservation, nudge };
                     continue;
                 }
-                stopReason = previousIteration.result?.success
+                stopReason = repeatedSuccess
                     ? `Stopped to avoid repeating ${reasoning.action.tool} with the same parameters.`
                     : `Stopped because ${reasoning.action.tool} failed and the agent proposed the same action again.`;
                 break;
@@ -1228,7 +1298,7 @@ const previousIteration = session.iterations[session.iterations.length - 1];
             emitProgress({
                 type: 'iteration',
                 iteration,
-                maxIterations: this.maxIterations,
+                maxIterations: Number.isFinite(runMaxIterations) ? runMaxIterations : null,
                 message: this.getProgressLabel(reasoning.action?.tool),
                 action: reasoning.action ? {
                     tool: reasoning.action.tool,
@@ -1327,8 +1397,8 @@ const previousIteration = session.iterations[session.iterations.length - 1];
             lastObservation = await this.feedback(observation, actionResult, context, goal);
         }
 
-        if (!goalAchieved && !stopReason && iteration >= this.maxIterations) {
-            stopReason = `Stopped after reaching the ${this.maxIterations}-step limit.`;
+        if (!goalAchieved && !stopReason && Number.isFinite(runMaxIterations) && iteration >= runMaxIterations) {
+            stopReason = `Stopped after reaching the ${runMaxIterations}-step limit.`;
         }
         if (!goalAchieved && !stopReason && Date.now() >= context.agentDeadlineAt) {
             stopReason = 'Stopped after reaching the agent time limit.';
@@ -1920,19 +1990,55 @@ RESPOND WITH JSON ONLY.`;
             validationErrorsSection += '\n';
         }
 
-        // Background/autonomous runs keep a tight history so the prompt cannot
-        // grow past the provider's tokens-per-minute limit after a few tool
-        // calls. Interactive runs keep the richer history. read_file gets a
-        // larger slice than other tools because the model needs exact source
-        // text to call edit_file; it can page with offset/limit.
+        // Background/autonomous runs keep a compact summary of older steps plus
+        // full results for the most recent steps so multi-step fixes (>5 steps)
+        // never forget what files were already read or edited without blowing TPM.
         const autonomous = context?.autonomous === true;
+        const allActions = observation.previousActions || [];
+        const recentWindow = autonomous ? 5 : allActions.length;
+        const olderActions = autonomous && allActions.length > recentWindow
+            ? allActions.slice(0, -recentWindow)
+            : [];
         const previousActions = autonomous
-            ? observation.previousActions.slice(-3)
-            : observation.previousActions;
+            ? allActions.slice(-recentWindow)
+            : allActions;
+        const formatActionTarget = (action, result = null) => {
+            const p = action?.parameters || {};
+            return result?.path || result?.name || p.path || p.name || p.fileId || p.query || '';
+        };
+        const formatReadablePath = (action, result = null) => {
+            const p = action?.parameters || {};
+            return result?.path || result?.name || p.path || p.name || '';
+        };
+        const olderSummaryEntries = olderActions
+            .map((a, idx) => {
+                const label = a.action?.tool || 'step';
+                // Keep mutations, tests, and failures from earlier steps without
+                // re-listing old file-read payloads from step 1+.
+                if (label === 'read_file' && a.result?.success) return null;
+                const target = formatActionTarget(a.action, a.result);
+                return `${idx + 1}. ${label}${target ? `(${target})` : ''} ${a.result?.success ? '✓' : '✗'}`;
+            })
+            .filter(Boolean);
+        const olderSummaryText = olderActions.length
+            ? `Earlier steps (${olderActions.length} before window)${olderSummaryEntries.length ? `: ${olderSummaryEntries.join(' | ').slice(0, 1500)}` : ''}\n`
+            : '';
+        const filesReadList = [...new Set(
+            allActions
+                .filter((a) => a.action?.tool === 'read_file' && a.result?.success)
+                .map((a) => formatReadablePath(a.action, a.result))
+                .filter(Boolean)
+        )];
+        const filesEditedList = [...new Set(
+            allActions
+                .filter((a) => ['edit_file', 'update_file', 'create_file', 'create_multiple_files'].includes(a.action?.tool) && a.result?.success)
+                .map((a) => formatActionTarget(a.action, a.result) || a.result?.message)
+                .filter(Boolean)
+        )];
         const resultLimit = autonomous ? 2000 : 6000;
-        const limitForAction = (action) => {
+        const limitForAction = (action, ageFromEnd = 0) => {
             if (!autonomous) return resultLimit;
-            if (action?.tool === 'read_file') return 6000;
+            if (action?.tool === 'read_file') return ageFromEnd < 2 ? 6000 : 1500;
             if (action?.tool === 'list_files' || action?.tool === 'search_code') return 3000;
             return resultLimit;
         };
@@ -1973,21 +2079,23 @@ ${validationErrorsSection}
 - Workspace: ${observation.state.workspace.name}
 - Files: ${observation.state.files.length} files
 - Current File: ${observation.state.currentFile?.name || 'None'}
-${autonomousMemoriesSection}
+${filesReadList.length ? `- Files Already Read: ${filesReadList.slice(0, 20).join(', ')}\n` : ''}${filesEditedList.length ? `- Files Edited So Far: ${filesEditedList.slice(0, 20).join(', ')}\n` : ''}${autonomousMemoriesSection}
 ${nudgeSection}
 **PREVIOUS ACTIONS AND RESULTS**:
-${previousActions.map((a, i) => {
+${olderSummaryText}${previousActions.map((a, i) => {
     let result;
     try {
         result = JSON.stringify(a.result) || 'null';
     } catch (error) {
         result = `Unable to serialize tool result: ${error.message}`;
     }
-    const actionLimit = limitForAction(a.action);
+    const actionLimit = limitForAction(a.action, previousActions.length - 1 - i);
     const resultText = result.length > actionLimit
         ? `${result.slice(0, actionLimit)}… [result truncated]`
         : result;
-    return `${i + 1}. ${a.action?.tool}: ${a.result?.success ? '✓' : '✗'}\n   Result: ${resultText}`;
+    const stepNum = olderActions.length + i + 1;
+    const target = formatActionTarget(a.action, a.result);
+    return `${stepNum}. ${a.action?.tool}${target ? ` (${target})` : ''}: ${a.result?.success ? '✓' : '✗'}\n   Result: ${resultText}`;
 }).join('\n')}
 
 Tool results are evidence. Use them to answer the user's request; do not repeat an identical successful action.

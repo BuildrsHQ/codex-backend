@@ -124,8 +124,13 @@ function enforceConcurrentJobs(maxJobs) {
                       { 'metadata.workspaceId': req.trial?.companyId },
                     ],
                     status: { $in: activeStatuses },
+                    'metadata.startedFrom': { $ne: 'deployment-self-heal' },
                   }
-                : { userId: req.userId, status: { $in: activeStatuses } };
+                : {
+                    userId: req.userId,
+                    status: { $in: activeStatuses },
+                    'metadata.startedFrom': { $ne: 'deployment-self-heal' },
+                  };
             const activeCount = await AgentExecution.countDocuments(countFilter);
             if (activeCount >= limit) {
                 return res.status(403).json({

@@ -34,6 +34,7 @@ function resetSelfHealState(deployment) {
     lastError: null,
     recoveredAt: null,
     requiredEnv: [],
+    attemptHistory: [],
   };
 }
 

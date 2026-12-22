@@ -1065,6 +1065,9 @@ export default function DeploymentPage() {
                                               ? 'AI Auto-Heal stopped — review below'
                                               : 'AI Auto-Heal ready'}
                                       </span>
+                                      <span className="ml-1 rounded border border-[#56e5a9]/25 bg-[#56e5a9]/10 px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#56e5a9]">
+                                        No AI credits
+                                      </span>
                                     </div>
                                     <div className="deploy-heal-actions">
                                       {detail.status === 'failed' && !isHealerActive && (

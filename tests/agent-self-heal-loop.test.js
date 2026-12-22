@@ -286,6 +286,32 @@ describe('stack-agnostic file tools', () => {
     expect(file.content).toBe('x = 2\nx = 2\n');
   });
 
+  test('edit_file handles CRLF normalization and returns nearby lines on mismatch', async () => {
+    const crlfFile = editableFile({
+      _id: fileId,
+      name: 'server.js',
+      content: 'const a = 1;\r\nconst b = 2;\r\nmodule.exports = { a, b };\r\n',
+    });
+    CodeFile.findOne.mockResolvedValue(crlfFile);
+
+    const ok = await orchestrator.tools.edit_file.execute({
+      fileId,
+      oldText: 'const a = 1;\nconst b = 2;',
+      newText: 'const a = 10;\nconst b = 20;',
+    }, context);
+    expect(ok.success).toBe(true);
+    expect(crlfFile.content).toBe('const a = 10;\r\nconst b = 20;\r\nmodule.exports = { a, b };\r\n');
+
+    const miss = await orchestrator.tools.edit_file.execute({
+      fileId,
+      oldText: 'const a = 10;\nconst missingLine = 999;',
+      newText: 'x',
+    }, context);
+    expect(miss.success).toBe(false);
+    expect(miss.error).toContain('Closest match in server.js');
+    expect(miss.error).toContain('const a = 10;');
+  });
+
   test('create_file normalizes a nested name and updates an existing file', async () => {
     mockProjectFiles([]);
     CodeFile.create.mockResolvedValue({ _id: 'new-id', name: 'globals.css', path: '/app' });
@@ -426,5 +452,121 @@ describe('deployment environment tools', () => {
     expect(result.success).toBe(true);
     expect(act).toHaveBeenCalledTimes(1);
     expect(reason).toHaveBeenCalledTimes(2);
+  });
+
+  test('does not cap autonomous repairs at 15 steps when unlimitedIterations or maxIterations: null is passed', async () => {
+    const baseState = { workspace: { id: 'w', name: 'workspace' }, files: [], currentFile: null };
+    jest.spyOn(orchestrator, 'observe').mockResolvedValue(baseState);
+    jest.spyOn(orchestrator, 'feedback').mockResolvedValue(baseState);
+    jest.spyOn(orchestrator, 'saveIteration').mockResolvedValue();
+    jest.spyOn(orchestrator, 'storeSuccessfulPattern').mockResolvedValue();
+    jest.spyOn(orchestrator, 'storeActionPattern').mockResolvedValue();
+
+    let call = 0;
+    jest.spyOn(orchestrator, 'reason').mockImplementation(async () => {
+      call += 1;
+      if (call <= 17) {
+        return {
+          success: true,
+          thought: `Inspecting file ${call}`,
+          goalAchieved: false,
+          action: { tool: 'read_file', parameters: { path: `src/file${call}.js` } },
+        };
+      }
+      if (call === 18) {
+        return {
+          success: true,
+          thought: 'Applying final fix',
+          goalAchieved: false,
+          action: { tool: 'edit_file', parameters: { path: 'src/file1.js', oldText: 'a', newText: 'b' } },
+        };
+      }
+      return {
+        success: true,
+        thought: 'Done after 19 steps',
+        goalAchieved: true,
+        action: null,
+      };
+    });
+    jest.spyOn(orchestrator, 'act').mockResolvedValue({ success: true, message: 'OK' });
+
+    const result = await orchestrator.executeAgenticLoop('Fix multi-file build', {
+      userId: 'user-1',
+      workspaceId: 'workspace-1',
+      autonomous: true,
+      requireMutation: true,
+      unlimitedIterations: true,
+      maxIterations: null,
+      allowedTools: ['read_file', 'edit_file'],
+      autoApproveTools: ['edit_file'],
+      skipAutoValidation: true,
+      maxRuntimeMs: 60000,
+    }, 'session-uncapped');
+
+    expect(result.success).toBe(true);
+    expect(result.iterations.length).toBeGreaterThan(15);
+    expect(call).toBe(19);
+  });
+
+  test('detects 2-step alternating inspection loops without editing', async () => {
+    const baseState = { workspace: { id: 'w', name: 'workspace' }, files: [], currentFile: null };
+    jest.spyOn(orchestrator, 'observe').mockResolvedValue(baseState);
+    jest.spyOn(orchestrator, 'feedback').mockResolvedValue(baseState);
+    jest.spyOn(orchestrator, 'saveIteration').mockResolvedValue();
+    jest.spyOn(orchestrator, 'storeSuccessfulPattern').mockResolvedValue();
+    jest.spyOn(orchestrator, 'storeActionPattern').mockResolvedValue();
+
+    let step = 0;
+    jest.spyOn(orchestrator, 'reason').mockImplementation(async () => {
+      step += 1;
+      const even = step % 2 === 0;
+      return {
+        success: true,
+        thought: even ? 'Search again' : 'Read again',
+        goalAchieved: false,
+        action: even
+          ? { tool: 'search_code', parameters: { query: 'PORT' } }
+          : { tool: 'read_file', parameters: { fileId: 'file-a' } },
+      };
+    });
+    jest.spyOn(orchestrator, 'act').mockResolvedValue({ success: true, content: 'const x = 1;' });
+
+    const result = await orchestrator.executeAgenticLoop('Fix port crash', {
+      userId: 'user-1',
+      workspaceId: 'workspace-1',
+      autonomous: true,
+      requireMutation: true,
+      allowedTools: ['read_file', 'search_code', 'edit_file'],
+      autoApproveTools: ['edit_file'],
+      skipAutoValidation: true,
+      maxRuntimeMs: 60000,
+    }, 'session-2step');
+
+    expect(result.success).toBe(false);
+    expect(result.summary.stopReason).toMatch(/repeating the same inspection/i);
+    expect(step).toBeLessThanOrEqual(8);
+  });
+
+  test('autonomous prompt retains edited files and earlier non-read steps past 5 iterations', () => {
+    const previousActions = [
+      { action: { tool: 'read_file', parameters: { path: 'src/first.js' } }, result: { success: true, path: 'src/first.js' } },
+      { action: { tool: 'edit_file', parameters: { path: 'package.json' } }, result: { success: true } },
+      { action: { tool: 'run_tests', parameters: {} }, result: { success: false, error: 'Missing script' } },
+      { action: { tool: 'read_file', parameters: { path: 'src/a.js' } }, result: { success: true, path: 'src/a.js' } },
+      { action: { tool: 'read_file', parameters: { path: 'src/b.js' } }, result: { success: true, path: 'src/b.js' } },
+      { action: { tool: 'read_file', parameters: { path: 'src/c.js' } }, result: { success: true, path: 'src/c.js' } },
+      { action: { tool: 'read_file', parameters: { path: 'src/d.js' } }, result: { success: true, path: 'src/d.js' } },
+      { action: { tool: 'read_file', parameters: { path: 'src/e.js' } }, result: { success: true, path: 'src/e.js' } },
+    ];
+
+    const prompt = orchestrator.buildReasoningPrompt('Repair build', {
+      iteration: 9,
+      state: { workspace: { name: 'workspace' }, files: [], currentFile: null, relevantMemories: [] },
+      previousActions,
+    }, { autonomous: true, allowedTools: ['read_file', 'edit_file', 'run_tests'] });
+
+    expect(prompt).toContain('Files Already Read: src/first.js');
+    expect(prompt).toContain('Files Edited So Far: package.json');
+    expect(prompt).toContain('Earlier steps (3 before window): 2. edit_file(package.json) ✓ | 3. run_tests ✗');
   });
 });

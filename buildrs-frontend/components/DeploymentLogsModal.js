@@ -322,6 +322,7 @@ export function DeploymentLogsModal({ deploymentId, onClose, onUpdate }) {
                         type="button"
                         onClick={triggerHeal}
                         disabled={healing}
+                        title="Free automated failure repair (does not consume AI credits)"
                         className="btn-workspace btn-primary"
                         style={{ padding: '0.25rem 0.65rem', fontSize: '0.72rem' }}
                       >
@@ -365,9 +366,9 @@ export function DeploymentLogsModal({ deploymentId, onClose, onUpdate }) {
                   {healDone && <CheckCircle2 className="w-3.5 h-3.5" style={{ color: '#56e5a9', flexShrink: 0 }} />}
                   {(healNeedsEnv || healFailed) && <AlertTriangle className="w-3.5 h-3.5" style={{ color: '#e5b84a', flexShrink: 0 }} />}
                   <span style={{ fontSize: '0.73rem', color: '#d7e2ec' }}>
-                    {healActive && `AI Auto-Heal ${healStatus === 'running' ? 'analyzing & fixing' : 'queued'} (attempt ${Math.max(1, selfHeal?.attempts || 1)}/${selfHeal?.maxAttempts || 3})`}
-                    {healDone && `AI Auto-Heal fixed & redeployed (${selfHeal?.attempts || 1} attempt${(selfHeal?.attempts || 1) === 1 ? '' : 's'})`}
-                    {healNeedsEnv && `Needs env var${(selfHeal?.requiredEnv || []).length === 1 ? '' : 's'}: ${(selfHeal?.requiredEnv || []).map((e) => e.name).join(', ')}`}
+                    {healActive && `AI Auto-Heal ${healStatus === 'running' ? 'analyzing & fixing' : 'queued'} (attempt ${Math.max(1, selfHeal?.attempts || 1)}/${selfHeal?.maxAttempts || 3}) · 0 AI credits`}
+                    {healDone && `AI Auto-Heal fixed & redeployed (${selfHeal?.attempts || 1} attempt${(selfHeal?.attempts || 1) === 1 ? '' : 's'}) · 0 AI credits`}
+                    {healNeedsEnv && `Needs env var${(selfHeal?.requiredEnv || []).length === 1 ? '' : 's'}: ${(selfHeal?.requiredEnv || []).map((e) => e.key || e.name).join(', ')}`}
                     {healFailed && `Auto-heal stopped: ${selfHeal?.lastError || 'manual inspection required'}`}
                   </span>
                 </div>

@@ -17,14 +17,25 @@ function hoursBetween(startedAt, completedAt) {
   return Math.max((end - start) / 3600000, MIN_METERED_HOURS);
 }
 
+function metaValue(metadata, key) {
+  if (!metadata) return undefined;
+  if (typeof metadata.get === 'function') return metadata.get(key);
+  return metadata[key];
+}
+
 async function meterExecution(executionId) {
   const AgentExecution = require('../models/AgentExecution');
   const Subscription = require('../models/Subscription');
 
   const execution = await AgentExecution.findById(executionId)
-    .select('userId status startedAt completedAt computeHoursMeteredAt computeReservationHours')
+    .select('userId status startedAt completedAt computeHoursMeteredAt computeReservationHours metadata')
     .lean();
   if (!execution) return { metered: false, reason: 'execution not found' };
+  const startedFrom = metaValue(execution.metadata, 'startedFrom');
+  const billingExempt = metaValue(execution.metadata, 'billingExempt') === true;
+  if (startedFrom === 'deployment-self-heal' || billingExempt) {
+    return { metered: false, reason: 'deployment auto-heal exempt' };
+  }
   if (!METERED_STATUSES.has(execution.status)) return { metered: false, reason: 'not terminal' };
   if (!execution.startedAt || !execution.completedAt) return { metered: false, reason: 'missing timestamps' };
   if (execution.computeHoursMeteredAt) return { metered: false, reason: 'already metered' };

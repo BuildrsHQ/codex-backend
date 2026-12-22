@@ -73,9 +73,12 @@ async function reapStaleAgentExecutions(options = {}) {
         if (!result?.modifiedCount) continue;
 
         reaped += 1;
-        const creditsCharged = Number(execution?.metadata?.creditsCharged || 0);
-        const creditRefunded = Boolean(execution?.metadata?.creditRefunded);
-        if (!creditRefunded && creditsCharged > 0 && execution?.userId) {
+        const meta = execution?.metadata;
+        const startedFrom = typeof meta?.get === 'function' ? meta.get('startedFrom') : meta?.startedFrom;
+        const billingExempt = (typeof meta?.get === 'function' ? meta.get('billingExempt') : meta?.billingExempt) === true;
+        const creditsCharged = Number((typeof meta?.get === 'function' ? meta.get('creditsCharged') : meta?.creditsCharged) || 0);
+        const creditRefunded = Boolean(typeof meta?.get === 'function' ? meta.get('creditRefunded') : meta?.creditRefunded);
+        if (!billingExempt && startedFrom !== 'deployment-self-heal' && !creditRefunded && creditsCharged > 0 && execution?.userId) {
           const refund = await CreditPoolService.refundCredits(execution.userId, creditsCharged).catch((err) => {
             console.error('[agent-reaper] credit refund error:', err.message);
             return null;

@@ -230,6 +230,20 @@ const deploymentSchema = new mongoose.Schema({
             }],
             default: []
         },
+        // Cross-attempt repair history so subsequent attempts see what previous
+        // attempts already modified and avoid repeating the same failing fix.
+        attemptHistory: {
+            type: [{
+                attempt: { type: Number, default: 1 },
+                errorFingerprint: { type: String, default: null },
+                errorSummary: { type: String, default: null },
+                changedFiles: { type: [String], default: [] },
+                validationErrors: { type: [String], default: [] },
+                summary: { type: String, default: null },
+                at: { type: Date, default: Date.now }
+            }],
+            default: []
+        },
         // One-shot marker used by the poller to recover runs that failed for a
         // now-fixed reason (missing workspace, oversized prompt). It prevents
         // the same row from being requeued forever.

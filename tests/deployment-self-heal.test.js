@@ -924,4 +924,136 @@ describe('deployment self-heal worker', () => {
     expect(agentOrchestrator.executeAgenticLoop).toHaveBeenCalledTimes(2);
     expect(redeployDeployment).toHaveBeenCalled();
   });
+
+  test('marks auto-heal execution credit-exempt and uncapped beyond 15 steps', async () => {
+    Deployment.findOneAndUpdate.mockResolvedValue(deployment({ fault: 'user', failureStage: 'build' }));
+
+    await selfHeal.processDeployment('deployment-id');
+
+    expect(AgentExecution.create).toHaveBeenCalledWith(expect.objectContaining({
+      metadata: expect.objectContaining({
+        startedFrom: 'deployment-self-heal',
+        creditsCharged: 0,
+        billingExempt: true,
+        creditExempt: true,
+      }),
+    }));
+    const [, passedContext] = agentOrchestrator.executeAgenticLoop.mock.calls[0];
+    expect(passedContext.skipCreditDeduction).toBe(true);
+    expect(passedContext.billingExempt).toBe(true);
+    expect(passedContext.creditExempt).toBe(true);
+    expect(passedContext.unlimitedIterations).toBe(true);
+    expect(passedContext.maxIterations).toBeNull();
+  });
+
+  test('still runs multi-pass inline validation follow-up even on the final allowed attempt', async () => {
+    const autoValidator = require('../utils/autoValidator');
+    Deployment.findOneAndUpdate.mockResolvedValue(deployment({
+      fault: 'user',
+      failureStage: 'build',
+      selfHeal: { status: 'running', attempts: selfHeal._config.MAX_ATTEMPTS },
+    }));
+    agentOrchestrator.executeAgenticLoop
+      .mockResolvedValueOnce({
+        success: true,
+        iterations: [{ action: { tool: 'edit_file', parameters: { path: 'src/a.js' } }, result: { success: true } }],
+        summary: { finalThought: 'Pass 1' },
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        iterations: [{ action: { tool: 'edit_file', parameters: { path: 'src/b.js' } }, result: { success: true } }],
+        summary: { finalThought: 'Pass 2' },
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        iterations: [{ action: { tool: 'edit_file', parameters: { path: 'src/c.js' } }, result: { success: true } }],
+        summary: { finalThought: 'Pass 3' },
+      });
+    autoValidator.validate
+      .mockResolvedValueOnce({ success: false, errors: [{ message: 'Error 1' }] })
+      .mockResolvedValueOnce({ success: false, errors: [{ message: 'Error 2' }] })
+      .mockResolvedValueOnce({ success: true, errors: [] });
+
+    const result = await selfHeal.processDeployment('deployment-id');
+    expect(result.healed).toBe(true);
+    expect(agentOrchestrator.executeAgenticLoop).toHaveBeenCalledTimes(3);
+    const secondGoal = agentOrchestrator.executeAgenticLoop.mock.calls[1][0];
+    expect(secondGoal).toContain('Files already edited in this pass:');
+    expect(secondGoal).toContain('src/a.js');
+  });
+
+  test('passes cross-attempt memory and warns when the same error repeats after edits', async () => {
+    const digest = selfHeal.buildErrorDigest(deployment({
+      failureStage: 'build',
+      buildLogs: "Module not found: Can't resolve 'zod'",
+    }), 2000);
+    const fingerprint = selfHeal.buildErrorFingerprint(digest);
+    Deployment.findOneAndUpdate.mockResolvedValue(deployment({
+      fault: 'user',
+      failureStage: 'build',
+      buildLogs: "Module not found: Can't resolve 'zod'",
+      selfHeal: {
+        status: 'running',
+        attempts: 2,
+        attemptHistory: [{
+          attempt: 1,
+          errorFingerprint: fingerprint,
+          errorSummary: "Module not found: Can't resolve 'zod'",
+          changedFiles: ['src/index.js'],
+          summary: 'Tried tweaking import',
+        }],
+      },
+    }));
+    redeployDeployment.mockRejectedValue(new Error("Module not found: Can't resolve 'zod'"));
+
+    const result = await selfHeal.processDeployment('deployment-id');
+    expect(result.retry).toBe(true);
+    const [goal] = agentOrchestrator.executeAgenticLoop.mock.calls[0];
+    expect(goal).toContain('CRITICAL WARNING');
+    expect(goal).toContain('PREVIOUS REPAIR FAILED WITH THE SAME ERROR');
+    expect(goal).toContain('src/index.js');
+    expect(Deployment.updateOne).toHaveBeenCalledWith(
+      { _id: 'deployment-id', 'selfHeal.status': 'running' },
+      expect.objectContaining({
+        $push: expect.objectContaining({
+          'selfHeal.attemptHistory': expect.objectContaining({
+            $each: expect.arrayContaining([
+              expect.objectContaining({ attempt: 2, errorFingerprint: fingerprint }),
+            ]),
+          }),
+        }),
+      })
+    );
+  });
+
+  test('prioritizes runtimeLogs ahead of buildLogs on startup crashes and extracts smarter hints and sorted manifests', () => {
+    const dep = deployment({
+      failureStage: 'start',
+      errorMessage: 'Container exited during startup',
+      buildLogs: 'fatal: secondary build notice\n' + 'info noise\n'.repeat(120),
+      runtimeLogs: 'Error [ERR_REQUIRE_ESM]: require() of ES Module /app/node_modules/chalk/source/index.js not supported\n',
+    });
+    const startDigest = selfHeal.buildErrorDigest(dep, 800);
+    expect(startDigest.indexOf('ERR_REQUIRE_ESM')).toBeGreaterThanOrEqual(0);
+    expect(startDigest.indexOf('ERR_REQUIRE_ESM')).toBeLessThan(startDigest.indexOf('fatal: secondary build notice'));
+
+    const hints = selfHeal.buildRepairHints(
+      'ERR_REQUIRE_ESM require() of ES Module not supported\nnpm ci can only install packages when your package.json and package-lock.json are in sync',
+      [{ name: 'package.json', path: '/' }, { name: 'package-lock.json', path: '/' }]
+    );
+    expect(hints.join(' ')).toMatch(/ESM|CommonJS/i);
+    expect(hints.join(' ')).toMatch(/package-lock\.json|lockfile/i);
+
+    const files = Array.from({ length: 120 }, (_, i) => ({
+      _id: `id-${i}`,
+      name: `file${String(i).padStart(3, '0')}.js`,
+      path: `/src/z${i}`,
+    }));
+    files.push({ _id: 'pkg', name: 'package.json', path: '/' });
+    files.push({ _id: 'brk', name: 'broken.ts', path: '/src' });
+    const manifest = selfHeal.buildFileManifest(files, 500, 'TS2304 in src/broken.ts');
+    const lines = manifest.split('\n');
+    expect(lines[0]).toContain('src/broken.ts');
+    expect(lines[1]).toContain('package.json');
+  });
 });

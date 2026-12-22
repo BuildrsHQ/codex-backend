@@ -101,4 +101,17 @@ describe('compute-hour metering', () => {
     expect(result.metered).toBe(false);
     expect(CreditPoolService.deductComputeHours).not.toHaveBeenCalled();
   });
+
+  test('never meters or charges compute hours for deployment self-heal runs', async () => {
+    mockFindExecution(execution({
+      metadata: { startedFrom: 'deployment-self-heal', billingExempt: true },
+    }));
+    mockSubscription('pro');
+
+    const result = await meterExecution('exec-heal');
+
+    expect(result).toEqual({ metered: false, reason: 'deployment auto-heal exempt' });
+    expect(AgentExecution.findOneAndUpdate).not.toHaveBeenCalled();
+    expect(CreditPoolService.deductComputeHours).not.toHaveBeenCalled();
+  });
 });
