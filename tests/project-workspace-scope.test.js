@@ -82,4 +82,21 @@ describe('project workspace scoping', () => {
         expect(project.workspaceId).toBe(workspaceId);
         expect(project.save).toHaveBeenCalled();
     });
+
+    test('rejects a malformed project id without querying MongoDB', async () => {
+        LocalProject.findById.mockClear();
+        const response = await request(app).get('/api/projects/1509281964');
+
+        expect(response.status).toBe(404);
+        expect(response.body).toEqual({ success: false, message: 'Project not found' });
+        expect(LocalProject.findById).not.toHaveBeenCalled();
+    });
+
+    test('rejects a malformed project id on the files route', async () => {
+        LocalProject.findOne.mockClear();
+        const response = await request(app).get('/api/projects/1509281964/files');
+
+        expect(response.status).toBe(404);
+        expect(LocalProject.findOne).not.toHaveBeenCalled();
+    });
 });

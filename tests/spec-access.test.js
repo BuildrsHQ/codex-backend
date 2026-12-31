@@ -50,7 +50,7 @@ const MEMBER = 'user-member';
 const WS_OWNER = 'ws-owner';
 const WS_MEMBER = 'ws-member';
 const STRANGER = 'user-stranger';
-const PROJECT_ID = 'proj-1';
+const PROJECT_ID = '507f1f77bcf86cd799439021';
 const WORKSPACE_ID = '507f1f77bcf86cd799439099';
 
 beforeEach(() => {
@@ -122,6 +122,11 @@ describe('userCanAccessProject', () => {
   test('missing identifiers deny', async () => {
     await expect(userCanAccessProject(null, OWNER)).resolves.toBe(false);
     await expect(userCanAccessProject(PROJECT_ID, null)).resolves.toBe(false);
+  });
+
+  test('malformed project ids deny without querying the database', async () => {
+    await expect(userCanAccessProject('1509281964', OWNER)).resolves.toBe(false);
+    expect(mockProjectLean).not.toHaveBeenCalled();
   });
 });
 

@@ -20,12 +20,14 @@ const SpecModel = require('../models/SpecModel');
 const { resolveWorkspaceForUser } = require('./workspaceIdentity');
 
 const idOf = (value) => (value && value._id ? value._id.toString() : value ? value.toString() : null);
+const OBJECT_ID_RE = /^[0-9a-fA-F]{24}$/;
 
 /**
  * Can this user reach the project?
  */
 async function userCanAccessProject(projectId, userId) {
   if (!projectId || !userId) return false;
+  if (!OBJECT_ID_RE.test(String(projectId))) return false;
 
   const project = await LocalProject.findById(projectId).select('userId members workspaceId').lean();
   if (!project) return false;

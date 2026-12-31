@@ -16,6 +16,17 @@ const { assertCompanyMembership } = require('../middleware/workspaceAccess');
 const { getGitHubIntegration } = require('../utils/githubApiClient');
 const { normalizeNodeId, parseFigmaUrl } = require('../utils/figmaDesignSpec');
 
+const OBJECT_ID_RE = /^[0-9a-fA-F]{24}$/;
+
+// Reject malformed project ids before any query so Mongoose never throws a
+// CastError/BSONError (logged as a 500) for values like a numeric Figma id.
+router.param('projectId', (req, res, next, projectId) => {
+    if (!OBJECT_ID_RE.test(String(projectId))) {
+        return res.status(404).json({ success: false, message: 'Project not found' });
+    }
+    next();
+});
+
 // Figma link fields on a task. Accepts a pasted frame URL in `figmaUrl` or
 // `figmaNodeId` (the old free-text field), or explicit key + node id.
 // Returns only the fields present in the body so PUT stays partial.
