@@ -1052,8 +1052,18 @@ class TerminalService {
           continue;
         }
         if (!e.isFile()) continue;
-        const content = await fs.readFile(full, 'utf8').catch(() => null);
-        if (content === null) continue;
+        const buf = await fs.readFile(full).catch(() => null);
+        if (!buf) continue;
+        // Skip binary files: decoding them as UTF-8 would corrupt the bytes
+        // and store garbage in the text-only CodeFile VFS. NUL bytes and
+        // invalid UTF-8 sequences both disqualify a file.
+        if (buf.includes(0)) continue;
+        let content;
+        try {
+          content = new TextDecoder('utf-8', { fatal: true }).decode(buf);
+        } catch (_) {
+          continue;
+        }
         const vfsPath = '/' + path.relative(terminal.workspacePath, full).replace(/\\/g, '/');
         await CodeFile.updateOne(
           { company: terminal.workspaceId, path: vfsPath },
